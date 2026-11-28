@@ -1206,10 +1206,10 @@ details[open]>.disclosure-body>.disclosure-inner{animation:disclosureIn var(--du
 @media (prefers-reduced-motion: reduce){.disclosure-body{transition:none}details[open]>.disclosure-body>.disclosure-inner{animation:none}}
 
 @media (prefers-reduced-motion: reduce){.disclosure-body{transition:none}}
-details>summary::after{content:"\25BE";display:grid;place-items:center;flex:0 0 auto;width:32px;height:32px;border:1px solid var(--line);border-radius:8px;background:var(--accent-soft);color:var(--accent);font-size:17px;line-height:1;transition:transform var(--dur-disclose) cubic-bezier(.22,.8,.3,1),background var(--dur-fast),border-color var(--dur-fast)}
-details[open]>summary::after{transform:rotate(180deg)}
-details>summary:active::after{background:var(--accent-line);border-color:var(--line-strong);transform:scale(.92)}
-details[open]>summary:active::after{transform:rotate(180deg) scale(.92)}
+details>summary::after{content:'›';display:block;flex:0 0 auto;width:auto;height:auto;min-width:0;border:0;border-radius:0;background:none;color:var(--muted);font-size:18px;line-height:1;transform:rotate(90deg);transition:transform var(--dur-disclose) cubic-bezier(.22,.8,.3,1)}
+details[open]>summary::after{transform:rotate(-90deg)}
+details>summary:active::after{transform:rotate(90deg) scale(.94)}
+details[open]>summary:active::after{transform:rotate(-90deg) scale(.94)}
 @media (prefers-reduced-motion: reduce){details>summary::after{transition:none}}
 .inline-busy{display:flex;align-items:center;gap:10px;margin:10px 0 0;padding:10px 14px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--line);position:relative;overflow:hidden}
 .inline-busy[hidden]{display:none}
@@ -1454,7 +1454,7 @@ details.panel-more[open]{background:transparent}
 .plan-load.is-high{border:0;border-block:1px solid var(--warn-line);background:transparent}
 details.plan-why{border:0;border-block:1px solid var(--line);border-radius:0;background:transparent;margin:8px 0 0;padding:4px 0}
 details.plan-why>summary{min-height:40px}
-details.plan-why>summary::after{width:auto;height:auto;border:0;border-radius:0;background:none;font-size:14px;color:var(--muted)}
+
 
 /* 用量与余额：三个数并排，不对齐表格也能读。 */
 .usage-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-3);margin:var(--space-2) 0 var(--space-3)}
@@ -1915,8 +1915,8 @@ details.plan-why>summary::after{width:auto;height:auto;border:0;border-radius:0;
 details.energy-more{margin:var(--space-1) 0 0;padding:0;border:0;border-radius:0;background:transparent}
 details.energy-more[open]{background:transparent}
 details.energy-more>summary{min-height:44px;padding:0;font-size:var(--text-xs);color:var(--muted)}
-details.energy-more>summary::after{content:"\25BE";width:auto;height:auto;border:0;border-radius:0;background:none;font-size:var(--text-xs);line-height:1;color:var(--muted)}
-details.energy-more[open]>summary::after{transform:rotate(180deg)}
+
+
 details.energy-more p{margin:var(--space-1) 0 var(--space-1);font-size:var(--text-xs);color:var(--muted)}
 [data-skin="ledger"] details.energy-more>summary{min-height:40px}
 
@@ -1978,7 +1978,7 @@ details.energy-more p{margin:var(--space-1) 0 var(--space-1);font-size:var(--tex
 details:where(:not(.advanced)){border:0;border-radius:0;background:transparent;padding:0}
 details:where(:not(.advanced))[open]{background:transparent}
 details:where(:not(.advanced))>summary{padding:0;color:var(--ink-soft)}
-details:not(.advanced)>summary::after{width:auto;height:auto;border:0;border-radius:0;background:none;font-size:var(--text-xs);color:var(--muted)}
+
 
 /* 9. 加载：20px 环、1.2s 匀速；prefers-reduced-motion 下静止（已有规则保留）。 */
 .busy-ring{width:20px;height:20px;border:2px solid var(--accent-soft);border-top-color:var(--accent);border-radius:50%;box-sizing:border-box;transform-origin:50% 50%;animation:busy-spin 1.2s linear infinite;flex:0 0 auto}
@@ -2437,8 +2437,8 @@ html[data-tab="today"] .energy-card .quick-chip:active{background-image:linear-g
 .plan-why-badge{margin:8px 0 0;font-size:var(--text-xs);color:var(--muted)}
 .plan-why-badge>summary{cursor:pointer;color:var(--accent);list-style:none;min-height:32px;display:inline-flex;align-items:center;gap:4px}
 .plan-why-badge>summary::-webkit-details-marker{display:none}
-.plan-why-badge>summary::after{content:"▾";font-size:var(--text-xs);color:var(--muted)}
-.plan-why-badge[open]>summary::after{content:"▴"}
+
+
 .plan-why-badge p{margin:4px 0 0;line-height:1.6;color:var(--ink-soft)}
 .coach-summary li{display:block;border-bottom:1px solid var(--line);padding:6px 0;font-size:var(--text-xs);color:var(--ink-soft);line-height:1.55}
 .coach-summary li:last-child{border-bottom:0}
@@ -2449,10 +2449,10 @@ html[data-tab="today"] .energy-card .quick-chip:active{background-image:linear-g
 .card-collapse > summary::-webkit-details-marker{display:none}
 .card-collapse > summary h2{margin:0;font-size:var(--text-lg);letter-spacing:var(--tracking-title)}
 .card-collapse > summary .tag{margin-left:auto}
-.card-collapse > summary::after{content:'›';display:block;width:auto;height:auto;min-width:0;border:0;border-radius:0;background:none;color:var(--muted);font-size:18px;line-height:1;transform:rotate(90deg);transition:transform var(--dur-fast) cubic-bezier(.22,.8,.3,1)}
-.card-collapse[open] > summary::after{transform:rotate(-90deg)}
-.card-collapse > summary:active::after{background:none;border:0;transform:rotate(90deg) scale(.94)}
-.card-collapse[open] > summary:active::after{transform:rotate(-90deg) scale(.94)}
+
+
+
+
 .card-collapse[open] > summary::after{transform:rotate(-90deg)}
 .card-collapse > .collapse-body{padding-top:var(--space-2)}
 .button-row.compact{gap:var(--gap-sm)}

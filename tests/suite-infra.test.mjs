@@ -1283,5 +1283,23 @@ check('the checklist includes the background-keep item', app.includes("key: 'bat
 ;return typeof fail === 'number' ? fail : 0;
 });
 
+await __run("disclosure-arrows", async () => {
+/**
+ * 2026-11-29：全站折叠箭头统一——一枚 chevron 字形，靠旋转表达开合，各页不得再自定义形状或内容。
+ */
+let fail = 0;
+const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
+const css = fs.readFileSync('app/src/main/assets/styles.css', 'utf8');
+const arrowRules = [...css.matchAll(/summary::after\{[^}]*content:[^}]*\}/g)].map(m => m[0]);
+const arrowValues = arrowRules.map(rule => (/content:\s*(['"])(.*?)\1/.exec(rule) || [, '', ''])[2]);
+check('there is exactly one arrow glyph in use', arrowValues.filter(v => v === '›').length === 1, arrowValues.join(' | '));
+check('no page swaps the glyph on open', !css.includes('content:"▴"') && !css.includes('content:"\\25BE"') && !arrowValues.includes('▾'));
+check('no page keeps its own arrow box', !/summary::after\{[^}]*border-radius:8px/.test(css) && !/summary::after\{[^}]*background:var\(--accent-soft\)/.test(css));
+check('the rotation pair is 90 and -90', css.includes("details>summary::after{content:'›'") && css.includes('details[open]>summary::after{transform:rotate(-90deg)}'));
+check('the open animation uses the shared duration token', /details>summary::after\{[^}]*transition:transform var\(--dur-disclose\)/.test(css));
+check('text affordances stay text', css.includes(".card-fold>summary::after{content:'展开'"));
+;return typeof fail === 'number' ? fail : 0;
+});
+
 console.log('\nFAIL total: ' + __fail);
 process.exitCode = __fail ? 1 : 0;
