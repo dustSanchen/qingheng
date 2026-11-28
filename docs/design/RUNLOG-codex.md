@@ -2176,3 +2176,11 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 后台限制行不再判状态：去掉 `电池豁免/后台受限` 的 JS 读取、`batteryOk/permissionOk` 特判与「需确认/已放行」标签；只留标题 + 一行「系统读不到这个开关；点右侧去省电策略里选『无限制』」+「去设置」按钮。必需项仍只有通知 + 精确闹钟，所以标签直接是「提醒已就绪」。
 - 删除数据页最下方 `#data-check-note`（「已检查 HH:mm…」）与其渲染逻辑；开屏页的 `#ob-check-note` 保留一句状态说明。
 - 验收：assemble 22 片；`test-all` 12/12 全绿；装机截图 `build/battery-guide2.png`（后台限制无标签、底部无说明、三个备份按钮同高）。
+
+### r248 · 2026-11-29 02:00 · 1.5.43：全站折叠箭头统一（一枚 chevron）
+
+- 用户：「确保箭头按钮动画及样式统一」。问题在 `details>summary::after` 是 32px 带边框/底色的芯片，而新加的收纳卡只换了字形，旋转时整块芯片跟着转，看起来像「箭头错位」。
+- 统一口径：所有 `details>summary` 共用一枚 `›`（18px、`--muted`、无边框无底色），闭 `rotate(90deg)`、开 `rotate(-90deg)`、过渡 `var(--dur-disclose) cubic-bezier(.22,.8,.3,1)`、按下 `scale(.94)`。
+- 删掉 10 处页面特例：`details.plan-why`、`details.energy-more`（含 open）、`details:not(.advanced)`、`.plan-why-badge`（▾/▴ 双字形）、`.card-collapse` 的 4 条覆盖。文字型折叠保留文字（`.card-fold` 的「展开/收起」、`.plan-schedule-more` 的「可选」），它们不是箭头。
+- 断言：`suite-food` 的两条芯片断言改成「一枚 › + rotate(-90deg)」；`suite-infra` 新增 `disclosure-arrows` 6 条（只有一枚箭头、无字形切换、无自有箭头盒、旋转对、共用时长 token、文字折叠仍是文字）。
+- 验收：assemble 22 片；`test-all` 12/12 全绿；装机截图 `build/arrows-unified2.png`（收纳卡箭头同一枚）。
