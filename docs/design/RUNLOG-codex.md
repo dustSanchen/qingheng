@@ -2161,3 +2161,11 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 文案：维护区直接写清「重建镜像＝用 JSON 重做内部查询副本，不改记录、不产生文件；与导入/导出无关」。
 - 断言：`suite-infra` 新增 `advice-text`（javac + java 跑真 AdviceText：3 行拆分、actionItems 不进正文、转义引号、散文兜底、单行按句号截断、actions 截 40/最多 2 条）与 `push-reliability`（正文格式化、电池/下次提醒/重排/清单项/路由/清单接线）；`suite-profile` / `suite-today` / `suite-chat` / `suite-food` 里 9 条旧实现字符串断言改到新契约（单一导出入口、三张收纳卡、必需项计数）。
 - 验收：assemble 22 片 703,292 bytes；`check-architecture` PASSED；`test-all` 12/12 全绿（2,454 条 PASS）；装机 1.5.43，数据页截图 `build/final-1.png`。
+
+### r246 · 2026-11-29 01:50 · 1.5.43：三个备份按钮等高（以导入为基准）
+
+- 用户：「导入导出备份按钮高度不一致，以导入备份按钮高度为准」。原因：导入是 `label.button`（32px），两个导出是 `<button>`，UIA/系统触摸目标把 button 撑到 48px，视觉上就一高一低。
+- 修法：导入改成真按钮 `#import-data-button`（点击转发给隐藏的 file input，事件逻辑不变），并给 `.subpage .button-row.compact > .button` 固定 `height/min/max 34px、padding 0 12px、line-height 1`。
+- 验证：uiautomator bounds 三个按钮同为 h=105px（34dp），同一行 y 对齐；截图 `build/buttons-equal2.png`。
+- 顺带：权限清单的「后台限制（建议）」在 MIUI 上一直读不到「无限制」，改成可选行（状态「需确认/已放行」），不再阻塞「提醒已就绪」；必需项只有通知 + 精确闹钟。
+- 验收：assemble 22 片；`test-all` 12/12 全绿；装机 1.5.43。

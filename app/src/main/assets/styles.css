@@ -2470,3 +2470,6 @@ html[data-tab="today"] .energy-card .quick-chip:active{background-image:linear-g
 .subpage .button-row.compact .button,.subpage .button-row.compact label.button{line-height:1.2!important;height:auto!important}
 
 .subpage .check-row .row-side .button{min-height:32px!important;padding:4px 10px!important;font-size:var(--text-xs)!important;line-height:1.2!important}
+
+/* 2026-11-29：三个备份动作必须是同一高度（以导入按钮为基准） */
+.subpage .button-row.compact > .button{height:34px!important;min-height:34px!important;max-height:34px!important;padding:0 12px!important;line-height:1!important;box-sizing:border-box}
