@@ -4,13 +4,13 @@
   const PERMISSION_ITEMS = [
     {key: 'notifications', label: '通知权限', why: '没有它，到点的提醒不会出现。', action: '申请通知权限', required: true},
     {key: 'exactAlarm', label: '精确闹钟', why: '系统默认可把提醒推迟最多 1 小时；允许后按点送达。', action: '去系统允许', required: true},
-    {key: 'battery', label: '后台限制（建议）', why: '系统读不到「无限制」这个开关；在省电策略里选一次即可，不影响其它三项的判定。', action: '去设置', required: false},
+    {key: 'battery', label: '后台限制', why: '系统读不到这个开关；点右侧去省电策略里选「无限制」即可。', action: '去设置', required: false},
     {key: 'health', label: '健康数据', why: '读取睡眠、步数、运动、热量与距离；不授权只影响手表数据。', action: '打开授权页', required: false}
   ];
-  let permissionState = {notifications: null, exactAlarm: null, battery: null, health: null, healthReason: '', powerSaveMode: null, backgroundRestricted: null};
+  let permissionState = {notifications: null, exactAlarm: null, health: null, healthReason: ''};
   /** Reads all four states from the routes that already own them; a failure stays "unknown". */
   async function readPermissionState() {
-    const next = {notifications: null, exactAlarm: null, battery: null, health: null, healthReason: '', powerSaveMode: null, backgroundRestricted: null};
+    const next = {notifications: null, exactAlarm: null, health: null, healthReason: ''};
     // Each check is capped: a native route that stops answering must not freeze the checklist.
     try {const s = await withTimeout(api('/api/notification-permission'), 3000, 'perm.notifications'); next.notifications = s?.granted === true;} catch {}
     try {
@@ -26,38 +26,27 @@
     return next;
   }
   /**
-   * MIUI 这类系统读不到「省电策略 → 无限制」这个开关：isIgnoringBatteryOptimizations 会一直是 false。
-   * 所以用两条信号里的一条判定：拿到系统豁免，或系统没有把轻衡标记为后台受限。
+   * 只认明确可读的信号：通知、精确闹钟、健康数据。后台限制在 MIUI 上读不到，不做状态判定，
+   * 只给一行引导 + 「去设置」，用户点开确认一次即可。
    */
-  function batteryOk() {
-    return permissionState.battery === true || permissionState.backgroundRestricted === false;
-  }
   function permissionOk(item) {
-    return item.key === 'battery' ? batteryOk() : permissionState[item.key] === true;
-  }
-  /** 省电模式关了 ≠ 拿到豁免：把这两个状态分开说，用户才知道还差哪一步。 */
-  function permissionHint(item, granted) {
-    if (item.key === 'battery') {
-      if (granted === true) {
-        return permissionState.battery === true ? '已拿到系统后台豁免。'
-          : '系统没有限制轻衡的后台；若你在省电策略里选了「无限制」，这条就算过。';
-      }
-      const parts = [];
-      if (permissionState.powerSaveMode === true) parts.push('省电模式开着');
-      else if (permissionState.powerSaveMode === false) parts.push('省电模式已关');
-      if (permissionState.backgroundRestricted === true) parts.push('后台仍受限');
-      return (parts.length ? parts.join('，') + '；' : '') + '请在省电策略里选「无限制」。';
-    }
-    return item.why;
+    return item.key === 'battery' ? false : permissionState[item.key] === true;
   }
   function permissionRow(item, granted) {
+    // 后台限制：不判状态、不打标签、永远给按钮，只做引导。
+    if (item.key === 'battery') {
+      return `<div class="check-row" role="listitem" data-check="battery"><div class="row-body">`
+        + `<div class="row-head"><strong>${esc(item.label)}</strong></div>`
+        + `<div class="row-meta"><span>${esc(item.why)}</span></div>`
+        + `</div><div class="row-side"><button type="button" class="button subtle" data-check-fix="battery">${esc(item.action)}</button></div></div>`;
+    }
     const state = granted === null ? 'unknown' : granted ? 'ok' : 'todo';
-    const tag = granted === null ? '状态未知' : granted ? (item.key === 'battery' ? '已放行' : '已开启') : (item.key === 'battery' ? '需确认' : item.required ? '未开启' : '未授权');
+    const tag = granted === null ? '状态未知' : granted ? '已开启' : item.required ? '未开启' : '未授权';
     return `<div class="check-row ${state}" role="listitem" data-check="${item.key}"><div class="row-body">`
       + `<div class="row-head"><strong>${esc(item.label)}</strong><span class="row-tag ${state === 'ok' ? '' : 'subtle-tag'}">${esc(tag)}</span></div>`
       + (item.key === 'notifications' && granted === false
         ? `<div class="permission-denied">${empty('通知权限没有打开', '到系统设置 → 应用 → 轻衡 → 通知开启；否则到点提醒不会出现。', 'denied')}</div>`
-        : `<div class="row-meta"><span>${esc(permissionHint(item, granted))}</span></div>`)
+        : `<div class="row-meta"><span>${esc(item.why)}</span></div>`)
       + (item.key === 'health' && !granted && permissionState.healthReason ? `<div class="row-meta"><span>${esc(permissionState.healthReason)}</span></div>` : '')
       + `</div><div class="row-side">${granted === true ? '' : `<button type="button" class="button subtle" data-check-fix="${item.key}">${esc(item.action)}</button>`}</div></div>`;
   }
@@ -67,21 +56,15 @@
       const node = $(id);
       if (node) node.innerHTML = html;
     }
-    const done = PERMISSION_ITEMS.filter(item => permissionOk(item)).length;
     const required = PERMISSION_ITEMS.filter(item => item.required);
     const readyRequired = required.filter(item => permissionOk(item)).length;
     const tag = $('#perm-check-tag');
     if (tag) tag.textContent = readyRequired === required.length ? '提醒已就绪' : `${readyRequired}/${required.length} 项就绪`;
-    // 每次检查都写时间：否则「点了没反应」分不清是没刷新还是状态没变。
-    const stamp = new Date().toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'});
-    for (const id of ['#ob-check-note', '#data-check-note']) {
-      const node = $(id);
-      if (!node) continue;
-      if (readyRequired < required.length) node.textContent = `已检查 ${stamp}：还差 ${required.length - readyRequired} 项必需权限。`;
-      else if (permissionState.health === false) node.textContent = `已检查 ${stamp}：提醒已就绪；健康数据未授权，只影响手表数据。`;
-      else node.textContent = `已检查 ${stamp}：全部就绪。`;
-    }
-    void done;
+    // 开屏页仍需要一行状态说明；数据页不再放说明文字（用户要求删掉「已检查 …」）。
+    const note = $('#ob-check-note');
+    if (note) note.textContent = readyRequired === required.length
+      ? '提醒已就绪；健康数据未授权只影响手表数据。'
+      : `还差 ${required.length - readyRequired} 项必需权限。`;
   }
   /** 刷新后的一句话结论，按钮按下必须看得见变化。 */
   function permissionSummary() {

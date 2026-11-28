@@ -238,7 +238,7 @@ check('both containers are rendered from one function', app.includes("for (const
 check('notification permission is requested through the existing helper', app.includes('const granted = await ensureNotificationPermission();'));
 check('denied notification state uses the documented empty block', app.includes("item.key === 'notifications' && granted === false") && app.includes("empty('通知权限没有打开', '到系统设置 → 应用 → 轻衡 → 通知开启；否则到点提醒不会出现。', 'denied')"));
 check('the denied explanation keeps the permission request action', app.includes('data-check-fix="${item.key}"') && app.includes('esc(item.action)'));
-check('unknown notification state keeps the ordinary explanation', app.includes("granted === null ? '状态未知'") && app.includes('esc(permissionHint(item, granted))'));
+check('unknown notification state keeps the ordinary explanation', app.includes("granted === null ? '状态未知'") && app.includes('esc(item.why)'));
 check('exact alarm opens the system screen instead of faking it', app.includes("bridge.openExactAlarmSettings()"));
 check('nothing is granted silently: every fix is a user tap', app.includes("if (button) fixPermission(button.dataset.checkFix)"));
 check('state re-checks when the app becomes visible again', app.includes("document.addEventListener('visibilitychange'") && app.includes("if (document.visibilityState !== 'visible' || !loaded) return;"));
@@ -246,7 +246,7 @@ check('both pages refresh at startup', app.includes('readPermissionState().then(
 
 // --- the data page carries the same checklist -------------------------------------------------------
 check('the data page has the checklist', html.includes('<div class="check-list" id="data-checks" role="list"></div>'));
-check('the data page shows a summary tag', html.includes('id="perm-check-tag"') && app.includes('全部就绪'));
+check('the data page shows a summary tag', html.includes('id="perm-check-tag"') && app.includes('提醒已就绪'));
 check('the quick record dialog can be dismissed with Esc', app.includes('function closeQuickRecord()') && app.includes("event.key === 'Escape'") && app.includes('quickRecordOpener'));
 check('load failures show a retry bar instead of a fake loader', app.includes('loadFailed = true') && app.includes('showRenderError(error)'));
 check('consent pointers name the real switch location', app.includes('我的 → 数据与关于') && html.includes('我的 → 数据与关于'));
