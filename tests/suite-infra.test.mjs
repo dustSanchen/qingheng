@@ -1285,18 +1285,20 @@ check('the checklist includes the background-keep item', app.includes("key: 'bat
 
 await __run("disclosure-arrows", async () => {
 /**
- * 2026-11-29：全站折叠箭头统一——一枚 chevron 字形，靠旋转表达开合，各页不得再自定义形状或内容。
+ * 2026-11-29：全站折叠箭头统一成一枚内联 SVG（遮罩），开合靠 180° 旋转。
+ * 不用字体字形、不用边框拼角：两者都会在窄容器或不同字体下被裁掉一角。
  */
 let fail = 0;
 const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
 const css = fs.readFileSync('app/src/main/assets/styles.css', 'utf8');
-const arrowRules = [...css.matchAll(/summary::after\{[^}]*content:[^}]*\}/g)].map(m => m[0]);
-const arrowValues = arrowRules.map(rule => (/content:\s*(['"])(.*?)\1/.exec(rule) || [, '', ''])[2]);
-check('there is exactly one arrow glyph in use', arrowValues.filter(v => v === '›').length === 1, arrowValues.join(' | '));
-check('no page swaps the glyph on open', !css.includes('content:"▴"') && !css.includes('content:"\\25BE"') && !arrowValues.includes('▾'));
+const arrow = (css.match(/details>summary::after\{[^}]*\}/) || [''])[0];
+check('the arrow is one inline SVG mask', arrow.includes("content:''") && arrow.includes('mask:url("data:image/svg+xml') && arrow.includes('-webkit-mask:url("data:image/svg+xml'));
+check('the arrow has a fixed 14px box so it cannot be clipped', arrow.includes('width:14px') && arrow.includes('height:14px') && arrow.includes('flex:0 0 auto'));
+check('there is exactly one arrow definition', (css.match(/details>summary::after\{[^}]*content:/g) || []).length === 1);
 check('no page keeps its own arrow box', !/summary::after\{[^}]*border-radius:8px/.test(css) && !/summary::after\{[^}]*background:var\(--accent-soft\)/.test(css));
-check('the rotation pair is 90 and -90', css.includes("details>summary::after{content:'›'") && css.includes('details[open]>summary::after{transform:rotate(-90deg)}'));
-check('the open animation uses the shared duration token', /details>summary::after\{[^}]*transition:transform var\(--dur-disclose\)/.test(css));
+check('the rotation pair is 0 and 180', css.includes('transform:rotate(0deg)') && css.includes('details[open]>summary::after{transform:rotate(180deg)}'));
+check('summaries do not clip the arrow', /details>summary\{[^}]*overflow:visible/.test(css));
+check('the animation uses the shared duration token', arrow.includes('transition:transform var(--dur-disclose)'));
 check('text affordances stay text', css.includes(".card-fold>summary::after{content:'展开'"));
 ;return typeof fail === 'number' ? fail : 0;
 });

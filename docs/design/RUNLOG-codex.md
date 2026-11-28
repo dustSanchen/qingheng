@@ -2184,3 +2184,10 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 删掉 10 处页面特例：`details.plan-why`、`details.energy-more`（含 open）、`details:not(.advanced)`、`.plan-why-badge`（▾/▴ 双字形）、`.card-collapse` 的 4 条覆盖。文字型折叠保留文字（`.card-fold` 的「展开/收起」、`.plan-schedule-more` 的「可选」），它们不是箭头。
 - 断言：`suite-food` 的两条芯片断言改成「一枚 › + rotate(-90deg)」；`suite-infra` 新增 `disclosure-arrows` 6 条（只有一枚箭头、无字形切换、无自有箭头盒、旋转对、共用时长 token、文字折叠仍是文字）。
 - 验收：assemble 22 片；`test-all` 12/12 全绿；装机截图 `build/arrows-unified2.png`（收纳卡箭头同一枚）。
+
+### r249 · 2026-11-29 02:03 · 1.5.43：折叠箭头改成内联 SVG（彻底不裁切）
+
+- 用户：「部分箭头出现显示不完整」。根因两条：① 上一版用的是字体字形 `›`，旋转后墨迹超出 em 盒，窄容器里会被裁掉；② 早期「收纳卡」的 `.card-collapse[open] > summary::after{rotate(-90deg)}` 漏删，优先级高于全局 `details[open]`，于是只有收纳卡的箭头方向/角度不对，看起来像半个箭头。
+- 修法：箭头改成内联 SVG 遮罩（14×14 盒、`mask:url("data:image/svg+xml,…")`），闭 0°、开 180°、`--dur-disclose` 过渡；删掉漏网的 `.card-collapse[open]` 规则；`details>summary` 加 `overflow:visible`。
+- 断言：`suite-food` 两条、`suite-infra` 的 `disclosure-arrows` 整组改成「一枚 SVG 遮罩、固定 14px 盒、全站唯一定义、0/180 旋转、无自有箭头盒、summary 不裁切、共用时长 token」。
+- 验收：`test-all` 12/12 全绿；装机截图 `build/chevron-svg2.png`（展开是 ^、收起是 v，四条箭头同一枚）。

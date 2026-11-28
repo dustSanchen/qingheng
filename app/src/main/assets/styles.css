@@ -1195,7 +1195,7 @@ body.no-training #training-advice-order{display:none !important}
 /* ── 统一展开按钮（2026-11-04）：右侧 32×32 圆角方块，展开时箭头旋转 180°，按下轻微下压 ── */
 summary{-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;list-style:none;cursor:pointer}
 summary::-webkit-details-marker{display:none}
-details>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+details>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;overflow:visible}
 /* 展开内容也要有过渡：Chrome 131+ 用 ::details-content 做高度动画，老内核退回淡入上移。 */
 /* 展开/收起：grid 行高 0fr→1fr，0.28s。比 ::details-content 兼容性稳。 */
 .disclosure-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .32s cubic-bezier(.4,0,1,1)}
@@ -1206,10 +1206,10 @@ details[open]>.disclosure-body>.disclosure-inner{animation:disclosureIn var(--du
 @media (prefers-reduced-motion: reduce){.disclosure-body{transition:none}details[open]>.disclosure-body>.disclosure-inner{animation:none}}
 
 @media (prefers-reduced-motion: reduce){.disclosure-body{transition:none}}
-details>summary::after{content:'›';display:block;flex:0 0 auto;width:auto;height:auto;min-width:0;border:0;border-radius:0;background:none;color:var(--muted);font-size:18px;line-height:1;transform:rotate(90deg);transition:transform var(--dur-disclose) cubic-bezier(.22,.8,.3,1)}
-details[open]>summary::after{transform:rotate(-90deg)}
-details>summary:active::after{transform:rotate(90deg) scale(.94)}
-details[open]>summary:active::after{transform:rotate(-90deg) scale(.94)}
+details>summary::after{content:'';display:block;flex:0 0 auto;width:14px;height:14px;min-width:14px;margin:0 0 0 4px;border:0;background:currentColor;color:var(--muted);-webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>") center/contain no-repeat;mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>") center/contain no-repeat;transform:rotate(0deg);transform-origin:center;overflow:visible;transition:transform var(--dur-disclose) cubic-bezier(.22,.8,.3,1)}
+details[open]>summary::after{transform:rotate(180deg)}
+details>summary:active::after{transform:rotate(0deg) scale(.9)}
+details[open]>summary:active::after{transform:rotate(180deg) scale(.9)}
 @media (prefers-reduced-motion: reduce){details>summary::after{transition:none}}
 .inline-busy{display:flex;align-items:center;gap:10px;margin:10px 0 0;padding:10px 14px;border-radius:12px;background:var(--surface-soft);border:1px solid var(--line);position:relative;overflow:hidden}
 .inline-busy[hidden]{display:none}
@@ -2453,7 +2453,7 @@ html[data-tab="today"] .energy-card .quick-chip:active{background-image:linear-g
 
 
 
-.card-collapse[open] > summary::after{transform:rotate(-90deg)}
+
 .card-collapse > .collapse-body{padding-top:var(--space-2)}
 .button-row.compact{gap:var(--gap-sm)}
 .button-row.compact .button,.button-row.compact label.button{min-height:34px;padding:5px 11px;font-size:var(--text-sm);letter-spacing:0}
