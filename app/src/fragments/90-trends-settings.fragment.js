@@ -31,31 +31,16 @@
     if (about) about.textContent = `v${APP_VERSION} · 作者与许可`;
   }
 
-  /** Shows which prompt/口径/anchors produced the records, and when the last backup was made. */
+  /** 只留用户读得懂的一行：应用版本 + 口径 + 冷启动；备份与签名各自有出处，不在这里堆。 */
   async function loadVersions() {
     const box = $('#version-info');
     if (!box) return;
     try {
       const info = await api('/api/versions');
-      const backup = info?.backupAt ? new Date(info.backupAt).toLocaleString('zh-CN') : '从未';
-      const anchors = info?.anchorsPresent
-        ? `锚点 ${info.anchorsUpdatedAt ? new Date(info.anchorsUpdatedAt).toLocaleDateString('zh-CN') : '已同步'}`
-        : '锚点未同步';
-      const repaired = number(info?.chatAnswersRepaired) ?? 0;
-      // Privacy-safe histogram of stored answers; shows what a broken answer actually looks like.
-      const audit = Array.isArray(info?.answerAudit) ? info.answerAudit.join(' · ') : '';
       const coldStart = number(info?.coldStartMs) ?? 0;
-      box.innerHTML = `<span>应用 <b>v${esc(info?.appVersion || APP_VERSION)}</b></span><span>提示词 <b>v${fmt(info?.promptVersion, 0)}</b></span><span>口径 <b>v${fmt(info?.rulesVersion, 0)}</b></span><span>${esc(anchors)}</span><span>上次备份 <b>${esc(backup)}</b></span>`
-        + (repaired > 0 ? `<span>已修复 <b>${fmt(repaired, 0)}</b> 条无效回答</span>` : '')
-        + (audit ? `<span>问答体检 <b>${esc(audit)}</b></span>` : '')
+      box.innerHTML = `<span>应用 <b>v${esc(info?.appVersion || APP_VERSION)}</b> · 提示词 v${fmt(info?.promptVersion, 0)} · 口径 v${fmt(info?.rulesVersion, 0)}</span>`
         + (coldStart > 0 ? `<span>冷启动 <b>${fmt(coldStart, 0)}</b> ms</span>` : '')
-        + (info?.official === false
-          ? '<span>非官方构建 <b>签名不符</b></span>'
-          : `<span>构建 <b>${esc(info?.signature || 'Sanchen/qingheng')}</b></span>`)
-        + (window.TRAINING_PRINCIPLES
-          ? `<span>建议库 <b>${esc(window.TRAINING_PRINCIPLES.version)}</b> · ${window.TRAINING_PRINCIPLES.rules.length} 条 · ${window.TRAINING_PRINCIPLES.sources.length} 来源</span>`
-          : '')
-        + bodyPartHints();
+        + (info?.official === false ? '<span>非官方构建 <b>签名不符</b></span>' : '');
     } catch (error) {
       box.textContent = error.message;
     }
@@ -132,21 +117,16 @@
       if (summaryNode) {
         const label = {meals:'餐食', measurements:'身体', habits:'习惯', chats:'问答'};
         const plain = Object.keys(json).map(key => `${label[key] || key} ${json[key]}`);
-        const autoAt = number(data?.autoBackup?.at) !== null ? new Date(Number(data.autoBackup.at)).toLocaleString('zh-CN') : '';
         const files = number(data?.autoBackup?.files);
-        summaryNode.textContent = `记录都保存在这台手机上：${plain.join('、')}`
-          + (files ? `；应用内自动备份 ${files} 份${autoAt ? `（最近 ${autoAt}）` : ''}，每 12 小时更新` : '')
-          + '。';
+        summaryNode.textContent = `本机：${plain.join(' · ')}${files ? `；自动备份 ${files} 份` : ''}。`;
       }
-      const when = number(data?.lastMirroredAt) !== null ? new Date(Number(data.lastMirroredAt)).toLocaleString('zh-CN') : '尚未镜像';
-      const parts = Object.keys(json).map(key => `${({meals:'餐食',measurements:'身体',habits:'习惯',chats:'问答'})[key] || key} ${json[key]}`);
-      // 应用内自动备份：只存在私有目录，最多 3 份；导出 SAF 文件仍是正式备份。
-      const autoAt = number(data?.autoBackup?.at) !== null ? new Date(Number(data.autoBackup.at)).toLocaleString('zh-CN') : '尚无';
-      node.textContent = `${data?.parity === true ? '一致' : '不一致'}｜JSON：${parts.join('、')}`
-        + `｜SQLite：${Object.keys(sqlite).map(key => `${({meals:'餐食',measurements:'身体',habits:'习惯',chats:'问答'})[key] || key} ${sqlite[key]}`).join('、')}`
-        + `｜最近镜像：${when}${data?.lastError ? `｜最近错误：${data.lastError}` : ''}`
-        + `｜应用内备份：${autoAt}（${number(data?.autoBackup?.files) ?? 0} 份，每 12 小时轮换）`
-        + `｜${data?.mode || ''}`;
+      const when = number(data?.lastMirroredAt) !== null
+        ? new Date(Number(data.lastMirroredAt)).toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'})
+        : '尚未镜像';
+      // 一行说清：镜像是否一致、什么时候做的、出过什么错；不再罗列两份计数。
+      node.textContent = `${data?.parity === true ? '镜像一致' : '镜像不一致，点「重建镜像」'} · 镜像于 ${when}`
+        + (data?.lastError ? ` · 最近错误：${data.lastError}` : '')
+        + ' · JSON 为权威，SQLite 只作同步副本';
       return data;
     } catch (error) {
       if (node) node.textContent = error.message;
@@ -191,14 +171,6 @@
     const restart = $('#targets-restart-slot');
     const restartButton = $('#restart-onboarding');
     if (restartButton && restart) restart.append(restartButton);
-    const notes = $('#about-notes-slot');
-    const chatNotes = $('#view-chat .card-notes');
-    if (chatNotes && notes) {
-      // 关于页里已经有一个「说明」，搬过来的问答说明要自己标明是哪一份。
-      const summary = chatNotes.querySelector('summary');
-      if (summary) summary.textContent = '问答说明';
-      notes.append(chatNotes);
-    }
   }
 
   /**

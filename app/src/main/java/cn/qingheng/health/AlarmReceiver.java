@@ -36,6 +36,14 @@ public class AlarmReceiver extends BroadcastReceiver {
         final Context app = context.getApplicationContext() == null ? context : context.getApplicationContext();
         final String action = intent == null ? null : intent.getAction();
         final String slot = intent == null ? null : intent.getStringExtra(AlarmScheduler.EXTRA_SLOT);
+        // System clock / time zone / exact-alarm permission changed: the registered wall-clock
+        // instants are stale, so re-arm from scratch instead of trusting the stored schedule.
+        if (android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(action)
+                || Intent.ACTION_TIME_CHANGED.equals(action)
+                || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
+            try { AlarmScheduler.rearmAll(app); } catch (Exception ignored) { }
+            return;
+        }
         // Every tick re-arms the next occurrence for its own slot, even if push was just disabled.
         try { AlarmScheduler.rescheduleIfEnabled(app); } catch (Exception ignored) { }
         if (!AlarmScheduler.ACTION_TICK.equals(action)) return;
@@ -102,7 +110,9 @@ public class AlarmReceiver extends BroadcastReceiver {
         }
         String body;
         if (advice != null) {
-            body = advice;
+            // The model answers with {"verdict","actions","actionItems"}; the notification must show
+            // readable lines, never the raw JSON (reported 2026-11-29: the shade showed the object).
+            body = AdviceText.plain(advice);
         } else {
             // Never fabricate numbers and never imply the analysis succeeded.
             String reason = !hasData ? "今天还没有已记录的餐食，" : "未能完成分析，";
@@ -151,21 +161,9 @@ public class AlarmReceiver extends BroadcastReceiver {
      * carried in the expanded text and in the history.
      */
     static String condense(String text) {
-        if (text == null) return "";
-        String flat = text.replace("\r", "\n")
-                .replaceAll("(?m)^\\s*(?:[-*•·]|\\d+[.)、])\\s*", "")
-                .replaceAll("[`#*>_]", "")
-                .replaceAll("\\s+", " ")
-                .trim();
-        if (flat.length() <= NOTIFY_TEXT_LIMIT) return flat;
-        // Prefer a natural sentence ending inside the limit.
-        int cut = -1;
-        for (int i = Math.min(NOTIFY_TEXT_LIMIT, flat.length()) - 1; i >= 12; i--) {
-            char c = flat.charAt(i);
-            if (c == '。' || c == '！' || c == '？' || c == '；') {cut = i + 1; break;}
-        }
-        if (cut < 0) cut = NOTIFY_TEXT_LIMIT;
-        return flat.substring(0, cut).trim() + "…";
+        // The one-line rule lives with the rest of the advice formatting (AdviceText) so the push
+        // path and the in-app path can never disagree about how a sentence is cut.
+        return AdviceText.condensed(text, NOTIFY_TEXT_LIMIT);
     }
 
     /** Records a deliberately skipped slot so silence is explained rather than mysterious. */

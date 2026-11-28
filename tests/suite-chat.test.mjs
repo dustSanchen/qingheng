@@ -123,17 +123,18 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const prompts = fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8');
 const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
 
+const adviceText = fs.readFileSync('app/src/main/java/cn/qingheng/health/AdviceText.java', 'utf8');
 check('the advice prompt asks for strict JSON', prompts.includes('输出必须是严格 JSON') && prompts.includes('决策') === false);
 check('the schema names verdict and actions', prompts.includes('\\"verdict\\"') && prompts.includes('\\"actions\\"'));
 check('the prompt forbids markdown and code fences', prompts.includes('不要代码块') && prompts.includes('不要 Markdown'));
 check('verdict and action lengths are stated', prompts.includes('不超过 40 个汉字') && prompts.includes('不超过 30 个汉字'));
 
 check('the reply is parsed with a local validator', main.includes('private static JSONArray adviceFromReply') && main.includes('private static String clipAdvice'));
-check('a malformed reply falls back to the prose parser', /adviceFromReply[\s\S]{0,1200}?adviceMessages\(text\)/.test(main));
-check('verdict is clipped to 60 characters', main.includes('obj.optString("verdict", ""), 60'));
-check('actions are clipped to 40 characters and capped at two', main.includes('), 40') && main.includes('actions.size() < 2'));
+check('a malformed reply falls back to the prose parser', main.includes('AdviceText.messages(reply)') && adviceText.includes('if (out.isEmpty()) out.addAll(prose(text));'));
+check('verdict is clipped to 60 characters', adviceText.includes('VERDICT_MAX = 60') && adviceText.includes('clip(stringValue(body, "verdict"), VERDICT_MAX)'));
+check('actions are clipped to 40 characters and capped at two', adviceText.includes('ACTION_MAX = 40') && adviceText.includes('stringArray(body, "actions", 2, ACTION_MAX)'));
 check('the stored summary is plain text, not raw JSON', main.includes('saveAdviceHistory(day, output, "api")') && main.includes('advicePlainText(output)'));
-check('the JSON is extracted tolerantly (braces, not whole string)', main.includes('text.substring(start, end + 1)'));
+check('the JSON is extracted tolerantly (braces, not whole string)', adviceText.includes('int end = matchObjectEnd(text, start);') && adviceText.includes('text.substring(start + 1, end)'));
 ;return typeof fail === 'number' ? fail : 0;
 });
 

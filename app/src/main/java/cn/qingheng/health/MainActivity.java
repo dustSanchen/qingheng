@@ -2,6 +2,7 @@ package cn.qingheng.health;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -2076,7 +2077,30 @@ import java.util.concurrent.Executors;
                 .put("weeklyTime", AlarmScheduler.timeFor(this, AlarmScheduler.SLOT_WEEKLY))
                 .put("analysisEnabled", p.getBoolean(AlarmScheduler.KEY_ANALYSIS_ENABLED, false))
                 .put("canScheduleExact", AlarmScheduler.canScheduleExact(this))
-                .put("notificationsGranted", PushNotify.notificationsGranted(this));
+                .put("notificationsGranted", PushNotify.notificationsGranted(this))
+                // 2026-11-29：可靠性三件套要能在界面上直接看见，否则「没收到提醒」只能靠猜。
+                .put("batteryExempt", AlarmScheduler.batteryExempt(this))
+                .put("powerSaveMode", AlarmScheduler.powerSaveMode(this))
+                .put("backgroundRestricted", AlarmScheduler.backgroundRestricted(this))
+                .put("nextTriggerAt", AlarmScheduler.nextTriggerAt(this))
+                .put("nextTriggerLabel", AlarmScheduler.nextTriggerLabel(this));
+    }
+
+    /** Opens the one system screen that decides whether a reminder can arrive on time. */
+    @Override public JSONObject openPushSettings(String what) throws Exception {
+        String key = what == null ? "" : what.trim();
+        Intent intent;
+        if ("battery".equals(key)) intent = AlarmScheduler.batterySettingsIntent(this);
+        else if ("exact".equals(key)) intent = AlarmScheduler.exactAlarmSettingsIntent(this);
+        else if ("notifications".equals(key)) intent = AlarmScheduler.notificationSettingsIntent(this);
+        else throw fail("未知的设置项：" + key);
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException missing) {
+            throw fail("这台设备没有这个设置页，请到系统设置 → 应用 → 轻衡 手动开启。");
+        }
+        // Re-reading happens on resume; the state right after opening the screen is unchanged.
+        return new JSONObject().put("opened", key);
     }
 
     @Override public JSONObject pushHistory() throws Exception {
@@ -4085,34 +4109,14 @@ import java.util.concurrent.Executors;
     }
 
     /**
-     * 建议的结构（1.4.64）：模型返回 {"verdict":"…","actions":[…]}}，这里做本地校验与兜底。
-     * 本地校验的要点：verdict 截到 60 字、actions 最多 2 条各截到 40 字，空则退回旧的散文解析。
-     * 校验放在本地而不是再问模型一次：重试只会更慢，改一个字不需要模型参与。
+     * 建议的结构（1.4.64，2026-11-29 收口）：模型返回 {"verdict":"…","actions":[…],"actionItems":[…]}。
+     * 解析规则统一放在 {@link AdviceText}：本地校验（verdict 截 60 字、actions 最多 2 条各 40 字）、
+     * 畸形 JSON 退回散文——推送与界面从此共用同一份实现，通知栏不会再漏出 JSON 原文。
      */
     private static JSONArray adviceFromReply(String reply) {
-        String text = reply == null ? "" : reply.trim();
-        int start = text.indexOf('{');
-        int end = text.lastIndexOf('}');
-        if (start < 0 || end <= start) return adviceMessages(text);
-        try {
-            JSONObject obj = new JSONObject(text.substring(start, end + 1));
-            String verdict = clipAdvice(obj.optString("verdict", ""), 60);
-            JSONArray raw = obj.optJSONArray("actions");
-            java.util.List<String> actions = new java.util.ArrayList<>();
-            if (raw != null) {
-                for (int i = 0; i < raw.length() && actions.size() < 2; i++) {
-                    String item = clipAdvice(String.valueOf(raw.opt(i) == null ? "" : raw.opt(i)), 40);
-                    if (!item.isEmpty()) actions.add(item);
-                }
-            }
-            if (verdict.isEmpty() && actions.isEmpty()) return adviceMessages(text);
-            JSONArray out = new JSONArray();
-            if (!verdict.isEmpty()) out.put(verdict);
-            for (String action : actions) out.put(action);
-            return out.length() > 0 ? out : adviceMessages(text);
-        } catch (Exception ignored) {
-            return adviceMessages(text);
-        }
+        JSONArray out = new JSONArray();
+        for (String line : AdviceText.messages(reply)) out.put(line);
+        return out;
     }
 
     private static String clipAdvice(String value, int max) {
@@ -4292,21 +4296,6 @@ import java.util.concurrent.Executors;
         return found ? total : null;
     }
 
-    private static JSONArray adviceMessages(String text) {
-        JSONArray out = new JSONArray();
-        String[] lines = text.replace("\r", "\n").split("\n+");
-        for (String raw : lines) {
-            String line = raw.trim()
-                    .replaceFirst("^(?:以下是|建议如下|给你的一点建议)\\s*[:：]?\\s*", "")
-                    .replaceFirst("^(?:[-*•]|\\d+[.、)])\\s*", "")
-                    .replaceFirst("^#{1,6}\\s*", "")
-                    .trim();
-            if (line.isEmpty()) continue;
-            out.put(line);
-            if (out.length() >= 12) break;
-        }
-        return out;
-    }
     private static String readText(InputStream in, int limit) throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192]; int n;

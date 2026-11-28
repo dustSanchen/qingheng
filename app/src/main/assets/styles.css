@@ -2443,3 +2443,30 @@ html[data-tab="today"] .energy-card .quick-chip:active{background-image:linear-g
 .coach-summary li{display:block;border-bottom:1px solid var(--line);padding:6px 0;font-size:var(--text-xs);color:var(--ink-soft);line-height:1.55}
 .coach-summary li:last-child{border-bottom:0}
 @media (prefers-reduced-motion: reduce){.plan-sub.is-fresh,#week-detail.is-fresh{animation:none}}
+
+/* 2026-11-29 数据与关于：三张可收纳卡片 + 紧凑按钮（用户要求按钮不要过高、文本更短） */
+.card-collapse > summary{display:flex;align-items:center;gap:var(--gap-sm);cursor:pointer;list-style:none;padding:2px 0}
+.card-collapse > summary::-webkit-details-marker{display:none}
+.card-collapse > summary h2{margin:0;font-size:var(--text-lg);letter-spacing:var(--tracking-title)}
+.card-collapse > summary .tag{margin-left:auto}
+.card-collapse > summary::after{content:'›';color:var(--muted);font-size:var(--text-lg);line-height:1;transform:rotate(90deg);transition:transform var(--dur-fast)}
+.card-collapse[open] > summary::after{transform:rotate(-90deg)}
+.card-collapse > .collapse-body{padding-top:var(--space-2)}
+.button-row.compact{gap:var(--gap-sm)}
+.button-row.compact .button,.button-row.compact label.button{min-height:34px;padding:5px 11px;font-size:var(--text-sm);letter-spacing:0}
+@media (prefers-reduced-motion: reduce){.card-collapse > summary::after{transition:none}}
+
+/* 2026-11-29：收纳态的卡片不要撑出 48px 的空档；本页按钮再压一档 */
+.card-collapse:not([open]){padding-block:10px}
+.card-collapse[open]{padding:14px 16px}
+.card-collapse > .collapse-body > p:first-child{margin-top:2px}
+.button-row.compact .button,.button-row.compact label.button{min-height:32px;padding:4px 10px;font-size:var(--text-xs)}
+
+/* 2026-11-29：本页要真的矮下来——选择器提到 .subpage 之下并加 !important */
+.subpage .button-row.compact .button,.subpage .button-row.compact label.button{min-height:32px!important;padding:4px 10px!important;font-size:var(--text-xs)!important;letter-spacing:0!important}
+.subpage .card-collapse:not([open]){padding-block:8px!important}
+
+
+.subpage .button-row.compact .button,.subpage .button-row.compact label.button{line-height:1.2!important;height:auto!important}
+
+.subpage .check-row .row-side .button{min-height:32px!important;padding:4px 10px!important;font-size:var(--text-xs)!important;line-height:1.2!important}

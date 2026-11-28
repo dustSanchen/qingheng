@@ -238,7 +238,7 @@ check('both containers are rendered from one function', app.includes("for (const
 check('notification permission is requested through the existing helper', app.includes('const granted = await ensureNotificationPermission();'));
 check('denied notification state uses the documented empty block', app.includes("item.key === 'notifications' && granted === false") && app.includes("empty('通知权限没有打开', '到系统设置 → 应用 → 轻衡 → 通知开启；否则到点提醒不会出现。', 'denied')"));
 check('the denied explanation keeps the permission request action', app.includes('data-check-fix="${item.key}"') && app.includes('esc(item.action)'));
-check('unknown notification state keeps the ordinary explanation', app.includes("granted === null ? '状态未知'") && app.includes('esc(item.why)'));
+check('unknown notification state keeps the ordinary explanation', app.includes("granted === null ? '状态未知'") && app.includes('esc(permissionHint(item, granted))'));
 check('exact alarm opens the system screen instead of faking it', app.includes("bridge.openExactAlarmSettings()"));
 check('nothing is granted silently: every fix is a user tap', app.includes("if (button) fixPermission(button.dataset.checkFix)"));
 check('state re-checks when the app becomes visible again', app.includes("document.addEventListener('visibilitychange'") && app.includes("if (document.visibilityState !== 'visible' || !loaded) return;"));
@@ -255,7 +255,7 @@ check('a due backup reminder carries an action button', html.includes('id="globa
 check('a first-day quick record leads to a meal instead of a dead end', app.includes('先记一餐，之后就能在这里快速复制') && app.includes("switchTab('records', true);") && app.includes("const field = $('#meal-text');"));
 check('the empty today timeline points at the one meal entry above it', app.includes('上方「记一餐」直接开始') && !app.includes("action: {label: '记一餐', go: 'records', focus: 'meal-text'}"));
 check('ACWR and plateau thresholds live in one place', app.includes('const ACWR_HIGH = 1.5;') && app.includes('const ACWR_LOW = 0.8;') && app.includes('const PLATEAU_SPAN_KG = 0.2;') && app.includes('ratio > ACWR_HIGH') && app.includes('span < PLATEAU_SPAN_KG'));
-check('the checklist speaks of three items', app.includes('三项都已就绪'));
+check('the checklist counts only the required items', app.includes('项必需权限就绪') && app.includes('提醒已就绪'));
 
 // --- backup reminder --------------------------------------------------------------------------------
 check('native exposes backup bookkeeping', routes.includes('path.equals("/api/backup")') && main.includes('public JSONObject recordBackup(int records)'));
@@ -272,7 +272,10 @@ check('a successful export is recorded', app.includes('async function markBacked
 check('both export paths record the backup', (app.split('await markBackedUp();').length - 1) === 2);
 check('a bookkeeping failure never fails the export', app.includes('A failed bookkeeping write must not fail the export'));
 check('the data page explains the rule', html.includes('建议每 7 天或新增 20 条记录后导出一次'));
-check('the backup card has its own export button', html.includes('id="backup-now"') && app.includes("$('#export-data').click();"));
+check('there is exactly one export entry on the data page', !html.includes('id="backup-now"') && !app.includes("$('#backup-now')") && html.includes('id="export-data"'));
+check('the data page is three collapsible cards', ['健康与数据', '提醒与权限', '关于轻衡'].every(title => html.includes('<h2>' + title + '</h2>')) && (html.match(/class="card card-collapse"/g) || []).length === 3);
+check('maintenance and storage sit behind one disclosure', html.includes('<summary>维护与存储</summary>') && html.includes('id="storage-remirror"') && html.includes('重建镜像＝用 JSON 重做内部查询副本'));
+check('the licence and the data-scope notes stay one click away', html.includes('<summary>许可与使用边界</summary>') && html.includes('<summary>数据口径</summary>') && html.includes('button-row compact'));
 
 // --- styles -----------------------------------------------------------------------------------------
 check('checklist rows are styled', css.includes('.check-row{') && css.includes('.check-row.ok{'));

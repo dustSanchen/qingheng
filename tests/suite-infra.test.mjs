@@ -810,7 +810,7 @@ check('the restore flow double-confirms', app.includes('再次确认：覆盖后
 check('the mirror updates by record id instead of dropping the table', !sync.includes('db.delete(MIRROR, null, null)') && sync.includes('collection=? AND record_id=?'));
 check('unchanged mirror rows are skipped', sync.includes('unchanged') && sync.includes('wantedIds'));
 check('records dispatch lives in bridge.RecordsRoutes', fs.existsSync('app/src/main/java/cn/qingheng/health/bridge/RecordsRoutes.java') && main.includes('RecordsRoutes.handle(path, get, post, del, b, this)'));
-check('the about page leads with a plain-language storage summary', html.includes('id="storage-summary"') && app.includes('记录都保存在这台手机上'));
+check('the about page leads with a plain-language storage summary', html.includes('id="storage-summary"') && app.includes('本机：') && app.includes('自动备份'));
 
 // --- cold start is visible in the app --------------------------------------------------------------------
 check('the field exists', main.includes('private long coldStartMs;'));
@@ -1177,6 +1177,109 @@ check('the chat and consent switches come back',
 stored.set('qingheng.mealWindow', 'stale');
 sandbox.hydrate({prefs: {mealWindow: {lunchFrom: '99:99', dinnerFrom: '', snackFrom: '21:00'}}});
 check('a malformed meal window falls back field by field', stored.get('qingheng.mealWindow') === JSON.stringify({lunchFrom: '11:20', dinnerFrom: '16:30', snackFrom: '21:00'}), stored.get('qingheng.mealWindow'));
+;return typeof fail === 'number' ? fail : 0;
+});
+
+
+await __run("advice-text", async () => {
+/**
+ * 2026-11-29：通知栏出现 JSON 原文的回归闸门。
+ * 直接编译并运行 app 里的 AdviceText（纯 Java，无 Android 依赖），用真实样例断言：
+ * verdict/actions 被拆成可读行、actionItems 不进正文、畸形 JSON 退回散文、单行摘要按句号截断。
+ */
+
+let fail = 0;
+const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
+
+const jdk = fs.readdirSync('toolchain/jdk').map(name => path.join('toolchain/jdk', name))[0];
+const javac = path.join(jdk, 'bin', process.platform === 'win32' ? 'javac.exe' : 'javac');
+const java = path.join(jdk, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
+const platform = fs.readdirSync('toolchain/platform').map(name => path.join('toolchain/platform', name))[0];
+const androidJar = path.join(platform, 'android.jar');
+const work = path.join(os.tmpdir(), 'qingheng-advice-' + Date.now());
+fs.mkdirSync(work, {recursive: true});
+
+// JSON 转义与 Java 字符串字面量兼容：\" \\ \n \uXXXX 都能直接嵌进 Java 源码。
+const q = value => JSON.stringify(value);
+const jsonSample = '{"verdict":"verdict-1","actions":["act-1","act-2"],"actionItems":[{"index":1,"type":"record_weight"}]}';
+const escapedSample = '{"verdict":"say \\"hi\\" now","actions":["a-1"]}';
+const proseSample = '今天不错。\n- 多喝水\n## 小结';
+const longSample = '一二三四五六七八九十'.repeat(5) + '。' + '后面这句不该出现'.repeat(8);
+
+const harness = [
+  'import cn.qingheng.health.AdviceText;',
+  'import java.util.List;',
+  'public class Harness {',
+  '  static int failed = 0;',
+  '  static void check(String label, boolean ok) { System.out.println((ok ? "OK " : "FAIL ") + label); if (!ok) failed++; }',
+  '  static String repeat(String unit, int n) { StringBuilder b = new StringBuilder(); for (int i = 0; i < n; i++) b.append(unit); return b.toString(); }',
+  '  public static void main(String[] args) {',
+  '    String json = ' + q(jsonSample) + ';',
+  '    List<String> m = AdviceText.messages(json);',
+  '    check("json-three-lines", m.size() == 3);',
+  '    check("json-first-verdict", "verdict-1".equals(m.get(0)));',
+  '    check("json-actions-kept", "act-1".equals(m.get(1)) && "act-2".equals(m.get(2)));',
+  '    String joined = AdviceText.plain(json);',
+  '    check("no-json-leaks", joined.indexOf(123) < 0 && joined.indexOf("actionItems") < 0);',
+  '    check("escaped-quotes", AdviceText.messages(' + q(escapedSample) + ').get(0).equals("say \\"hi\\" now"));',
+  '    List<String> prose = AdviceText.messages(' + q(proseSample) + ');',
+  '    check("prose-lines", prose.size() == 3);',
+  '    check("prose-bullet-stripped", prose.get(1).equals("多喝水") && prose.get(2).equals("小结"));',
+  '    check("malformed-falls-back", AdviceText.messages("{\\"verdict\\":").size() >= 1);',
+  '    String longText = ' + q(longSample) + ';',
+  '    String shortLine = AdviceText.condensed(longText, 58);',
+  '    check("condensed-limit", shortLine.length() <= 60);',
+  '    check("condensed-ellipsis", shortLine.endsWith("…"));',
+  '    check("condensed-sentence-cut", shortLine.indexOf(12290) > 0);',
+  '    StringBuilder many = new StringBuilder("{\\"actions\\":[");',
+  '    for (int i = 0; i < 4; i++) { if (i > 0) many.append((char) 44); many.append((char) 34).append(repeat("x", 80)).append((char) 34); }',
+  '    many.append("]}");',
+  '    List<String> capped = AdviceText.messages(many.toString());',
+  '    check("actions-capped", capped.size() == 2);',
+  '    check("actions-clipped", capped.get(0).length() == 40);',
+  '    System.out.println(failed == 0 ? "ALL_OK" : "FAILED=" + failed);',
+  '  }',
+  '}',
+].join('\n');
+
+fs.writeFileSync(path.join(work, 'Harness.java'), harness, 'utf8');
+execFileSync(javac, ['-encoding', 'UTF-8', '-cp', androidJar, '-d', work,
+  'app/src/main/java/cn/qingheng/health/AdviceText.java', path.join(work, 'Harness.java')], {stdio: 'pipe'});
+const output = execFileSync(java, ['-cp', work + path.delimiter + androidJar, 'Harness'], {encoding: 'utf8'});
+const lines = output.trim().split(/\r?\n/);
+const bad = lines.filter(line => line.startsWith('FAIL'));
+check('every AdviceText case passes', bad.length === 0, bad.join(' | '));
+check('the harness ran to completion', lines.includes('ALL_OK'), output.trim().slice(-80));
+check('no line leaks the raw JSON', !/actionItems|"verdict"/.test(output));
+;return typeof fail === 'number' ? fail : 0;
+});
+
+await __run("push-reliability", async () => {
+/**
+ * 2026-11-29：提醒要「按点送到」，光有闹钟不够——权限、省电、时钟变化都得有对应处理。
+ * 这一组只锁接线（行为在 AdviceText 组与真机验证里），防止后续重构把某一条悄悄摘掉。
+ */
+
+let fail = 0;
+const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
+
+const alarm = fs.readFileSync('app/src/main/java/cn/qingheng/health/AlarmReceiver.java', 'utf8');
+const sched = fs.readFileSync('app/src/main/java/cn/qingheng/health/AlarmScheduler.java', 'utf8');
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+const routes = fs.readFileSync('app/src/main/java/cn/qingheng/health/bridge/PushRoutes.java', 'utf8');
+const manifest = fs.readFileSync('app/src/main/AndroidManifest.xml', 'utf8');
+const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
+
+check('the push body is formatted, not raw JSON', alarm.includes('body = AdviceText.plain(advice);') && !alarm.includes('body = advice;'));
+check('the shade line shares the one rule', alarm.includes('AdviceText.condensed(text, NOTIFY_TEXT_LIMIT)'));
+check('battery exemption is readable', sched.includes('public static boolean batteryExempt(Context context)') && main.includes('.put("batteryExempt", AlarmScheduler.batteryExempt(this))'));
+check('the next reminder is shown to the user', sched.includes('public static String nextTriggerLabel(Context context)') && main.includes('.put("nextTriggerLabel", AlarmScheduler.nextTriggerLabel(this))'));
+check('a clock or permission change re-arms every slot', sched.includes('public static void rearmAll(Context context)') && alarm.includes('AlarmScheduler.rearmAll(app)'));
+check('the receiver listens for the exact-alarm grant', manifest.includes('android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED'));
+check('the receiver listens for clock and timezone changes', manifest.includes('android.intent.action.TIME_SET') && manifest.includes('android.intent.action.TIMEZONE_CHANGED'));
+check('battery optimisation can be requested', manifest.includes('android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS') && main.includes('public JSONObject openPushSettings(String what)'));
+check('the fix route exists', routes.includes('path.equals("/api/push-fix")') && app.includes("api('/api/push-fix'"));
+check('the checklist includes the background-keep item', app.includes("key: 'battery'") && app.includes('项必需权限就绪'));
 ;return typeof fail === 'number' ? fail : 0;
 });
 

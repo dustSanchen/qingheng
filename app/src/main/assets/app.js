@@ -2366,7 +2366,7 @@ function applyTrainingVisibility() {
     if (weeklyEnabled) weeklyEnabled.checked = p.weeklyEnabled !== false;
     if (weeklyDay) weeklyDay.value = String(number(p.weeklyDay) ?? 7);
     if (weeklyTime && p.weeklyTime) weeklyTime.value = p.weeklyTime;
-    if (detail) detail.textContent = p.enabled !== true ? '到点会收到本地通知；需允许通知权限。' : `已设置 ${p.morningTime || '07:00'} 与 ${p.eveningTime || '20:30'}。每天最多 2 条（白天与晚间各一条），两次之间至少间隔 3 小时，不会在同一时段连发两条。周报${p.weeklyEnabled === false ? '已关闭' : `每周${['','一','二','三','四','五','六','日'][number(p.weeklyDay) ?? 7] || '日'} ${p.weeklyTime || '20:00'}`}。精确时间${p.canScheduleExact ? '已就绪' : '可能被系统延迟，请允许「闹钟与提醒」'}；通知权限${p.notificationsGranted ? '已允许' : '未允许'}。通知正文会自动精简到一行，展开可看全文；记录后还会有一次即时反馈（同样计入每日上限）。`;
+    if (detail) detail.textContent = p.enabled !== true ? '到点会收到本地通知；需允许通知权限。' : `已设置 ${p.morningTime || '07:00'} 与 ${p.eveningTime || '20:30'}${p.nextTriggerLabel ? `，下次提醒 ${p.nextTriggerLabel}` : ''}。每天最多 2 条（白天与晚间各一条），两次之间至少间隔 3 小时，不会在同一时段连发两条。周报${p.weeklyEnabled === false ? '已关闭' : `每周${['','一','二','三','四','五','六','日'][number(p.weeklyDay) ?? 7] || '日'} ${p.weeklyTime || '20:00'}`}。精确时间${p.canScheduleExact ? '已就绪' : '可能被系统延迟，请允许「闹钟与提醒」'}；通知权限${p.notificationsGranted ? '已允许' : '未允许'}；后台省电限制${p.batteryExempt ? '已豁免' : '未豁免，提醒可能被系统推迟或吞掉（见「权限自检」）'}。通知正文会自动精简到一行，展开可看全文；记录后还会有一次即时反馈（同样计入每日上限）。`;
     const summary = $('#hub-summary-push');
     if (summary) summary.textContent = p.enabled === true
       ? `${p.morningTime || '07:00'} / ${p.eveningTime || '20:30'} · ${p.analysisEnabled === true ? '后台自动分析' : '仅提醒'}`
@@ -2579,66 +2579,121 @@ function applyTrainingVisibility() {
   }
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
-  // ---- The three things that decide whether reminders and watch data actually work --------------
+  // ---- The things that decide whether reminders and watch data actually work ----------------
   const PERMISSION_ITEMS = [
     {key: 'notifications', label: '通知权限', why: '没有它，到点的提醒不会出现。', action: '申请通知权限', required: true},
-    {key: 'exactAlarm', label: '精确闹钟', why: '系统默认可以把提醒推迟最多 1 小时；开启后按点送达。', action: '去系统设置允许', required: true},
-    {key: 'health', label: '健康数据（Health Connect）', why: '读取睡眠、步数、运动、热量与距离；不授权时其余功能照常可用。', action: '打开授权页', required: false}
+    {key: 'exactAlarm', label: '精确闹钟', why: '系统默认可把提醒推迟最多 1 小时；允许后按点送达。', action: '去系统允许', required: true},
+    {key: 'battery', label: '后台限制（建议）', why: '系统读不到「无限制」这个开关；在省电策略里选一次即可，不影响其它三项的判定。', action: '去设置', required: false},
+    {key: 'health', label: '健康数据', why: '读取睡眠、步数、运动、热量与距离；不授权只影响手表数据。', action: '打开授权页', required: false}
   ];
-  let permissionState = {notifications: null, exactAlarm: null, health: null, healthReason: ''};
-  /** Reads all three states from the routes that already own them; a failure stays "unknown". */
+  let permissionState = {notifications: null, exactAlarm: null, battery: null, health: null, healthReason: '', powerSaveMode: null, backgroundRestricted: null};
+  /** Reads all four states from the routes that already own them; a failure stays "unknown". */
   async function readPermissionState() {
-    const next = {notifications: null, exactAlarm: null, health: null, healthReason: ''};
+    const next = {notifications: null, exactAlarm: null, battery: null, health: null, healthReason: '', powerSaveMode: null, backgroundRestricted: null};
     // Each check is capped: a native route that stops answering must not freeze the checklist.
     try {const s = await withTimeout(api('/api/notification-permission'), 3000, 'perm.notifications'); next.notifications = s?.granted === true;} catch {}
-    try {const p = await withTimeout(api('/api/push'), 3000, 'perm.push'); next.exactAlarm = p?.canScheduleExact === true;} catch {}
+    try {
+      const p = await withTimeout(api('/api/push'), 3000, 'perm.push');
+      next.exactAlarm = p?.canScheduleExact === true;
+      next.battery = p?.batteryExempt === true;
+      next.powerSaveMode = typeof p?.powerSaveMode === 'boolean' ? p.powerSaveMode : null;
+      next.backgroundRestricted = typeof p?.backgroundRestricted === 'boolean' ? p.backgroundRestricted : null;
+    } catch {}
     try {const h = await withTimeout(api('/api/health-connect/status'), 3000, 'perm.health'); next.health = h?.permissionsGranted === true; next.healthReason = h?.reason || '';} catch {}
     permissionState = next;
     console.info('[perm] checklist ready', JSON.stringify(next));
     return next;
   }
+  /**
+   * MIUI 这类系统读不到「省电策略 → 无限制」这个开关：isIgnoringBatteryOptimizations 会一直是 false。
+   * 所以用两条信号里的一条判定：拿到系统豁免，或系统没有把轻衡标记为后台受限。
+   */
+  function batteryOk() {
+    return permissionState.battery === true || permissionState.backgroundRestricted === false;
+  }
+  function permissionOk(item) {
+    return item.key === 'battery' ? batteryOk() : permissionState[item.key] === true;
+  }
+  /** 省电模式关了 ≠ 拿到豁免：把这两个状态分开说，用户才知道还差哪一步。 */
+  function permissionHint(item, granted) {
+    if (item.key === 'battery') {
+      if (granted === true) {
+        return permissionState.battery === true ? '已拿到系统后台豁免。'
+          : '系统没有限制轻衡的后台；若你在省电策略里选了「无限制」，这条就算过。';
+      }
+      const parts = [];
+      if (permissionState.powerSaveMode === true) parts.push('省电模式开着');
+      else if (permissionState.powerSaveMode === false) parts.push('省电模式已关');
+      if (permissionState.backgroundRestricted === true) parts.push('后台仍受限');
+      return (parts.length ? parts.join('，') + '；' : '') + '请在省电策略里选「无限制」。';
+    }
+    return item.why;
+  }
   function permissionRow(item, granted) {
     const state = granted === null ? 'unknown' : granted ? 'ok' : 'todo';
-    const tag = granted === null ? '状态未知' : granted ? '已开启' : (item.required ? '未开启' : '未授权');
+    const tag = granted === null ? '状态未知' : granted ? (item.key === 'battery' ? '已放行' : '已开启') : (item.key === 'battery' ? '需确认' : item.required ? '未开启' : '未授权');
     return `<div class="check-row ${state}" role="listitem" data-check="${item.key}"><div class="row-body">`
       + `<div class="row-head"><strong>${esc(item.label)}</strong><span class="row-tag ${state === 'ok' ? '' : 'subtle-tag'}">${esc(tag)}</span></div>`
       + (item.key === 'notifications' && granted === false
         ? `<div class="permission-denied">${empty('通知权限没有打开', '到系统设置 → 应用 → 轻衡 → 通知开启；否则到点提醒不会出现。', 'denied')}</div>`
-        : `<div class="row-meta"><span>${esc(item.why)}</span></div>`)
+        : `<div class="row-meta"><span>${esc(permissionHint(item, granted))}</span></div>`)
       + (item.key === 'health' && !granted && permissionState.healthReason ? `<div class="row-meta"><span>${esc(permissionState.healthReason)}</span></div>` : '')
       + `</div><div class="row-side">${granted === true ? '' : `<button type="button" class="button subtle" data-check-fix="${item.key}">${esc(item.action)}</button>`}</div></div>`;
   }
   function renderPermissionChecklist() {
-    const html = PERMISSION_ITEMS.map(item => permissionRow(item, permissionState[item.key])).join('');
+    const html = PERMISSION_ITEMS.map(item => permissionRow(item, permissionOk(item))).join('');
     for (const id of ['#ob-checks', '#data-checks']) {
       const node = $(id);
       if (node) node.innerHTML = html;
     }
-    const done = PERMISSION_ITEMS.filter(item => permissionState[item.key] === true).length;
+    const done = PERMISSION_ITEMS.filter(item => permissionOk(item)).length;
+    const required = PERMISSION_ITEMS.filter(item => item.required);
+    const readyRequired = required.filter(item => permissionOk(item)).length;
     const tag = $('#perm-check-tag');
-    if (tag) tag.textContent = done === PERMISSION_ITEMS.length ? '全部就绪' : `${done}/${PERMISSION_ITEMS.length} 已开启`;
+    if (tag) tag.textContent = readyRequired === required.length ? '提醒已就绪' : `${readyRequired}/${required.length} 项就绪`;
+    // 每次检查都写时间：否则「点了没反应」分不清是没刷新还是状态没变。
+    const stamp = new Date().toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'});
     for (const id of ['#ob-check-note', '#data-check-note']) {
       const node = $(id);
       if (!node) continue;
-      if (permissionState.health === false) node.textContent = '健康数据未授权：提醒与其他记录功能不受影响。';
-      else if (done === PERMISSION_ITEMS.length) node.textContent = '三项都已就绪。';
-      else node.textContent = '状态会在你回到应用时自动刷新。';
+      if (readyRequired < required.length) node.textContent = `已检查 ${stamp}：还差 ${required.length - readyRequired} 项必需权限。`;
+      else if (permissionState.health === false) node.textContent = `已检查 ${stamp}：提醒已就绪；健康数据未授权，只影响手表数据。`;
+      else node.textContent = `已检查 ${stamp}：全部就绪。`;
     }
+    void done;
+  }
+  /** 刷新后的一句话结论，按钮按下必须看得见变化。 */
+  function permissionSummary() {
+    const required = PERMISSION_ITEMS.filter(item => item.required);
+    const ready = required.filter(item => permissionOk(item)).length;
+    let text = `已刷新：${ready}/${required.length} 项必需权限就绪`;
+    const missing = required.filter(item => !permissionOk(item)).map(item => item.label);
+    if (missing.length) text += '；还差' + missing.join('、');
+    return text;
   }
   async function refreshPermissionChecklist() {
     await readPermissionState();
     renderPermissionChecklist();
     return permissionState;
   }
+  /** Starts the one system screen that decides whether a reminder can arrive on time. */
+  async function openReliabilitySetting(what) {
+    try {
+      await api('/api/push-fix', {what});
+      notice('已打开系统设置；允许后返回应用，状态会自动刷新。');
+      return true;
+    } catch (error) {
+      notice(error.message || '这台设备没有这个设置页，请到系统设置 → 应用 → 轻衡 手动开启。', true);
+      return false;
+    }
+  }
   async function fixPermission(key) {
     const item = PERMISSION_ITEMS.find(entry => entry.key === key);
     if (key === 'notifications') {
       const granted = await ensureNotificationPermission();
       notice(granted ? '通知权限已开启。' : '仍未获得通知权限：请到系统设置 → 应用 → 轻衡 → 通知开启。', !granted);
-    } else if (key === 'exactAlarm') {
-      const bridge = window.QinghengNative;
-      if (bridge && typeof bridge.openExactAlarmSettings === 'function') {bridge.openExactAlarmSettings(); notice('已打开系统设置；允许「闹钟与提醒」后返回应用。');}
-      else notice('精确闹钟设置需要已安装的 APK。', true);
+    } else if (key === 'exactAlarm' || key === 'battery') {
+      await openReliabilitySetting(key === 'battery' ? 'battery' : 'exact');
     } else if (key === 'health') {
       const bridge = window.QinghengNative;
       if (bridge && typeof bridge.requestHealthConnectPermissions === 'function') {
@@ -8414,7 +8469,9 @@ const values = points.length<=7 ? points.map((item,i) => {
     }
     const explainHost = $('#plan-explain-body');
     if (explainHost) {
-      explainHost.innerHTML = annotateTerms(goalRequirementHtml + relationHtml + whyHtml + acwrHtml + scopeHtml + suggestedNote + scheduleHtml);
+      explainHost.innerHTML = annotateTerms(goalRequirementHtml + relationHtml + whyHtml + acwrHtml + scopeHtml + suggestedNote + scheduleHtml)
+        // 「按部位查解剖要点」属于计划说明，不是关于页：搬回这里，关于页只留版本与许可。
+        + (typeof bodyPartHints === 'function' ? bodyPartHints() : '');
     }
   }
 
@@ -10454,7 +10511,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.42';
+  const APP_VERSION = '1.5.43';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -11002,20 +11059,27 @@ function metricIcon(label) {
   }
   for (const id of ['#ob-check-refresh', '#data-check-refresh']) {
     const node = $(id);
-    if (node) node.addEventListener('click', () => refreshPermissionChecklist()
-      .then(() => notice('权限状态已刷新。'))
-      .catch(error => notice(error.message, true)));
+    if (!node) continue;
+    node.addEventListener('click', async () => {
+      // 检查时要看得见动静：按钮禁用 + 文案变化 + 结束后给一句结论。
+      const label = node.textContent;
+      node.disabled = true;
+      node.textContent = '检查中…';
+      try {
+        await refreshPermissionChecklist();
+        notice(permissionSummary());
+      } catch (error) {
+        notice(error.message, true);
+      } finally {
+        node.disabled = false;
+        node.textContent = label;
+      }
+    });
   }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !loaded) return;
     refreshPermissionChecklist().catch(() => {});
     refreshBackupStatus().catch(() => {});
-  });
-  $('#backup-now').addEventListener('click', event => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    $('#export-data').click();
-    setTimeout(() => {button.disabled = false; refreshBackupStatus().catch(() => {});}, 1500);
   });
   $('#profile-form').addEventListener('submit',event=>{event.preventDefault();submitForm(event.currentTarget,'/api/profile',form=>{
     const values=numericForm(form,['height','age','calorieTarget','referenceCalories','proteinMin','proteinMax','fatMin','fatMax','weightTargetMin','weightTargetMax']);
@@ -12504,31 +12568,16 @@ feedback(message,'数据已导入。'+report);
     if (about) about.textContent = `v${APP_VERSION} · 作者与许可`;
   }
 
-  /** Shows which prompt/口径/anchors produced the records, and when the last backup was made. */
+  /** 只留用户读得懂的一行：应用版本 + 口径 + 冷启动；备份与签名各自有出处，不在这里堆。 */
   async function loadVersions() {
     const box = $('#version-info');
     if (!box) return;
     try {
       const info = await api('/api/versions');
-      const backup = info?.backupAt ? new Date(info.backupAt).toLocaleString('zh-CN') : '从未';
-      const anchors = info?.anchorsPresent
-        ? `锚点 ${info.anchorsUpdatedAt ? new Date(info.anchorsUpdatedAt).toLocaleDateString('zh-CN') : '已同步'}`
-        : '锚点未同步';
-      const repaired = number(info?.chatAnswersRepaired) ?? 0;
-      // Privacy-safe histogram of stored answers; shows what a broken answer actually looks like.
-      const audit = Array.isArray(info?.answerAudit) ? info.answerAudit.join(' · ') : '';
       const coldStart = number(info?.coldStartMs) ?? 0;
-      box.innerHTML = `<span>应用 <b>v${esc(info?.appVersion || APP_VERSION)}</b></span><span>提示词 <b>v${fmt(info?.promptVersion, 0)}</b></span><span>口径 <b>v${fmt(info?.rulesVersion, 0)}</b></span><span>${esc(anchors)}</span><span>上次备份 <b>${esc(backup)}</b></span>`
-        + (repaired > 0 ? `<span>已修复 <b>${fmt(repaired, 0)}</b> 条无效回答</span>` : '')
-        + (audit ? `<span>问答体检 <b>${esc(audit)}</b></span>` : '')
+      box.innerHTML = `<span>应用 <b>v${esc(info?.appVersion || APP_VERSION)}</b> · 提示词 v${fmt(info?.promptVersion, 0)} · 口径 v${fmt(info?.rulesVersion, 0)}</span>`
         + (coldStart > 0 ? `<span>冷启动 <b>${fmt(coldStart, 0)}</b> ms</span>` : '')
-        + (info?.official === false
-          ? '<span>非官方构建 <b>签名不符</b></span>'
-          : `<span>构建 <b>${esc(info?.signature || 'Sanchen/qingheng')}</b></span>`)
-        + (window.TRAINING_PRINCIPLES
-          ? `<span>建议库 <b>${esc(window.TRAINING_PRINCIPLES.version)}</b> · ${window.TRAINING_PRINCIPLES.rules.length} 条 · ${window.TRAINING_PRINCIPLES.sources.length} 来源</span>`
-          : '')
-        + bodyPartHints();
+        + (info?.official === false ? '<span>非官方构建 <b>签名不符</b></span>' : '');
     } catch (error) {
       box.textContent = error.message;
     }
@@ -12605,21 +12654,16 @@ feedback(message,'数据已导入。'+report);
       if (summaryNode) {
         const label = {meals:'餐食', measurements:'身体', habits:'习惯', chats:'问答'};
         const plain = Object.keys(json).map(key => `${label[key] || key} ${json[key]}`);
-        const autoAt = number(data?.autoBackup?.at) !== null ? new Date(Number(data.autoBackup.at)).toLocaleString('zh-CN') : '';
         const files = number(data?.autoBackup?.files);
-        summaryNode.textContent = `记录都保存在这台手机上：${plain.join('、')}`
-          + (files ? `；应用内自动备份 ${files} 份${autoAt ? `（最近 ${autoAt}）` : ''}，每 12 小时更新` : '')
-          + '。';
+        summaryNode.textContent = `本机：${plain.join(' · ')}${files ? `；自动备份 ${files} 份` : ''}。`;
       }
-      const when = number(data?.lastMirroredAt) !== null ? new Date(Number(data.lastMirroredAt)).toLocaleString('zh-CN') : '尚未镜像';
-      const parts = Object.keys(json).map(key => `${({meals:'餐食',measurements:'身体',habits:'习惯',chats:'问答'})[key] || key} ${json[key]}`);
-      // 应用内自动备份：只存在私有目录，最多 3 份；导出 SAF 文件仍是正式备份。
-      const autoAt = number(data?.autoBackup?.at) !== null ? new Date(Number(data.autoBackup.at)).toLocaleString('zh-CN') : '尚无';
-      node.textContent = `${data?.parity === true ? '一致' : '不一致'}｜JSON：${parts.join('、')}`
-        + `｜SQLite：${Object.keys(sqlite).map(key => `${({meals:'餐食',measurements:'身体',habits:'习惯',chats:'问答'})[key] || key} ${sqlite[key]}`).join('、')}`
-        + `｜最近镜像：${when}${data?.lastError ? `｜最近错误：${data.lastError}` : ''}`
-        + `｜应用内备份：${autoAt}（${number(data?.autoBackup?.files) ?? 0} 份，每 12 小时轮换）`
-        + `｜${data?.mode || ''}`;
+      const when = number(data?.lastMirroredAt) !== null
+        ? new Date(Number(data.lastMirroredAt)).toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'})
+        : '尚未镜像';
+      // 一行说清：镜像是否一致、什么时候做的、出过什么错；不再罗列两份计数。
+      node.textContent = `${data?.parity === true ? '镜像一致' : '镜像不一致，点「重建镜像」'} · 镜像于 ${when}`
+        + (data?.lastError ? ` · 最近错误：${data.lastError}` : '')
+        + ' · JSON 为权威，SQLite 只作同步副本';
       return data;
     } catch (error) {
       if (node) node.textContent = error.message;
@@ -12664,14 +12708,6 @@ feedback(message,'数据已导入。'+report);
     const restart = $('#targets-restart-slot');
     const restartButton = $('#restart-onboarding');
     if (restartButton && restart) restart.append(restartButton);
-    const notes = $('#about-notes-slot');
-    const chatNotes = $('#view-chat .card-notes');
-    if (chatNotes && notes) {
-      // 关于页里已经有一个「说明」，搬过来的问答说明要自己标明是哪一份。
-      const summary = chatNotes.querySelector('summary');
-      if (summary) summary.textContent = '问答说明';
-      notes.append(chatNotes);
-    }
   }
 
   /**

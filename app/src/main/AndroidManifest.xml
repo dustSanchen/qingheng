@@ -14,6 +14,9 @@
          longer depend on the user finding 「闹钟与提醒」 in settings. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 2026-11-29：提醒准不准，先看系统会不会在后台冻住进程。这里只请求「电池优化豁免」，
+         用户拒绝时提醒仍按普通闹钟走，只是可能被推迟。 -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- 1.5.08 恢复手表同步：只读 Health Connect 的五类记录，不写入、不上传。 -->
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <uses-permission android:name="android.permission.health.READ_STEPS" />
@@ -39,10 +42,15 @@
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
             </intent-filter>
         </activity-alias>
-        <!-- Daily push ticks come from our own AlarmScheduler, so the receiver stays unexported. -->
+        <!-- Daily push ticks come from our own AlarmScheduler, so the receiver stays unexported.
+             The three system actions re-arm every slot after the clock, the time zone or the
+             exact-alarm permission changes; otherwise the stored instants are simply stale. -->
         <receiver android:name=".AlarmReceiver" android:exported="false" android:enabled="true">
             <intent-filter>
                 <action android:name="cn.qingheng.health.PUSH_TICK" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
         <!-- System-only re-arm entry; the custom PUSH_TICK action remains private. -->

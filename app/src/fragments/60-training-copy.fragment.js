@@ -1001,7 +1001,9 @@
     }
     const explainHost = $('#plan-explain-body');
     if (explainHost) {
-      explainHost.innerHTML = annotateTerms(goalRequirementHtml + relationHtml + whyHtml + acwrHtml + scopeHtml + suggestedNote + scheduleHtml);
+      explainHost.innerHTML = annotateTerms(goalRequirementHtml + relationHtml + whyHtml + acwrHtml + scopeHtml + suggestedNote + scheduleHtml)
+        // 「按部位查解剖要点」属于计划说明，不是关于页：搬回这里，关于页只留版本与许可。
+        + (typeof bodyPartHints === 'function' ? bodyPartHints() : '');
     }
   }
 

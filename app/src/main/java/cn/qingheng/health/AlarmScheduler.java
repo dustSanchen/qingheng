@@ -154,6 +154,72 @@ public final class AlarmScheduler {
         return intent;
     }
 
+    /**
+     * True when the system is allowed to keep this app alive in the background (2026-11-29).
+     * Without the exemption MIUI/Doze can freeze the process before the alarm's notification is
+     * posted, which looks exactly like "the reminder never arrived".
+     */
+    public static boolean batteryExempt(Context context) {
+        android.os.PowerManager power = context.getSystemService(android.os.PowerManager.class);
+        return power != null && power.isIgnoringBatteryOptimizations(context.getPackageName());
+    }
+
+    /** True when the system battery-saver is on right now. Turning it off is NOT the exemption. */
+    public static boolean powerSaveMode(Context context) {
+        android.os.PowerManager power = context.getSystemService(android.os.PowerManager.class);
+        return power != null && power.isPowerSaveMode();
+    }
+
+    /** True when the system still restricts this app's background work (API 28+). */
+    public static boolean backgroundRestricted(Context context) {
+        if (Build.VERSION.SDK_INT < 28) return false;
+        android.app.ActivityManager manager = context.getSystemService(android.app.ActivityManager.class);
+        return manager != null && manager.isBackgroundRestricted();
+    }
+
+    /** System dialog that offers the battery-optimisation exemption for this package. */
+    public static Intent batterySettingsIntent(Context context) {
+        Intent direct = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+        direct.setData(Uri.parse("package:" + context.getPackageName()));
+        direct.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (direct.resolveActivity(context.getPackageManager()) != null) return direct;
+        // Some ROMs hide the direct dialog; the list screen still lets the user pick the app.
+        Intent list = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+        list.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return list;
+    }
+
+    /** System notification settings for this app (channel toggle lives there). */
+    public static Intent notificationSettingsIntent(Context context) {
+        Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+        intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName());
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return intent;
+    }
+
+    /**
+     * Force a fresh registration of every slot (2026-11-29). Used when the wall clock, the time zone
+     * or the exact-alarm permission changed: the stored {@code scheduledAt} values describe instants
+     * that no longer exist, so keeping them would leave the app believing it is already armed.
+     */
+    public static void rearmAll(Context context) {
+        cancelAll(context);
+        if (enabled(context)) scheduleAll(context);
+    }
+
+    /** The soonest future reminder, or 0 when push is off. */
+    public static long nextTriggerAt(Context context) {
+        if (!enabled(context)) return 0L;
+        try { return nextUpcomingTrigger(context); } catch (Exception ignored) { return 0L; }
+    }
+
+    /** Human label for {@link #nextTriggerAt}, e.g. 「11月29日 07:00」; empty when push is off. */
+    public static String nextTriggerLabel(Context context) {
+        long at = nextTriggerAt(context);
+        if (at <= 0) return "";
+        return new java.text.SimpleDateFormat("M月d日 HH:mm", Locale.ROOT).format(new java.util.Date(at));
+    }
+
     private static void scheduleSlot(Context context, String slot, String hhmm) {
         scheduleAt(context, slot, nextTrigger(hhmm));
     }

@@ -22,15 +22,22 @@ public final class PushRoutes {
         JSONObject notificationTest() throws Exception;
         JSONObject notificationPermissionState() throws Exception;
         JSONObject notificationPermissionStateAsync() throws Exception;
+        /** 打开系统里与提醒可靠性有关的设置页：battery / exact / notifications。 */
+        JSONObject openPushSettings(String what) throws Exception;
     }
 
-    /** Handles /api/push, /api/push-history, /api/notification-test, /api/notification-permission. */
+    /** Handles /api/push, /api/push-history, /api/notification-test, /api/notification-permission, /api/push-fix. */
     public static JSONObject handle(String path, boolean get, boolean post, JSONObject body, Host host) throws Exception {
         if (path == null || host == null) return null;
         if (path.equals("/api/push")) {
             if (get) return host.pushSettings();
             if (post) return host.savePush(body);
             return null;
+        }
+        if (path.equals("/api/push-fix")) {
+            if (!post) return null;
+            String what = body == null ? "" : body.optString("what", "");
+            return host.openPushSettings(what);
         }
         if (path.equals("/api/push-history")) {
             if (!get) return null;

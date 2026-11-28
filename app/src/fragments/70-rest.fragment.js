@@ -13,7 +13,7 @@
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.42';
+  const APP_VERSION = '1.5.43';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -561,20 +561,27 @@
   }
   for (const id of ['#ob-check-refresh', '#data-check-refresh']) {
     const node = $(id);
-    if (node) node.addEventListener('click', () => refreshPermissionChecklist()
-      .then(() => notice('权限状态已刷新。'))
-      .catch(error => notice(error.message, true)));
+    if (!node) continue;
+    node.addEventListener('click', async () => {
+      // 检查时要看得见动静：按钮禁用 + 文案变化 + 结束后给一句结论。
+      const label = node.textContent;
+      node.disabled = true;
+      node.textContent = '检查中…';
+      try {
+        await refreshPermissionChecklist();
+        notice(permissionSummary());
+      } catch (error) {
+        notice(error.message, true);
+      } finally {
+        node.disabled = false;
+        node.textContent = label;
+      }
+    });
   }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !loaded) return;
     refreshPermissionChecklist().catch(() => {});
     refreshBackupStatus().catch(() => {});
-  });
-  $('#backup-now').addEventListener('click', event => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    $('#export-data').click();
-    setTimeout(() => {button.disabled = false; refreshBackupStatus().catch(() => {});}, 1500);
   });
   $('#profile-form').addEventListener('submit',event=>{event.preventDefault();submitForm(event.currentTarget,'/api/profile',form=>{
     const values=numericForm(form,['height','age','calorieTarget','referenceCalories','proteinMin','proteinMax','fatMin','fatMax','weightTargetMin','weightTargetMax']);

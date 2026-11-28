@@ -2150,3 +2150,14 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 待办里的「11-28 测试 AI 清单」落成 `docs/design/41-ai-checklist-20261128.md`：A 问答 7 条、B 训练建议 3 条、C 今天页刷新 4 条、D 休息计时 2 条、E 饮食口径 4 条、F 记录页清空 3 条；每条写「怎么点 / 看什么 / 通过判据」，并规定失败只记截图名 + 版本号 + 控制台首段报错，不写主观描述。
 - 明确降级验法：没有设备或没有 key 时按 `check-architecture` → `test-all` → `dev-loop` smoke 走一遍，点不了的条目记「未验」，不得写成已通过。
 - 未做：清单本身要在 11-28 真机执行；Release v1.5.42 说明仍只列 4 条，问答的 5 条可感知修复待补。
+
+### r245 · 2026-11-29 01:50 · 1.5.43：通知不再露 JSON + 数据页三卡收纳
+# 轻衡 1.5.43：提醒不再露 JSON；「数据与关于」收成三张可收纳卡
+
+- 修 bug（用户截图：通知正文是 `{"verdict":…,"actions":[…],"actionItems":[…]}` 原文）：新增 `AdviceText.java`（纯 Java，无 Android 依赖）——`messages()` 把 verdict 截到 60 字、actions 最多 2 条各 40 字，`actionItems` 等结构化字段一律丢弃；畸形 JSON 退回散文。推送侧 `AlarmReceiver.deliver` 改用它生成正文，通知栏短行与展开全文共用一份 `condensed()`；`MainActivity.adviceFromReply` 也改走同一实现，界面与推送不再各写一套解析。
+- 提醒可靠性：`AlarmScheduler` 新增 `batteryExempt` / `powerSaveMode` / `backgroundRestricted` / `rearmAll` / `nextTriggerAt` / `nextTriggerLabel`；`AlarmReceiver` 监听「精确闹钟授权变化」「系统时间变更」「时区变更」并整组重排；`/api/push` 回传电池豁免、省电模式、后台受限与下次提醒；新增 `POST /api/push-fix {what}` 打开电池/精确闹钟/通知设置页；清单里的「重新检查」改成「检查中… → 结论 toast + 已检查 HH:mm」，按下必有反馈。
+- 后台判定口径（MIUI 实测）：`isIgnoringBatteryOptimizations` 在 MIUI 上读不到「省电策略 → 无限制」，用户已设无限制仍显示未开启。改成两条信号：拿到系统豁免，或系统未把轻衡标为后台受限即算过；该行改名「后台限制（建议）」、状态「需确认/已放行」，不再阻塞「提醒已就绪」（必需项只有通知 + 精确闹钟）。
+- 「我的 → 数据与关于」重组（用户：按钮别过高、说明别堆叠、三块要能收纳）：三张 `card-collapse` 卡片（健康与数据 / 提醒与权限 / 关于轻衡），默认只展开第一张；去掉重复的「立即导出备份」按钮（它只是 `#export-data.click()`），导出/导入/身体数据三个动作并排；「维护与存储」「许可与使用边界」「数据口径」「参考与致谢」各自折叠；版本行压成「应用 v1.5.43 · 提示词 v9 · 口径 v2 + 冷启动」，不再堆锚点/备份/问答体检；「按部位查解剖要点」从关于页搬回训练计划说明抽屉（它本来就属于那里），问答说明留在问答页；紧凑按钮 32px（行内按钮同为 32px）、收纳态卡片上下留白 8px。
+- 文案：维护区直接写清「重建镜像＝用 JSON 重做内部查询副本，不改记录、不产生文件；与导入/导出无关」。
+- 断言：`suite-infra` 新增 `advice-text`（javac + java 跑真 AdviceText：3 行拆分、actionItems 不进正文、转义引号、散文兜底、单行按句号截断、actions 截 40/最多 2 条）与 `push-reliability`（正文格式化、电池/下次提醒/重排/清单项/路由/清单接线）；`suite-profile` / `suite-today` / `suite-chat` / `suite-food` 里 9 条旧实现字符串断言改到新契约（单一导出入口、三张收纳卡、必需项计数）。
+- 验收：assemble 22 片 703,292 bytes；`check-architecture` PASSED；`test-all` 12/12 全绿（2,454 条 PASS）；装机 1.5.43，数据页截图 `build/final-1.png`。

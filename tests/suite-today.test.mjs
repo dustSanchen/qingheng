@@ -218,7 +218,7 @@ check('the data previews are hidden', html.includes('id="chat-data-preview-panel
 check('quick record lists favourites first', app.includes('收藏的餐食优先出现在'));
 check('settings pointers name entries that exist', app.includes('我的 → 数据与关于') && !app.includes('数据、外观与说明'));
 check('web search is a toggle, not a details section', html.includes('id="chat-web-toggle"') && !html.includes('id="chat-consent-panel"'));
-check('the chat notes move into the profile drawer', app.includes("#view-chat .card-notes"));
+check('the chat notes stay in the chat view, not the about card', !app.includes("#view-chat .card-notes") && !html.includes('about-notes-slot'));
 ;return typeof fail === 'number' ? fail : 0;
 });
 
