@@ -2449,7 +2449,10 @@ html[data-tab="today"] .energy-card .quick-chip:active{background-image:linear-g
 .card-collapse > summary::-webkit-details-marker{display:none}
 .card-collapse > summary h2{margin:0;font-size:var(--text-lg);letter-spacing:var(--tracking-title)}
 .card-collapse > summary .tag{margin-left:auto}
-.card-collapse > summary::after{content:'›';color:var(--muted);font-size:var(--text-lg);line-height:1;transform:rotate(90deg);transition:transform var(--dur-fast)}
+.card-collapse > summary::after{content:'›';display:block;width:auto;height:auto;min-width:0;border:0;border-radius:0;background:none;color:var(--muted);font-size:18px;line-height:1;transform:rotate(90deg);transition:transform var(--dur-fast) cubic-bezier(.22,.8,.3,1)}
+.card-collapse[open] > summary::after{transform:rotate(-90deg)}
+.card-collapse > summary:active::after{background:none;border:0;transform:rotate(90deg) scale(.94)}
+.card-collapse[open] > summary:active::after{transform:rotate(-90deg) scale(.94)}
 .card-collapse[open] > summary::after{transform:rotate(-90deg)}
 .card-collapse > .collapse-body{padding-top:var(--space-2)}
 .button-row.compact{gap:var(--gap-sm)}
