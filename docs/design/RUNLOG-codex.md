@@ -2191,3 +2191,14 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 修法：箭头改成内联 SVG 遮罩（14×14 盒、`mask:url("data:image/svg+xml,…")`），闭 0°、开 180°、`--dur-disclose` 过渡；删掉漏网的 `.card-collapse[open]` 规则；`details>summary` 加 `overflow:visible`。
 - 断言：`suite-food` 两条、`suite-infra` 的 `disclosure-arrows` 整组改成「一枚 SVG 遮罩、固定 14px 盒、全站唯一定义、0/180 旋转、无自有箭头盒、summary 不裁切、共用时长 token」。
 - 验收：`test-all` 12/12 全绿；装机截图 `build/chevron-svg2.png`（展开是 ^、收起是 v，四条箭头同一枚）。
+
+### r250 · 2026-11-30 · 1.5.43：用油持久化四项修复（白名单 / 防二次加油 / 区间同源 / 阈值对齐）
+
+- 背景：备份审计（164 餐 / 43 天）发现「用油」链路在跨 JS→Java 落库时被静默剥离——汇总正确，但 2026-11-20 后 26 餐零油字段；编辑旧餐点油档位会二次加油（150 g 菜 +49/+81/+122 kcal），校核会把已含油换成食材值。
+- ① `MainActivity.cleanMealItems` 白名单放行可选字段：`oilGrams`（0–300，保留一位小数）、`oilIncluded`（仅 true）、`method` / `oilMethod`（≤8 字）。缺失就保持缺失，不迁移旧记录。
+- ② `mealEditView`：已存餐没有正数每项油时，把每项标成 `oilIncluded:true` —— `setOilLevel` 的「已含油跳过」重新生效；`#calibrate-foods` 增加 `wasOilIncluded && previousOil <= 0` 早退，防止把并进菜品的油换成食材营养。
+- ③ 预览卡「估算区间」改用 `estimateTotals(oiledItems)`，与下方「合计」同源；旧格式餐不再出现「区间 871 / 合计 1141」两个数。
+- ④ `maybeOfferTargetAdjustment` 改用 `effectiveProfileForDate(activeDate)` 的 `calorieTarget`（当日区间上限）而非档案里的旧值：示例档案 2302 / 当日上限 2055，2200 kcal 现在会提示（旧阈值 2417 不会）。
+- 测试：suite-food 新增 `oil-persistence` 组 11 条（Java 白名单、旧/新/含油三种 mealEditView、区间同源源码、校核早退、estimateTotals 行为、目标提示 2100 不弹 / 2200 弹且按 2055 算差）。
+- 验收：`build.ps1` 编译通过（dist/qingheng-1.5.43.apk）；assemble 22 片段 702,461 bytes；check-architecture 43 checks / 6 warnings PASS；test-all 12/12 全绿。
+- 未做：未装机、未提版本、未推三远端；历史记录未改写。

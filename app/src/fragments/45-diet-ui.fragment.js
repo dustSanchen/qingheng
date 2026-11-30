@@ -121,7 +121,9 @@
     draft.uncertaintyPercent=uncertainty; draft.oilGrams=number(view.oilGrams) ?? 0;
     // 用油按菜归属：模型的每道菜自己带 oilGrams，且已算进那道菜的热量；顶层数只用于展示。
     const itemsOil=(oiledItems||[]).reduce((sum,item)=>sum+(number(item.oilGrams)||0),0);
-    const totalCalories=totalsFor(oiledItems).calories;
+    // 区间与下方「合计」必须同源：旧格式餐的油挂在整餐层，items 相加不含油，
+    // 用 totalsFor(items) 会让同一张卡出现「区间 871 / 合计 1141」两个数。
+    const totalCalories=estimateTotals(oiledItems).calories;
     const interval=`估算区间：约 ${fmt(totalCalories*(1-uncertainty/100),0)}–${fmt(totalCalories*(1+uncertainty/100),0)} kcal（±${fmt(uncertainty,0)}%）`;
     const oilNote=itemsOil>0
       ? `用油按菜式与克重估算：共 ${fmt(itemsOil,0)} g（约 ${fmt(itemsOil*9,0)} kcal），已含在各菜的热量与脂肪里；整餐可调「少 / 一般 / 多」`
@@ -428,7 +430,9 @@
   }
   async function maybeOfferTargetAdjustment() {
     if (!loaded || activeDate !== localDate() || state?.temporaryTargets?.status === 'active') return;
-    const meals = state.meals.filter(meal => meal.date === activeDate), totals = totalsFor(meals), p = state.profile || {};
+    const meals = state.meals.filter(meal => meal.date === activeDate), totals = totalsFor(meals);
+    // 以今日生效区间（目标预设算出的上限）为基准：档案里的 calorieTarget 可能还是旧目标。
+    const p = effectiveProfileForDate(activeDate);
     const target = number(p.calorieTarget), fatMin = number(p.fatMin), fatMax = number(p.fatMax);
     if (!meals.length || totals.calories === null || target === null || fatMin === null || fatMax === null) return;
     const threshold = target + Math.max(50, target * .05);
@@ -982,6 +986,8 @@
           const method = String(row.dataset.method || '').slice(0, 8);
           const wasOilIncluded = row.dataset.oilIncluded === '1';
           const previousOil = number(row.dataset.oil) || 0;
+          // 已含油但行上没有独立油量（旧整餐油 / 已并进菜品）：替换成食材营养会把这份油一起换掉。
+          if (wasOilIncluded && previousOil <= 0) return;
           let next = {...item};
           if (method) { next.method = method; keptMethod += 1; }
           const matched = !!(item.model && typeof item.model === 'object');

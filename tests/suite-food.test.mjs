@@ -1586,5 +1586,79 @@ check('saved/mixed dishes with included oil are skipped', app.includes('if (raw.
 console.log('FAIL total: ' + fail);
 ;return typeof fail === 'number' ? fail : 0;
 });
+await __run("oil-persistence", async () => {
+/**
+ * 用油持久化与编辑防二次加油（2026-11-30）。
+ * 备份审计发现：11-20 后 26 餐零油字段；编辑已存餐时油档位会再加一遍、校核会把油换成食材值。
+ * 本组锁住四项修复：Java 白名单、mealEditView 默认已含油、预览区间同源、目标调整阈值。
+ */
+let fail = 0;
+const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
+
+// --- 1. 保存时不再丢每项用油 ---------------------------------------------------------------
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+const cleanStart = main.indexOf('private static JSONArray cleanMealItems(');
+const cleanEnd = main.indexOf('private static', cleanStart + 10);
+const cleanFn = main.slice(cleanStart, cleanEnd > 0 ? cleanEnd : cleanStart + 4000);
+check('saving keeps per-item oil and cooking method',
+  ['"oilGrams"', '"oilIncluded"', '"oilMethod"', '"method"'].every(key => cleanFn.includes(key)), 'cleanMealItems whitelist');
+check('the oil fields stay optional, old rows are not rewritten',
+  cleanFn.includes('itemOil != null && itemOil > 0') && cleanFn.includes('optBoolean("oilIncluded", false)'));
+check('the numeric whitelist is still the five required fields',
+  cleanFn.includes('new String[]{"grams", "calories", "protein", "carbs", "fat"}'));
+
+// --- 2. 已存餐默认视为已含油，油档位与校核都不会二次处理 -----------------------------------------
+const diet = fs.readFileSync('app/src/fragments/42-diet-domain.fragment.js', 'utf8');
+const editSrc = diet.slice(diet.indexOf('function mealEditView('), diet.indexOf('function parseMealDraft('));
+const number = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+const mealEditView = new Function('number', editSrc + '\nreturn mealEditView;')(number);
+const legacy = mealEditView({id: 'l1', date: '2026-10-19', items: [{name: '米饭', grams: 200, calories: 260, protein: 5, fat: 1, carbs: 57}], oilGrams: 30});
+check('a legacy meal (oil on the meal) marks its items oil-included', legacy.items[0].oilIncluded === true && legacy.oilGrams === 30);
+const baked = mealEditView({id: 'b1', date: '2026-11-28', items: [{name: '青椒炒肉', grams: 150, calories: 237, protein: 14, fat: 17.2, carbs: 6}]});
+check('a saved meal without oil fields is treated as oil-included', baked.items[0].oilIncluded === true && baked.oilGrams === 0);
+const perItem = mealEditView({id: 'p1', date: '2026-12-01', items: [{name: '炒青菜', grams: 150, calories: 180, protein: 2, fat: 15, carbs: 5, oilGrams: 12, oilMethod: '炒', oilIncluded: true}]});
+check('per-item oil survives the edit view', perItem.items[0].oilGrams === 12 && perItem.items[0].oilIncluded === true);
+
+const ui = fs.readFileSync('app/src/fragments/45-diet-ui.fragment.js', 'utf8');
+check('the preview interval shares the totals path', ui.includes('const totalCalories=estimateTotals(oiledItems).calories;'));
+check('calibration leaves oiled rows alone', ui.includes('if (wasOilIncluded && previousOil <= 0) return;'));
+check('the target prompt uses the effective range', /const p = effectiveProfileForDate\(activeDate\);/.test(ui));
+
+// --- 3. 行为：estimateTotals 把整餐油加回来（区间与合计同源的前提） ----------------------------
+const calcSrc = diet.slice(diet.indexOf('function sumMeals('), diet.indexOf('function carbCap('));
+const calc = new Function('number', 'draft', calcSrc + '\nreturn {estimateTotals, totalsFor};')(number, {oilGrams: 30});
+const legacyItems = [{name: '米饭', grams: 200, calories: 871.13, protein: 20, fat: 10, carbs: 100}];
+const est = calc.estimateTotals(legacyItems).calories, plain = calc.totalsFor(legacyItems).calories;
+check('a legacy meal totals = items + oil', Math.abs(est - (plain + 30 * 9)) < 0.01, `${est} vs ${plain}+270`);
+
+// --- 4. 行为：目标调整用当日区间上限，而不是档案里的旧目标值 --------------------------------------
+const targetSrc = ui.slice(ui.indexOf('async function maybeOfferTargetAdjustment()'), ui.indexOf('// ---- Meals that carry no usable date'));
+async function askFor(total) {
+  const asks = [];
+  const sandbox = {
+    loaded: true, activeDate: '2026-11-30', localDate: () => '2026-11-30',
+    state: {profile: {calorieTarget: 2302, fatMin: 55, fatMax: 70, sex: 'male'}, meals: [{date: '2026-11-30', calories: total}], temporaryTargets: {status: 'none'}},
+    totalsFor: () => ({calories: total}),
+    effectiveProfileForDate: () => ({calorieTarget: 2055, fatMin: 55, fatMax: 70, sex: 'male'}),
+    number: v => (v === null || v === undefined ? null : Number(v)),
+    fmt: v => String(Math.round(v)),
+    localStorage: {getItem: () => null, setItem() {}, removeItem() {}},
+    askConfirm: async message => { asks.push(message); return false; },
+    api: async () => ({}), loadState: async () => {}, notice() {}, window: {}, Math, JSON, console,
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(targetSrc + '\nthis.run = maybeOfferTargetAdjustment;', sandbox);
+  await sandbox.run();
+  return asks;
+}
+const below = await askFor(2100);
+check('a day inside the effective range does not prompt', below.length === 0, String(below.length));
+const over = await askFor(2200);
+check('a day above the effective range prompts even below the stale target', over.length === 1, String(over.length));
+check('the prompt compares against the day range ceiling',
+  over.length === 1 && over[0].includes('145'), over[0] ? over[0].slice(0, 80) : 'no prompt');
+;return typeof fail === 'number' ? fail : 0;
+});
+
 console.log('\nFAIL total: ' + __fail);
 process.exitCode = __fail ? 1 : 0;

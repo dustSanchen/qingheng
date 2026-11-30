@@ -1187,6 +1187,16 @@ import java.util.concurrent.Executors;
                     Double value = finite(item, key);
                     clean.put(key, value == null ? 0 : Math.round(value * 10) / 10.0);
                 }
+                // 每项用油与烹饪方式是可选元数据：估算器在 JS 按菜算油，保存时若丢掉，
+                // 「每项相加 ≠ 整餐」就再也解释不了，编辑时还会把油再加一遍。
+                // 旧记录没有这些字段就保持缺失（读时兼容），不做迁移。
+                Double itemOil = finite(item, "oilGrams");
+                if (itemOil != null && itemOil > 0) clean.put("oilGrams", Math.round(Math.min(300, itemOil) * 10) / 10.0);
+                if (item.optBoolean("oilIncluded", false)) clean.put("oilIncluded", true);
+                String method = optionalText(item, "method").trim();
+                if (!method.isEmpty()) clean.put("method", method.length() > 8 ? method.substring(0, 8) : method);
+                String oilMethod = optionalText(item, "oilMethod").trim();
+                if (!oilMethod.isEmpty()) clean.put("oilMethod", oilMethod.length() > 8 ? oilMethod.substring(0, 8) : oilMethod);
                 out.put(clean);
             }
         }

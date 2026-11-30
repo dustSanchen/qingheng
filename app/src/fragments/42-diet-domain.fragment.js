@@ -495,6 +495,12 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     if (!record || record.id === undefined || record.id === null) return null;
     const items = Array.isArray(record.items) ? record.items.map(item => ({...item})) : [];
     if (!items.length) return null;
+    // 已保存的餐要么把油记在整餐层（旧格式）、要么油已并进菜品热量；没有每项油字段不等于「没油」。
+    // 默认标为已含油：油档位不会再加一遍，校核也不会把这份油换成食材值。
+    const hasItemOil = items.some(item => Number(item.oilGrams) > 0);
+    if (!hasItemOil) {
+      for (const item of items) if (item.oilIncluded !== true) item.oilIncluded = true;
+    }
     const oil = Number(record.oilGrams);
     const uncertainty = Number(record.uncertaintyPercent);
     return {
