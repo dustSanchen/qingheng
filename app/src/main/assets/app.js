@@ -4454,12 +4454,9 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     if (!record || record.id === undefined || record.id === null) return null;
     const items = Array.isArray(record.items) ? record.items.map(item => ({...item})) : [];
     if (!items.length) return null;
-    // 已保存的餐要么把油记在整餐层（旧格式）、要么油已并进菜品热量；没有每项油字段不等于「没油」。
-    // 默认标为已含油：油档位不会再加一遍，校核也不会把这份油换成食材值。
-    const hasItemOil = items.some(item => Number(item.oilGrams) > 0);
-    if (!hasItemOil) {
-      for (const item of items) if (item.oilIncluded !== true) item.oilIncluded = true;
-    }
+    // 已保存的餐，油要么记在整餐层（旧格式）、要么已并进每项热量与脂肪；没有每项油字段不等于「没油」。
+    // 编辑时一律按已含油处理：油档位不会再加减一遍，也不会拿「其他」默认油量去重算缺 method 的旧记录。
+    for (const item of items) if (item.oilIncluded !== true) item.oilIncluded = true;
     const oil = Number(record.oilGrams);
     const uncertainty = Number(record.uncertaintyPercent);
     return {
@@ -4721,7 +4718,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
         ? `已计入烹调用油 ${fmt(draft.oilGrams,0)} g（约 ${fmt(draft.oilGrams*9,0)} kcal）`
         : '这几道菜按清蒸/白灼/生食这类方式算，不计烹调用油；如果实际有油，把「整餐用油」调到一般或多';
     const lowNote='识别结果可能有偏差，请核对份量与克重；不确定的项按常见份量取中位值即可，不必刻意往高报。';
-    $('#estimate-notes').innerHTML=[interval,oilNote,lowNote].concat(Array.isArray(view.notes)?view.notes:[]).map(note=>`<li>${esc(note)}</li>`).join('');
+    $('#estimate-notes').innerHTML=[interval,oilNote,lowNote].concat(Array.isArray(view.notes)?view.notes:[]).map((note,index)=>`<li${index===0?' id="estimate-interval"':index===1?' id="estimate-oil-note"':''}>${esc(note)}</li>`).join('');
     $('#estimate-name').value=view.name || view.items.map(item=>item.name).join('、').slice(0,120);
     $('#estimate-preview').hidden=false;
     feedback($('#preview-feedback'), view.editingId ? '正在编辑已保存餐食；保存后会更新原记录，不会新增一条。' : restored?'已恢复未确认的估算，请核对日期与克重后确认保存。':'请检查数据后确认保存。');
@@ -4766,6 +4763,8 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       if (cal) cal.value = adjusted.calories;
       if (fat) fat.value = adjusted.fat;
       row.dataset.oil = String(newOil);
+      const oilLabel = $('.estimate-item-oil', row);
+      if (oilLabel) oilLabel.textContent = `${row.dataset.method || '按克重'} · 用油 ${fmt(newOil,0)} g，已含在热量与脂肪里。`;
     });
     estimateOilLevel = level;
     renderOilLevel();
@@ -4836,9 +4835,23 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   function discardDraft() {if(savingDraft) return;const id=draft?.id, editing=!!draft?.editingId;draft=null;$('#estimate-preview').hidden=true;$('#estimate-items').replaceChildren();if(!editing)dropDraft(id);}
   function readItems(validate=false) {
     const rows=$$('.estimate-item'); if(!rows.length) {if(validate) throw new Error('请至少保留一项食物。');return [];}
-    return rows.map(row => {const item={};$$('[data-item-field]',row).forEach(input=>{if(validate && !input.reportValidity()) throw new Error('请补全食物名称并填写有效的非负数值。');item[input.dataset.itemField]=input.dataset.itemField==='name'?input.value.trim():number(input.value);});const oil=number(row.dataset.oil);if(oil>0)item.oilGrams=oil;if(validate && !item.name) {markFieldInvalid($('[data-item-field="name"]', row), '请填写食物名称。'); throw new Error('请填写食物名称。');}return item;});
+    return rows.map(row => {const item={};$$('[data-item-field]',row).forEach(input=>{if(validate && !input.reportValidity()) throw new Error('请补全食物名称并填写有效的非负数值。');item[input.dataset.itemField]=input.dataset.itemField==='name'?input.value.trim():number(input.value);});const oil=number(row.dataset.oil);if(oil>0)item.oilGrams=oil;const method=String(row.dataset.method||'').trim().slice(0,8);if(method){item.method=method;item.oilMethod=method;}if(row.dataset.oilIncluded==='1'||oil>0)item.oilIncluded=true;if(validate && !item.name) {markFieldInvalid($('[data-item-field="name"]', row), '请填写食物名称。'); throw new Error('请填写食物名称。');}return item;});
   }
-  function updatePreviewTotals() {const totals=estimateTotals(readItems());$('#estimate-totals').textContent=`合计：${fmt(totals.calories)} kcal · 蛋白质 ${fmt(totals.protein)}g · 脂肪 ${fmt(totals.fat)}g · 碳水 ${fmt(totals.carbs)}g`;}
+  function updatePreviewTotals() {
+    const items=readItems();
+    const totals=estimateTotals(items);
+    $('#estimate-totals').textContent=`合计：${fmt(totals.calories)} kcal · 蛋白质 ${fmt(totals.protein)}g · 脂肪 ${fmt(totals.fat)}g · 碳水 ${fmt(totals.carbs)}g`;
+    const intervalNode=$('#estimate-interval');
+    if(intervalNode){
+      const uncertainty=number(draft?.uncertaintyPercent) ?? 15;
+      intervalNode.textContent=`估算区间：约 ${fmt(totals.calories*(1-uncertainty/100),0)}–${fmt(totals.calories*(1+uncertainty/100),0)} kcal（±${fmt(uncertainty,0)}%）`;
+    }
+    const oilNode=$('#estimate-oil-note');
+    if(oilNode){
+      const oil=items.reduce((sum,item)=>sum+(number(item.oilGrams)||0),0);
+      if(oil>0) oilNode.textContent=`用油按菜式与克重估算：共 ${fmt(oil,0)} g（约 ${fmt(oil*9,0)} kcal），已含在各菜的热量与脂肪里；整餐可调「少 / 一般 / 多」`;
+    }
+  }
   async function loadDrafts() {
     try {const data = await api('/api/drafts'); storedDrafts = Array.isArray(data?.drafts) ? data.drafts : [];}
     catch {storedDrafts = [];}
@@ -10506,7 +10519,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.43';
+  const APP_VERSION = '1.5.44';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}

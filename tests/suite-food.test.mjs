@@ -1117,7 +1117,7 @@ check('entering a sub-page pushes history for the system back button', app.inclu
 check('restoring the tab ignores the sub-page', /function restoreTab\(\) \{\s*const fromHash = parseHash\(\)\.tab;/.test(app));
 check('hub summaries are refreshed from state', app.includes('function renderHub()') && app.includes('renderHub();'));
 check('the storage panel is driven by the new route', app.includes("api(remirror ? '/api/storage-remirror' : '/api/storage-status'"));
-check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.43'"));
+check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.44'"));
 check('the shown version matches the build script', (() => {
   const shown = /const APP_VERSION = '([0-9.]+)'/.exec(app);
   const built = /\$Version='([0-9.]+)'/.exec(fs.readFileSync('build.ps1', 'utf8'));
@@ -1623,6 +1623,36 @@ const ui = fs.readFileSync('app/src/fragments/45-diet-ui.fragment.js', 'utf8');
 check('the preview interval shares the totals path', ui.includes('const totalCalories=estimateTotals(oiledItems).calories;'));
 check('calibration leaves oiled rows alone', ui.includes('if (wasOilIncluded && previousOil <= 0) return;'));
 check('the target prompt uses the effective range', /const p = effectiveProfileForDate\(activeDate\);/.test(ui));
+
+// --- 2026-12-14 真机回归：编辑已存餐油档位把 832 算成 1236 / 913 -------------------------------
+const dirtyItem = mealEditView({id: 'd1', date: '2026-12-11', items: [{name: '虾仁炒蛋', grams: 150, calories: 276, protein: 20, fat: 20.3, carbs: 3, oilGrams: 7}]});
+check('legacy per-item-oil meal is still oil-included on edit', dirtyItem.items[0].oilIncluded === true && dirtyItem.items[0].oilGrams === 7);
+
+// readItems 必须把行上的 method / oilIncluded 带回保存载荷，否则 whitelist 放行了个寂寞
+const readSrc = ui.slice(ui.indexOf('function readItems('), ui.indexOf('function updatePreviewTotals'));
+const fakeRows = [{
+  dataset: {oil: '7', method: '炒', oilIncluded: '1'},
+  fields: [{dataset: {itemField: 'name'}, value: '虾仁炒蛋'}, {dataset: {itemField: 'grams'}, value: '150'}],
+}];
+const readItems = new Function('$$', '$', 'number', 'markFieldInvalid', readSrc + '\nreturn readItems;')(
+  (sel, root) => sel === '.estimate-item' ? fakeRows : (root && root.fields ? root.fields : []),
+  () => null, number, () => {});
+const savedItem = readItems()[0];
+check('saved items keep their cooking method and included flag', savedItem.method === '炒' && savedItem.oilMethod === '炒' && savedItem.oilIncluded === true && savedItem.oilGrams === 7, JSON.stringify(savedItem));
+
+// updatePreviewTotals 同时刷新估算区间（旧值只在首渲染写死，改油后与合计脱节）
+const totalsSrc = ui.slice(ui.indexOf('function updatePreviewTotals'), ui.indexOf('async function loadDrafts'));
+const nodes = {'#estimate-totals': {textContent: ''}, '#estimate-interval': {textContent: ''}, '#estimate-oil-note': {textContent: ''}};
+const updateTotals = new Function('readItems', 'estimateTotals', '$', 'fmt', 'number', 'draft', totalsSrc + '\nreturn updatePreviewTotals;')(
+  () => [{oilGrams: 18}],
+  () => ({calories: 900, protein: 50, fat: 40, carbs: 60}),
+  sel => nodes[sel] || null,
+  v => String(Math.round(Number(v))), number, {uncertaintyPercent: 18});
+updateTotals();
+check('the interval note follows the edited totals', nodes['#estimate-interval'].textContent.includes('738') && nodes['#estimate-interval'].textContent.includes('1062'), nodes['#estimate-interval'].textContent);
+check('the oil note follows the edited oil sum', nodes['#estimate-oil-note'].textContent.includes('共 18 g'), nodes['#estimate-oil-note'].textContent);
+check('the row oil label refreshes with the level', ui.includes('oilLabel.textContent') && ui.includes('用油 ${fmt(newOil,0)} g'));
+
 
 // --- 3. 行为：estimateTotals 把整餐油加回来（区间与合计同源的前提） ----------------------------
 const calcSrc = diet.slice(diet.indexOf('function sumMeals('), diet.indexOf('function carbCap('));

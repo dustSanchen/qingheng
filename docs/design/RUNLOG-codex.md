@@ -2202,3 +2202,17 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 测试：suite-food 新增 `oil-persistence` 组 11 条（Java 白名单、旧/新/含油三种 mealEditView、区间同源源码、校核早退、estimateTotals 行为、目标提示 2100 不弹 / 2200 弹且按 2055 算差）。
 - 验收：`build.ps1` 编译通过（dist/qingheng-1.5.43.apk）；assemble 22 片段 702,461 bytes；check-architecture 43 checks / 6 warnings PASS；test-all 12/12 全绿。
 - 未做：未装机、未提版本、未推三远端；历史记录未改写。
+
+### r251 · 2026-12-14 20:40 · 1.5.44：真机发现用油编辑回归（保存丢 method / 旧餐油档位重算 / 区间不刷新）
+
+- 背景：接设备后在 1.5.43 上验证 r250 的「用油持久化四项修复」。打开 12-11 已存餐点「整餐用油 → 多」，合计从 832 变成 1236（脂肪 41→85.8）；点「少」变成 913（脂肪 49.9），且「估算区间」仍停在 682–982。三项都不对。
+- 根因 1：`readItems` 保存时只带 6 个字段 + oilGrams，**没有把行上的 method / oilIncluded 带回保存载荷**（r250 的 Java 白名单放行了个寂寞），所以新存餐的每项油没有烹饪方式、也没有「已含油」标记。显示上就是「按克重 · 用油 7 g」（缺方法）。
+- 根因 2：`mealEditView` 只在「没有任何正数每项油」时才给每项标 oilIncluded；旧记录（有每项油但没 method / oilIncluded）编辑时点油档位会被 `oilRuleFor(undefined, grams)` 当成「其他 = 6 g/100g」整餐重算。12-11 餐 7 项：832 kcal/15 g 油 → 多 59.8 g（+44.8 g 脂肪）/ 少 23.9 g，正好对得上 1236/913。
+- 根因 3：r250 的「区间与合计同源」只在首渲染成立；`updatePreviewTotals` 只改 `#estimate-totals`，区间说明 `#estimate-notes` 第一次写完就死。改油/改克重后区间与合计再次脱节。
+- 修法：
+  - `45-diet-ui.readItems`：从 `row.dataset.method` / `row.dataset.oilIncluded` 带出 `method`、`oilMethod`、`oilIncluded`（油 >0 也标已含）。
+  - `42-diet-domain.mealEditView`：已保存餐一律 `oilIncluded=true`（旧记录读时兼容，不改库）；油档位加减与「其他」默认油量重算都不再发生。
+  - `updatePreviewTotals`：给区间/用油说明各加 id，随合计实时刷新（±% 取 `draft.uncertaintyPercent`）；行内 `用油 X g` 小字也随档位刷新。
+- 测试：`suite-food` 的 oil-persistence 组新增 5 条行为断言（旧式每项油记录编辑仍标已含油、readItems 带 method/oilIncluded/oilGrams、区间 738–1062 跟随 900 kcal、用油说明 18 g 跟随、行内小字随档位）；12 套件全绿，2,480 条 PASS。
+- 验收：版本 1.5.44 / 544（README 徽章 + 命令同步）；`dev-loop` 全步骤通过（version sync → assemble → tests → build → install + smoke，40s）；装机后编辑已存餐点「多」，合计 579 与区间 475–683 保持不变，smoke 无 JS 报错。
+- 未做：未保存任何编辑，未改写历史记录；展示页/Release 另行刷新。
