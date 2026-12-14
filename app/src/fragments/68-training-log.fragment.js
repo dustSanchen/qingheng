@@ -302,13 +302,13 @@
       .filter(row => row.item && row.item.name && row.item.done !== true);
     if (pending.length) {
       // planIndex 指向 aiPlanStore 里的原始下标：清单里已有做完的动作时，播种行的序号不等于清单下标。
-      return pending.map(({item, index}) => ({name: item.name, planIndex: index, sets: item.sets || 1, reps: item.reps || null, weight: item.weight ?? null,
+      return pending.map(({item, index}) => ({name: item.name, planIndex: index, sets: item.sets || 1, reps: item.reps || null, weight: item.weight ?? null, distanceKm: item.distanceKm ?? null, durationMin: item.durationMin ?? null,
         ...(item.weightApprox ? {weightApprox: true} : {})}));
     }
     const week = typeof cachedWeekPlan === 'function' ? cachedWeekPlan() : null;
     const day = week && Array.isArray(week.days) ? week.days.find(row => row && row.date === date) : null;
     if (day && Array.isArray(day.exercises) && day.exercises.length) {
-      return day.exercises.map(item => ({name: item.name, sets: item.sets || 1, reps: item.reps || null, weight: item.weight ?? null,
+      return day.exercises.map(item => ({name: item.name, sets: item.sets || 1, reps: item.reps || null, weight: item.weight ?? null, distanceKm: item.distanceKm ?? null, durationMin: item.durationMin ?? null,
         ...(item.weightApprox ? {weightApprox: true} : {})}));
     }
     return [];

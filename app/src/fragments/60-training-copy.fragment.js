@@ -59,7 +59,7 @@
     const planned = /(打算|计划|准备|明天|后天|下周|要不要|该不该|想做)/.test(raw);
 
     // --- plain measurements ---------------------------------------------------------------------
-    const weight = raw.match(/(\d{2,3}(?:\.\d)?)\s*(?:kg|公斤|千克)/);
+    const weight = raw.match(/(\d{2,3}(?:\.\d)?)\s*(?:kg|公斤|千克)/) || raw.match(/(?:体重|称了|称重|重量)\s*(?:是|有|为|[:：])?\s*(\d{2,3}(?:\.\d)?)/);
     if (weight && /(体重|称了|称重|重量)/.test(raw) && !/(跑了|跑步|卧推|深蹲|硬拉|引体)/.test(raw)) {
       const value = Number(weight[1]);
       if (value >= 20 && value <= 400) return {kind: 'weight', date, rows: [{label: '体重', value: value + ' kg'}], missing: [], payload: {weight: value}};

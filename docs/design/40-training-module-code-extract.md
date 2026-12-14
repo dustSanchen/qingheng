@@ -2,14 +2,14 @@
 
 > 用途：给外部评审用的**完整代码底稿**。本文档只做提取与索引，不做重构判断。
 >
-> - 仓库：`D:\AI\health-android`（app `cn.qingheng.health`，版本 **1.5.42**）
-> - 提取日期：2026/11/27 01:20:40；以工作区 `master` 当时内容为准
-> - 快照：`075929a` 轻衡 1.5.42：架构收口第二节（70-rest 拆分 / 委托收敛 / boot 改名）（2026-11-26T17:20:40.441Z UTC）；行号以该快照为准
+> - 仓库：`D:\AI\health-android`（app `cn.qingheng.health`，版本 **1.5.45**）
+> - 提取日期：2026/12/14 21:37:05；以工作区 `master` 当时内容为准
+> - 快照：`de6fec8` 轻衡 1.5.44：真机修复用油编辑回归（保留 method/oilIncluded，已存餐不重算，区间随合计刷新）（2026-12-14T13:37:05.746Z UTC）；行号以该快照为准
 > - 取代：1.5.30 版（2026-11-23，训练还在 50/60/70 三片）——本版按 55 领域层 / 68 日志层拆分重排，函数所属片段与行号全部重新定位
 > - 生成方式：脚本按「函数名 / 常量锚点 + 括号配对」从快照逐字截取，未手改任何一行代码；行号即快照源文件行号
 > - 未包含：样式文件 `styles.css`（训练相关选择器未贴）、`assets/app.js`（由 fragments 拼装生成，禁止手改）
 > - 三段生成物：结构层（index.html 原样，只在标签之间插入换行）、逻辑层（fragments 整函数）、原生层（Java 关键函数）
-> - 一共 200 段代码；索引表在 §0
+> - 一共 202 段代码；索引表在 §0
 
 ## 0. 训练模块文件与函数索引表
 
@@ -21,15 +21,15 @@
 |---|---|---|---|---|
 | `collectedAiPlans` | 00-head.fragment.js:877–886 | 10 | 数据 | Collects the per-date AI plans (newest 10) from localStorage into one portable object. |
 | `schedulePrefsSync` | 00-head.fragment.js:887–895 | 9 | 数据 | Debounced fire-and-forget write; a failed sync must never interrupt the user's action. |
-| `hydratePrefsFromState` | 00-head.fragment.js:896–948 | 53 | 数据 | Restores localStorage from state.prefs on load, so a fresh phone regains its preferences. Uses the shared key constants (PLAN_PREFS_KEY / AI_PLAN_KEY) instead of new literals. |
-| `verifyConfigSync` | 00-head.fragment.js:966–976 | 11 | 数据 | 启动时对齐一次：本地缓存是当前事实，state.prefs 是随备份走的那份；漂移时以本地为准回写。 |
-| `loadState` | 00-head.fragment.js:997–1033 | 37 | 数据 | （无注释） |
-| `todayActionItems` | 00-head.fragment.js:1209–1227 | 19 | 数据 | 左半执行当前那条 primary，右半 1/N › 打开「今天的状况」半屏—— 原来分居两处的 #slot-hint（下一步）与 #status-strip（状态轮播）在这里合一。 |
-| `renderTodayAction` | 00-head.fragment.js:1228–1259 | 32 | 数据 | （无注释） |
-| `trainingEnabled` | 00-head.fragment.js:1370–1374 | 5 | 数据 | True when the user told us they do not train, so training UI should not be shown at all. |
-| `trainingStateFor` | 00-head.fragment.js:1375–1391 | 17 | 数据 | `trained` wins over an old rest marker so a contradictory row can never hide real work. A missing `training` field means "not recorded", not "rest". |
-| `hideTrainingTabs` | 00-head.fragment.js:1416–1434 | 19 | 数据 | （无注释） |
-| `applyTrainingVisibility` | 00-head.fragment.js:1435–1458 | 24 | 数据 | （无注释） |
+| `hydratePrefsFromState` | 00-head.fragment.js:896–950 | 55 | 数据 | Restores localStorage from state.prefs on load, so a fresh phone regains its preferences. Uses the shared key constants (PLAN_PREFS_KEY / AI_PLAN_KEY) instead of new literals. |
+| `verifyConfigSync` | 00-head.fragment.js:968–978 | 11 | 数据 | 启动时对齐一次：本地缓存是当前事实，state.prefs 是随备份走的那份；漂移时以本地为准回写。 |
+| `loadState` | 00-head.fragment.js:999–1035 | 37 | 数据 | （无注释） |
+| `todayActionItems` | 00-head.fragment.js:1211–1229 | 19 | 数据 | 左半执行当前那条 primary，右半 1/N › 打开「今天的状况」半屏—— 原来分居两处的 #slot-hint（下一步）与 #status-strip（状态轮播）在这里合一。 |
+| `renderTodayAction` | 00-head.fragment.js:1230–1261 | 32 | 数据 | （无注释） |
+| `trainingEnabled` | 00-head.fragment.js:1372–1376 | 5 | 数据 | True when the user told us they do not train, so training UI should not be shown at all. |
+| `trainingStateFor` | 00-head.fragment.js:1377–1393 | 17 | 数据 | `trained` wins over an old rest marker so a contradictory row can never hide real work. A missing `training` field means "not recorded", not "rest". |
+| `hideTrainingTabs` | 00-head.fragment.js:1418–1436 | 19 | 数据 | （无注释） |
+| `applyTrainingVisibility` | 00-head.fragment.js:1437–1460 | 24 | 数据 | （无注释） |
 
 ### 10-rich-answer.fragment.js —— 今天页「本周训练」概况与上次训练建议（消费层）
 
@@ -154,22 +154,24 @@
 | `planWhyBadgeHtml` | 60-training-copy.fragment.js:805–821 | 17 | 文案 | 「为什么这样排？」：把生成时真正用上的参数摊开——时长上限、动作数、器械、起始部位、 被排除的要求、是否减载。默认收起，挂在计划标题下面，不占首屏。 |
 | `openPlanSheet` | 60-training-copy.fragment.js:822–825 | 4 | 文案 | （无注释） |
 | `showCoachSummary` | 60-training-copy.fragment.js:826–849 | 24 | 文案 | 「这周这样排」——生成后必须先看的一屏：把这次改的偏好逐条落到结果上（排了几练、时长怎么折算、 器械、训练要求是否被读取/排除、周组数是否压在上限内）。返回 true 表示用户想去看看详细说明。 |
-| `renderWeekPlan` | 60-training-copy.fragment.js:850–1006 | 157 | 文案 | （无注释） |
-| `renderTrendWarnings` | 60-training-copy.fragment.js:1008–1022 | 15 | 文案 | Load and plateau warnings shown above the weight chart. |
-| `renderBodyWeight` | 60-training-copy.fragment.js:1024–1041 | 18 | 文案 | 记录·身体 的「今天体重」（2026-11-22 由「今天两样」收窄）：卡片只报当天这一条， 点它跳到身体数据卡的体重格——体重只有一个可编辑处，不出现两套口径。 |
-| `copyCandidates` | 60-training-copy.fragment.js:1042–1062 | 21 | 文案 | 「昨天优先 + 同名去重」口径，所以保留实现，只把它标注为无 UI 入口。 One-tap copies: yesterday's meals first, then the most recent ones. |
-| `renderCopyMeals` | 60-training-copy.fragment.js:1063–1073 | 11 | 文案 | （无注释） |
-| `copyMeal` | 60-training-copy.fragment.js:1074–1098 | 25 | 文案 | 「复制后如何打标」的语义；点击委托也已用可选链兜住。 Copies one meal to the viewed date with a fresh id; totals and items are carried over as-is. |
-| `numericForm` | 60-training-copy.fragment.js:1099–1099 | 1 | 文案 | （无注释） |
-| `submitForm` | 60-training-copy.fragment.js:1100–1121 | 22 | 文案 | （无注释） |
-| `adviceBusy` | 60-training-copy.fragment.js:1123–1128 | 6 | 文案 | （无注释） |
-| `refreshAdvice` | 60-training-copy.fragment.js:1129–1152 | 24 | 文案 | （无注释） |
-| `clearImage` | 60-training-copy.fragment.js:1153–1153 | 1 | 文案 | （无注释） |
-| `compressImage` | 60-training-copy.fragment.js:1154–1168 | 15 | 文案 | （无注释） |
-| `anchorSummary` | 60-training-copy.fragment.js:1170–1173 | 4 | 文案 | The user's own anchor table, sent along so the model reuses the same numbers (rules.md 第五节). |
-| `syncAnchors` | 60-training-copy.fragment.js:1174–1183 | 10 | 文案 | Stores the anchor block natively once per session so push/advice prompts can reuse it too. |
-| `beginMealEdit` | 60-training-copy.fragment.js:1187–1195 | 9 | 文案 | （无注释） |
-| `metricIcon` | 60-training-copy.fragment.js:1197–1214 | 18 | 文案 | 体检格图标：文字已经够多，用图标替代那个无意义的灰点（2026-10-29）。 只映射已有资源，不新增文件；未知指标回退成空，保持排版不塌。 |
+| `renderWeekPlan` | 60-training-copy.fragment.js:850–1008 | 159 | 文案 | （无注释） |
+| `renderTrendWarnings` | 60-training-copy.fragment.js:1010–1024 | 15 | 文案 | Load and plateau warnings shown above the weight chart. |
+| `renderBodyWeight` | 60-training-copy.fragment.js:1026–1043 | 18 | 文案 | 记录·身体 的「今天体重」（2026-11-22 由「今天两样」收窄）：卡片只报当天这一条， 点它跳到身体数据卡的体重格——体重只有一个可编辑处，不出现两套口径。 |
+| `copyCandidates` | 60-training-copy.fragment.js:1044–1064 | 21 | 文案 | 「昨天优先 + 同名去重」口径，所以保留实现，只把它标注为无 UI 入口。 One-tap copies: yesterday's meals first, then the most recent ones. |
+| `renderCopyMeals` | 60-training-copy.fragment.js:1065–1075 | 11 | 文案 | （无注释） |
+| `copyMeal` | 60-training-copy.fragment.js:1076–1100 | 25 | 文案 | 「复制后如何打标」的语义；点击委托也已用可选链兜住。 Copies one meal to the viewed date with a fresh id; totals and items are carried over as-is. |
+| `numericForm` | 60-training-copy.fragment.js:1101–1101 | 1 | 文案 | （无注释） |
+| `readRecordedForm` | 60-training-copy.fragment.js:1102–1114 | 13 | 文案 | 记录类表单的取值（2026-11-27）：空与 0 都算「未记录」——0 步 / 0 kg 只会是没填或误触，不该落库。 旧写法只提交非空字段，于是「已填项清不回未记」：这里把清空的键单独带出来，保存时从旧行里删掉。 |
+| `withClearedRecord` | 60-training-copy.fragment.js:1115–1120 | 6 | 文案 | 合并到旧行：先按 cleared 删键，再写新值；这样「清空」才真的回到未记录。 |
+| `submitForm` | 60-training-copy.fragment.js:1121–1142 | 22 | 文案 | （无注释） |
+| `adviceBusy` | 60-training-copy.fragment.js:1144–1149 | 6 | 文案 | （无注释） |
+| `refreshAdvice` | 60-training-copy.fragment.js:1150–1173 | 24 | 文案 | （无注释） |
+| `clearImage` | 60-training-copy.fragment.js:1174–1174 | 1 | 文案 | （无注释） |
+| `compressImage` | 60-training-copy.fragment.js:1175–1189 | 15 | 文案 | （无注释） |
+| `anchorSummary` | 60-training-copy.fragment.js:1191–1194 | 4 | 文案 | The user's own anchor table, sent along so the model reuses the same numbers (rules.md 第五节). |
+| `syncAnchors` | 60-training-copy.fragment.js:1195–1204 | 10 | 文案 | Stores the anchor block natively once per session so push/advice prompts can reuse it too. |
+| `beginMealEdit` | 60-training-copy.fragment.js:1208–1216 | 9 | 文案 | （无注释） |
+| `metricIcon` | 60-training-copy.fragment.js:1218–1235 | 18 | 文案 | 体检格图标：文字已经够多，用图标替代那个无意义的灰点（2026-10-29）。 只映射已有资源，不新增文件；未知指标回退成空，保持排版不塌。 |
 
 ### 65-exercise-guide.fragment.js —— 动作要点表、做法与要点检索（数据层）
 
@@ -253,12 +255,12 @@
 |---|---|---|---|---|
 | AI_PLAN_KEY 按日清单键 | 70-rest.fragment.js:33–40 | 8 | 数据 | 按日 AI 清单的 localStorage 键生成器（qingheng.aiPlan.<date>）。 |
 | `installRecordPanels` | 70-rest.fragment.js:162–213 | 52 | 视图 | （无注释） |
-| `attachRestLine` | 70-rest.fragment.js:345–367 | 23 | 视图 | 组间休息就长在那一组上：一条走完的线 + 就地倒计时（2026-11-22 第三轮）。 点倒计时即取消；线滚出视野后由底部药丸接手，两处同一份 restEnd。 |
-| REST_SECONDS / REST_RING_C | 70-rest.fragment.js:368–384 | 17 | 规则 | 默认 90 秒与休息环周长。 |
-| `paintRest` | 70-rest.fragment.js:442–478 | 37 | 视图 | 计时与药丸一起画：剩余时间、环形进度、aria-label 同源。 |
-| `restLeftNow` | 70-rest.fragment.js:479–482 | 4 | 视图 | 剩余秒数只按绝对目标时间算：切后台/锁屏期间 setInterval 会被节流甚至暂停，不能靠递减。 |
-| `tickRest` | 70-rest.fragment.js:483–494 | 12 | 视图 | 一帧的绘制：校准剩余时间 → 画 → 到点收尾（清计时器、响一次）。 |
-| `installRestDock` | 70-rest.fragment.js:514–541 | 28 | 视图 | （无注释） |
+| `attachRestLine` | 70-rest.fragment.js:346–368 | 23 | 视图 | 组间休息就长在那一组上：一条走完的线 + 就地倒计时（2026-11-22 第三轮）。 点倒计时即取消；线滚出视野后由底部药丸接手，两处同一份 restEnd。 |
+| REST_SECONDS / REST_RING_C | 70-rest.fragment.js:369–385 | 17 | 规则 | 默认 90 秒与休息环周长。 |
+| `paintRest` | 70-rest.fragment.js:443–479 | 37 | 视图 | 计时与药丸一起画：剩余时间、环形进度、aria-label 同源。 |
+| `restLeftNow` | 70-rest.fragment.js:480–483 | 4 | 视图 | 剩余秒数只按绝对目标时间算：切后台/锁屏期间 setInterval 会被节流甚至暂停，不能靠递减。 |
+| `tickRest` | 70-rest.fragment.js:484–495 | 12 | 视图 | 一帧的绘制：校准剩余时间 → 画 → 到点收尾（清计时器、响一次）。 |
+| `installRestDock` | 70-rest.fragment.js:515–542 | 28 | 视图 | （无注释） |
 
 ## 1. 数据与状态结构
 
@@ -532,7 +534,7 @@ flowchart TD
 
 ### 计划说明抽屉 #plan-sheet（本周要求/怎么排的/负荷由 renderWeekPlan 搬入）
 
-源文件行：`app/src/main/assets/index.html:135`（整行）
+源文件行：`app/src/main/assets/index.html:133`（整行）
 
 ```html
 <div class="sheet" id="plan-sheet" hidden role="presentation">
@@ -549,7 +551,7 @@ flowchart TD
 
 ### 动作要点半屏 #exercise-guide
 
-源文件行：`app/src/main/assets/index.html:136`（整行）
+源文件行：`app/src/main/assets/index.html:134`（整行）
 
 ```html
 <div class="term-sheet" id="exercise-guide" hidden role="dialog" aria-modal="true" aria-labelledby="exercise-guide-title">
@@ -571,7 +573,7 @@ flowchart TD
 
 ### 杠铃总重半屏 #weight-sheet
 
-源文件行：`app/src/main/assets/index.html:133`（整行）
+源文件行：`app/src/main/assets/index.html:131`（整行）
 
 ```html
 <div class="term-sheet" id="weight-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="weight-title">
@@ -597,7 +599,7 @@ flowchart TD
 
 ### 组间休息药丸 #rest-dock
 
-源文件行：`app/src/main/assets/index.html:138`（整行）
+源文件行：`app/src/main/assets/index.html:136`（整行）
 
 ```html
 <div class="rest-dock" id="rest-dock">
@@ -679,7 +681,7 @@ flowchart TD
   }
 ```
 
-#### `hydratePrefsFromState` — 00-head.fragment.js:896–948（53 行）
+#### `hydratePrefsFromState` — 00-head.fragment.js:896–950（55 行）
 
 ```js
   /** Restores localStorage from state.prefs on load, so a fresh phone regains its preferences.
@@ -706,6 +708,8 @@ flowchart TD
           snackFrom: clockPattern.test(saved.snackFrom) ? saved.snackFrom : DEFAULT_MEAL_WINDOW.snackFrom
         }));
       }
+      // 恢复备份后立刻刷新「外观与偏好」的摘要，不等下次重开。
+      if (typeof renderMealWindow === 'function') renderMealWindow();
     if (Array.isArray(prefs.bodyweightMoves)) {
       localStorage.setItem(BODYWEIGHT_MARK_KEY, JSON.stringify(prefs.bodyweightMoves));
       if (typeof loadUserBodyweightMarks === 'function') loadUserBodyweightMarks();
@@ -737,7 +741,7 @@ flowchart TD
   }
 ```
 
-#### `verifyConfigSync` — 00-head.fragment.js:966–976（11 行）
+#### `verifyConfigSync` — 00-head.fragment.js:968–978（11 行）
 
 ```js
   /** 启动时对齐一次：本地缓存是当前事实，state.prefs 是随备份走的那份；漂移时以本地为准回写。 */
@@ -753,7 +757,7 @@ flowchart TD
   }
 ```
 
-#### `loadState` — 00-head.fragment.js:997–1033（37 行）
+#### `loadState` — 00-head.fragment.js:999–1035（37 行）
 
 ```js
   async function loadState(options = {}) {    const revision = ++requestRevision;
@@ -795,7 +799,7 @@ flowchart TD
   }
 ```
 
-#### `todayActionItems` — 00-head.fragment.js:1209–1227（19 行）
+#### `todayActionItems` — 00-head.fragment.js:1211–1229（19 行）
 
 ```js
   /**
@@ -819,7 +823,7 @@ flowchart TD
   }
 ```
 
-#### `renderTodayAction` — 00-head.fragment.js:1228–1259（32 行）
+#### `renderTodayAction` — 00-head.fragment.js:1230–1261（32 行）
 
 ```js
   function renderTodayAction() {
@@ -856,7 +860,7 @@ flowchart TD
   }
 ```
 
-#### `trainingEnabled` — 00-head.fragment.js:1370–1374（5 行）
+#### `trainingEnabled` — 00-head.fragment.js:1372–1376（5 行）
 
 ```js
   /** True when the user told us they do not train, so training UI should not be shown at all. */
@@ -866,7 +870,7 @@ flowchart TD
   }
 ```
 
-#### `trainingStateFor` — 00-head.fragment.js:1375–1391（17 行）
+#### `trainingStateFor` — 00-head.fragment.js:1377–1393（17 行）
 
 ```js
   /**
@@ -888,7 +892,7 @@ flowchart TD
   }
 ```
 
-#### `hideTrainingTabs` — 00-head.fragment.js:1416–1434（19 行）
+#### `hideTrainingTabs` — 00-head.fragment.js:1418–1436（19 行）
 
 ```js
   function hideTrainingTabs(on) {
@@ -912,7 +916,7 @@ flowchart TD
   }
 ```
 
-#### `applyTrainingVisibility` — 00-head.fragment.js:1435–1458（24 行）
+#### `applyTrainingVisibility` — 00-head.fragment.js:1437–1460（24 行）
 
 ```js
 function applyTrainingVisibility() {
@@ -2553,7 +2557,7 @@ function applyTrainingVisibility() {
     const planned = /(打算|计划|准备|明天|后天|下周|要不要|该不该|想做)/.test(raw);
 
     // --- plain measurements ---------------------------------------------------------------------
-    const weight = raw.match(/(\d{2,3}(?:\.\d)?)\s*(?:kg|公斤|千克)/);
+    const weight = raw.match(/(\d{2,3}(?:\.\d)?)\s*(?:kg|公斤|千克)/) || raw.match(/(?:体重|称了|称重|重量)\s*(?:是|有|为|[:：])?\s*(\d{2,3}(?:\.\d)?)/);
     if (weight && /(体重|称了|称重|重量)/.test(raw) && !/(跑了|跑步|卧推|深蹲|硬拉|引体)/.test(raw)) {
       const value = Number(weight[1]);
       if (value >= 20 && value <= 400) return {kind: 'weight', date, rows: [{label: '体重', value: value + ' kg'}], missing: [], payload: {weight: value}};
@@ -3477,7 +3481,7 @@ function applyTrainingVisibility() {
   }
 ```
 
-#### `renderWeekPlan` — 60-training-copy.fragment.js:850–1006（157 行）
+#### `renderWeekPlan` — 60-training-copy.fragment.js:850–1008（159 行）
 
 ```js
   function renderWeekPlan() {
@@ -3634,12 +3638,14 @@ function applyTrainingVisibility() {
     }
     const explainHost = $('#plan-explain-body');
     if (explainHost) {
-      explainHost.innerHTML = annotateTerms(goalRequirementHtml + relationHtml + whyHtml + acwrHtml + scopeHtml + suggestedNote + scheduleHtml);
+      explainHost.innerHTML = annotateTerms(goalRequirementHtml + relationHtml + whyHtml + acwrHtml + scopeHtml + suggestedNote + scheduleHtml)
+        // 「按部位查解剖要点」属于计划说明，不是关于页：搬回这里，关于页只留版本与许可。
+        + (typeof bodyPartHints === 'function' ? bodyPartHints() : '');
     }
   }
 ```
 
-#### `renderTrendWarnings` — 60-training-copy.fragment.js:1008–1022（15 行）
+#### `renderTrendWarnings` — 60-training-copy.fragment.js:1010–1024（15 行）
 
 ```js
   /** Load and plateau warnings shown above the weight chart. */
@@ -3659,7 +3665,7 @@ function applyTrainingVisibility() {
   }
 ```
 
-#### `renderBodyWeight` — 60-training-copy.fragment.js:1024–1041（18 行）
+#### `renderBodyWeight` — 60-training-copy.fragment.js:1026–1043（18 行）
 
 ```js
   /**
@@ -3682,7 +3688,7 @@ function applyTrainingVisibility() {
   }
 ```
 
-#### `copyCandidates` — 60-training-copy.fragment.js:1042–1062（21 行）
+#### `copyCandidates` — 60-training-copy.fragment.js:1044–1064（21 行）
 
 ```js
   /**
@@ -3708,7 +3714,7 @@ function applyTrainingVisibility() {
   }
 ```
 
-#### `renderCopyMeals` — 60-training-copy.fragment.js:1063–1073（11 行）
+#### `renderCopyMeals` — 60-training-copy.fragment.js:1065–1075（11 行）
 
 ```js
   function renderCopyMeals() {
@@ -3724,7 +3730,7 @@ function applyTrainingVisibility() {
   }
 ```
 
-#### `copyMeal` — 60-training-copy.fragment.js:1074–1098（25 行）
+#### `copyMeal` — 60-training-copy.fragment.js:1076–1100（25 行）
 
 ```js
   /**
@@ -3754,13 +3760,42 @@ function applyTrainingVisibility() {
   }
 ```
 
-#### `numericForm` — 60-training-copy.fragment.js:1099–1099（1 行）
+#### `numericForm` — 60-training-copy.fragment.js:1101–1101（1 行）
 
 ```js
   function numericForm(form, fields) {return Object.fromEntries(fields.map(key => [key, number(form.elements.namedItem(key).value)]));}
 ```
 
-#### `submitForm` — 60-training-copy.fragment.js:1100–1121（22 行）
+#### `readRecordedForm` — 60-training-copy.fragment.js:1102–1114（13 行）
+
+```js
+  /**
+   * 记录类表单的取值（2026-11-27）：空与 0 都算「未记录」——0 步 / 0 kg 只会是没填或误触，不该落库。
+   * 旧写法只提交非空字段，于是「已填项清不回未记」：这里把清空的键单独带出来，保存时从旧行里删掉。
+   */
+  function readRecordedForm(form, fields) {
+    const values = {}, cleared = [];
+    for (const key of fields) {
+      const field = form.elements.namedItem(key);
+      const value = number(field ? field.value : null);
+      if (value === null || value === 0) cleared.push(key); else values[key] = value;
+    }
+    return {values, cleared};
+  }
+```
+
+#### `withClearedRecord` — 60-training-copy.fragment.js:1115–1120（6 行）
+
+```js
+  /** 合并到旧行：先按 cleared 删键，再写新值；这样「清空」才真的回到未记录。 */
+  function withClearedRecord(row, values, cleared) {
+    const next = {...(row || {})};
+    for (const key of cleared) delete next[key];
+    return {...next, ...values};
+  }
+```
+
+#### `submitForm` — 60-training-copy.fragment.js:1121–1142（22 行）
 
 ```js
   async function submitForm(form, path, build) {
@@ -3787,7 +3822,7 @@ function applyTrainingVisibility() {
   }
 ```
 
-#### `adviceBusy` — 60-training-copy.fragment.js:1123–1128（6 行）
+#### `adviceBusy` — 60-training-copy.fragment.js:1144–1149（6 行）
 
 ```js
   function adviceBusy(container) {
@@ -3798,7 +3833,7 @@ function applyTrainingVisibility() {
   }
 ```
 
-#### `refreshAdvice` — 60-training-copy.fragment.js:1129–1152（24 行）
+#### `refreshAdvice` — 60-training-copy.fragment.js:1150–1173（24 行）
 
 ```js
   async function refreshAdvice() {
@@ -3827,13 +3862,13 @@ function applyTrainingVisibility() {
   }
 ```
 
-#### `clearImage` — 60-training-copy.fragment.js:1153–1153（1 行）
+#### `clearImage` — 60-training-copy.fragment.js:1174–1174（1 行）
 
 ```js
   function clearImage() {lastCaptureId='';mealPhotoMeta=photoMeta(null);imageVersion++;imageData=null;imageBusy=false;$('#meal-image').value='';$('#meal-gallery').value='';$('#image-preview').hidden=true;$('#meal-image-preview').removeAttribute('src');}
 ```
 
-#### `compressImage` — 60-training-copy.fragment.js:1154–1168（15 行）
+#### `compressImage` — 60-training-copy.fragment.js:1175–1189（15 行）
 
 ```js
   async function compressImage(file) {
@@ -3853,7 +3888,7 @@ function applyTrainingVisibility() {
   }
 ```
 
-#### `anchorSummary` — 60-training-copy.fragment.js:1170–1173（4 行）
+#### `anchorSummary` — 60-training-copy.fragment.js:1191–1194（4 行）
 
 ```js
   /** The user's own anchor table, sent along so the model reuses the same numbers (rules.md 第五节). */
@@ -3862,7 +3897,7 @@ function applyTrainingVisibility() {
   }
 ```
 
-#### `syncAnchors` — 60-training-copy.fragment.js:1174–1183（10 行）
+#### `syncAnchors` — 60-training-copy.fragment.js:1195–1204（10 行）
 
 ```js
   /** Stores the anchor block natively once per session so push/advice prompts can reuse it too. */
@@ -3877,7 +3912,7 @@ function applyTrainingVisibility() {
   }
 ```
 
-#### `beginMealEdit` — 60-training-copy.fragment.js:1187–1195（9 行）
+#### `beginMealEdit` — 60-training-copy.fragment.js:1208–1216（9 行）
 
 ```js
   function beginMealEdit(record) {
@@ -3891,7 +3926,7 @@ function applyTrainingVisibility() {
   }
 ```
 
-#### `metricIcon` — 60-training-copy.fragment.js:1197–1214（18 行）
+#### `metricIcon` — 60-training-copy.fragment.js:1218–1235（18 行）
 
 ```js
 /**
@@ -4661,13 +4696,13 @@ function metricIcon(label) {
       .filter(row => row.item && row.item.name && row.item.done !== true);
     if (pending.length) {
       // planIndex 指向 aiPlanStore 里的原始下标：清单里已有做完的动作时，播种行的序号不等于清单下标。
-      return pending.map(({item, index}) => ({name: item.name, planIndex: index, sets: item.sets || 1, reps: item.reps || null, weight: item.weight ?? null,
+      return pending.map(({item, index}) => ({name: item.name, planIndex: index, sets: item.sets || 1, reps: item.reps || null, weight: item.weight ?? null, distanceKm: item.distanceKm ?? null, durationMin: item.durationMin ?? null,
         ...(item.weightApprox ? {weightApprox: true} : {})}));
     }
     const week = typeof cachedWeekPlan === 'function' ? cachedWeekPlan() : null;
     const day = week && Array.isArray(week.days) ? week.days.find(row => row && row.date === date) : null;
     if (day && Array.isArray(day.exercises) && day.exercises.length) {
-      return day.exercises.map(item => ({name: item.name, sets: item.sets || 1, reps: item.reps || null, weight: item.weight ?? null,
+      return day.exercises.map(item => ({name: item.name, sets: item.sets || 1, reps: item.reps || null, weight: item.weight ?? null, distanceKm: item.distanceKm ?? null, durationMin: item.durationMin ?? null,
         ...(item.weightApprox ? {weightApprox: true} : {})}));
     }
     return [];
@@ -5973,7 +6008,7 @@ function metricIcon(label) {
   }
 ```
 
-#### `attachRestLine` — 70-rest.fragment.js:345–367（23 行）
+#### `attachRestLine` — 70-rest.fragment.js:346–368（23 行）
 
 ```js
   /**
@@ -6001,7 +6036,7 @@ function metricIcon(label) {
   }
 ```
 
-#### REST_SECONDS / REST_RING_C — 70-rest.fragment.js:368–384（17 行）
+#### REST_SECONDS / REST_RING_C — 70-rest.fragment.js:369–385（17 行）
 
 ```js
   /** 默认休息秒数（没选具体动作、直接点药丸时用）；具体动作按 restSecondsFor 决定。 */
@@ -6023,7 +6058,7 @@ function metricIcon(label) {
   }
 ```
 
-#### `paintRest` — 70-rest.fragment.js:442–478（37 行）
+#### `paintRest` — 70-rest.fragment.js:443–479（37 行）
 
 ```js
   /** 计时与药丸一起画：剩余时间、环形进度、aria-label 同源。 */
@@ -6065,7 +6100,7 @@ function metricIcon(label) {
   }
 ```
 
-#### `restLeftNow` — 70-rest.fragment.js:479–482（4 行）
+#### `restLeftNow` — 70-rest.fragment.js:480–483（4 行）
 
 ```js
   /** 剩余秒数只按绝对目标时间算：切后台/锁屏期间 setInterval 会被节流甚至暂停，不能靠递减。 */
@@ -6074,7 +6109,7 @@ function metricIcon(label) {
   }
 ```
 
-#### `tickRest` — 70-rest.fragment.js:483–494（12 行）
+#### `tickRest` — 70-rest.fragment.js:484–495（12 行）
 
 ```js
   /** 一帧的绘制：校准剩余时间 → 画 → 到点收尾（清计时器、响一次）。 */
@@ -6091,7 +6126,7 @@ function metricIcon(label) {
   }
 ```
 
-#### `installRestDock` — 70-rest.fragment.js:514–541（28 行）
+#### `installRestDock` — 70-rest.fragment.js:515–542（28 行）
 
 ```js
   function installRestDock() {
@@ -6134,7 +6169,7 @@ function metricIcon(label) {
 - 逐组 `setDetails` ≤ 30 组；**每组只强制 reps，weight 允许为 null**（自重动作），填了才查 0~500。
 - 注意：这里校验的是「单条记录内」的范围，不校验跨天/跨记录的一致性；前端 `saveTrainingLog` 还额外要求「配重动作每组必填重量」。
 
-源文件行（节选）：`app/src/main/java/cn/qingheng/health/MainActivity.java:1830–1850`
+源文件行（节选）：`app/src/main/java/cn/qingheng/health/MainActivity.java:1841–1861`
 
 ```java
             JSONObject record = null;
@@ -6164,7 +6199,7 @@ function metricIcon(label) {
 
 - 键名（不区分大小写）含 `apikey/api_key/password/token/secret` 的整条丢弃。训练相关字段名都不命中，因此原样落盘。
 
-源文件行（节选）：`app/src/main/java/cn/qingheng/health/MainActivity.java:1052–1072`
+源文件行（节选）：`app/src/main/java/cn/qingheng/health/MainActivity.java:1053–1073`
 
 ```java
      * adds) survives untouched; only version/profile/meals/measurements/habits/chats are then
@@ -6194,7 +6229,7 @@ function metricIcon(label) {
 
 - `state.prefs` 是训练偏好与 AI 清单的持久层；`POST` 只做**浅合并**，`null` 表示删除该键。
 
-源文件行（节选）：`app/src/main/java/cn/qingheng/health/MainActivity.java:1741–1761`
+源文件行（节选）：`app/src/main/java/cn/qingheng/health/MainActivity.java:1752–1772`
 
 ```java
         if ((post || get) && path.equals("/api/export-markdown")) return markdownExport();
@@ -6225,7 +6260,7 @@ function metricIcon(label) {
 - `POST /api/habits` 先删同 id 旧记录再插入新记录：前端必须先 `{...existing}` 再改字段，否则未传字段会丢。
 - 保存前调用 `requireHabitFields`（4.1）。
 
-源文件行（节选）：`app/src/main/java/cn/qingheng/health/MainActivity.java:1801–1821`
+源文件行（节选）：`app/src/main/java/cn/qingheng/health/MainActivity.java:1812–1832`
 
 ```java
         checkProfileRanges(profile);
@@ -6255,7 +6290,7 @@ function metricIcon(label) {
 
 - 有名字动作 → `true`；有行无动作 → `false`；没有这一天的行 → `null`（「未记录」不能读成「已确认休息」）。
 
-源文件行（节选）：`app/src/main/java/cn/qingheng/health/MainActivity.java:2924–2944`
+源文件行（节选）：`app/src/main/java/cn/qingheng/health/MainActivity.java:2958–2978`
 
 ```java
      * Whether that date counts as a training day: yes when the day saved at least one named exercise
@@ -6285,7 +6320,7 @@ function metricIcon(label) {
 
 - 只输出日期、模板、动作名与**汇总容量**；容量口径是 `sets × reps × weight`，**不读 `setDetails`**（与前端逐组口径不同，见附录 B）。
 
-源文件行（节选）：`app/src/main/java/cn/qingheng/health/MainActivity.java:2996–3016`
+源文件行（节选）：`app/src/main/java/cn/qingheng/health/MainActivity.java:3030–3050`
 
 ```java
         return sets * reps * weight;
@@ -6315,7 +6350,7 @@ function metricIcon(label) {
 
 - 近 14 天、按周一为一周起点，同样用 `sets × reps × weight`。
 
-源文件行（节选）：`app/src/main/java/cn/qingheng/health/MainActivity.java:3029–3049`
+源文件行（节选）：`app/src/main/java/cn/qingheng/health/MainActivity.java:3063–3083`
 
 ```java
         return out;
@@ -6345,7 +6380,7 @@ function metricIcon(label) {
 
 - 这里**优先读 `setDetails`**（逐组 sum reps×weight），没有才退回 `sets × reps × weight`；与 4.6 的口径不一致。
 
-源文件行（节选）：`app/src/main/java/cn/qingheng/health/MainActivity.java:4167–4187`
+源文件行（节选）：`app/src/main/java/cn/qingheng/health/MainActivity.java:4181–4201`
 
 ```java
     private static String adviceSystemPrompt() {
@@ -6381,20 +6416,20 @@ function metricIcon(label) {
 
 ## 5. 测试基线
 
-`tests/` 已合并为 12 个测试文件（11 个 `suite-*` 套件 + 独立的 `food-models`），合计 2313 个 `check` 断言点，`node tools/test-all.mjs` 全绿）。训练行为集中在 `tests/suite-training.test.mjs`（710 个 `check` 调用点，28 个分组），其余套件只有零散引用。
+`tests/` 已合并为 12 个测试文件（11 个 `suite-*` 套件 + 独立的 `food-models`），合计 2386 个 `check` 断言点，`node tools/test-all.mjs` 全绿）。训练行为集中在 `tests/suite-training.test.mjs`（714 个 `check` 调用点，28 个分组），其余套件只有零散引用。
 
 | 套件 | 分组 | check 调用点 | 与训练的关系 |
 |---|---|---|---|
 | `suite-architecture.test.mjs` | 0 | 11 | 无关 |
-| `suite-chat.test.mjs` | 12 | 301 | 训练建议入口与问答面板 |
-| `suite-food.test.mjs` | 17 | 337 | 无关（版本字面量除外） |
-| `suite-infra.test.mjs` | 23 | 218 | 片段拼装、架构守卫、版本号、入口预算 |
+| `suite-chat.test.mjs` | 12 | 303 | 训练建议入口与问答面板 |
+| `suite-food.test.mjs` | 18 | 358 | 无关（版本字面量除外） |
+| `suite-infra.test.mjs` | 26 | 253 | 片段拼装、架构守卫、版本号、入口预算 |
 | `suite-misc.test.mjs` | 5 | 51 | 片段漂移与形状守卫 |
 | `suite-modular.test.mjs` | 0 | 26 | 无关 |
-| `suite-profile.test.mjs` | 10 | 131 | 目标计算里的训练天数 |
-| `suite-records.test.mjs` | 6 | 138 | 记录页表单结构（训练表单的通用约定） |
+| `suite-profile.test.mjs` | 10 | 134 | 目标计算里的训练天数 |
+| `suite-records.test.mjs` | 7 | 146 | 记录页表单结构（训练表单的通用约定） |
 | `suite-today.test.mjs` | 12 | 246 | 今天页行动条 / 概况卡消费训练状态 |
-| `suite-training.test.mjs` | 28 | 710 | 主体：计划生成、排今天、保存、休息计时、自重、容量 |
+| `suite-training.test.mjs` | 28 | 714 | 主体：计划生成、排今天、保存、休息计时、自重、容量 |
 | `suite-trends.test.mjs` | 8 | 144 | 趋势页容量表与警告 |
 
 ### 5.1 suite-training 的 28 个分组
@@ -6405,30 +6440,30 @@ function metricIcon(label) {
 | `effort-feedback` | 77–120 | 19 |
 | `habit-and-training-mode` | 121–167 | 20 |
 | `plan-from-today` | 168–220 | 26 |
-| `plan-reply-behavior` | 221–388 | 29 |
-| `plan-shared-template` | 389–445 | 18 |
-| `plan-timing` | 446–469 | 9 |
-| `plan-weight` | 470–539 | 20 |
-| `rest-timer` | 540–636 | 37 |
-| `training-actions` | 637–665 | 7 |
-| `training-advice-compose` | 666–692 | 7 |
-| `training-bodyweight` | 693–839 | 57 |
-| `training-day-budget` | 840–898 | 27 |
-| `training-draft` | 899–970 | 24 |
-| `training-hierarchy` | 971–994 | 5 |
-| `training-integration` | 995–1061 | 22 |
-| `training-library` | 1062–1344 | 173 |
-| `training-log` | 1345–1422 | 37 |
-| `training-plan-loop` | 1423–1471 | 16 |
-| `training-prescription` | 1472–1649 | 25 |
-| `training-presets` | 1650–1694 | 19 |
-| `training-save-dialog` | 1695–1748 | 20 |
-| `training-state` | 1749–1819 | 3 |
-| `week-schedule-merge` | 1820–1849 | 8 |
-| `week-switch` | 1850–1909 | 20 |
-| `training-phase1` | 1910–1963 | 14 |
-| `training-intuition` | 1964–2019 | 20 |
-| `plan-labels` | 2020–2046 | 5 |
+| `plan-reply-behavior` | 221–392 | 32 |
+| `plan-shared-template` | 393–449 | 18 |
+| `plan-timing` | 450–473 | 9 |
+| `plan-weight` | 474–543 | 20 |
+| `rest-timer` | 544–640 | 37 |
+| `training-actions` | 641–669 | 7 |
+| `training-advice-compose` | 670–696 | 7 |
+| `training-bodyweight` | 697–843 | 57 |
+| `training-day-budget` | 844–902 | 27 |
+| `training-draft` | 903–974 | 24 |
+| `training-hierarchy` | 975–998 | 5 |
+| `training-integration` | 999–1065 | 22 |
+| `training-library` | 1066–1348 | 173 |
+| `training-log` | 1349–1426 | 37 |
+| `training-plan-loop` | 1427–1475 | 16 |
+| `training-prescription` | 1476–1653 | 25 |
+| `training-presets` | 1654–1698 | 19 |
+| `training-save-dialog` | 1699–1752 | 20 |
+| `training-state` | 1753–1823 | 3 |
+| `week-schedule-merge` | 1824–1853 | 8 |
+| `week-switch` | 1854–1913 | 20 |
+| `training-phase1` | 1914–1968 | 15 |
+| `training-intuition` | 1969–2024 | 20 |
+| `plan-labels` | 2025–2051 | 5 |
 
 ### 5.2 不可破坏的边界（自动筛出的含数字/边界词的断言，原文摘录）
 

@@ -917,6 +917,8 @@
           snackFrom: clockPattern.test(saved.snackFrom) ? saved.snackFrom : DEFAULT_MEAL_WINDOW.snackFrom
         }));
       }
+      // 恢复备份后立刻刷新「外观与偏好」的摘要，不等下次重开。
+      if (typeof renderMealWindow === 'function') renderMealWindow();
     if (Array.isArray(prefs.bodyweightMoves)) {
       localStorage.setItem(BODYWEIGHT_MARK_KEY, JSON.stringify(prefs.bodyweightMoves));
       if (typeof loadUserBodyweightMarks === 'function') loadUserBodyweightMarks();
@@ -5632,6 +5634,22 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
           row.dataset.method = method;
           row.dataset.oil = String(number(next.oilGrams) || 0);
           if (next.oilIncluded === true) row.dataset.oilIncluded = '1'; else delete row.dataset.oilIncluded;
+          // The fine-print oil line must follow what the model recalculation actually did:
+          // a mixed dish keeps its base oil included (no extra grams), never the old "用油 N g".
+          const oilLine = $('.estimate-item-oil', row);
+          if (number(next.oilGrams) > 0) {
+            if (oilLine) oilLine.textContent = `${method || '按克重'} · 用油 ${fmt(next.oilGrams,0)} g，已含在热量与脂肪里。`;
+            else {
+              const line = document.createElement('p');
+              line.className = 'fine-print estimate-item-oil';
+              line.textContent = `${method || '按克重'} · 用油 ${fmt(next.oilGrams,0)} g，已含在热量与脂肪里。`;
+              const grid = $('.form-grid', row);
+              if (grid) row.insertBefore(line, grid);
+            }
+          } else if (oilLine) {
+            if (next.oilIncluded === true) oilLine.textContent = `${method || '按克重'} · 菜品基准已含烹调油，不另加。`;
+            else oilLine.remove();
+          }
           for(const key of nutritionKeys) {
             const input = $('[data-item-field="'+key+'"]', row);
             if (input) input.dataset.baseValue = number(input.value);
@@ -5640,7 +5658,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
         const oilNote = restoredOil > 0
           ? `已按当前用油档位补回烹调用油 ${fmt(restoredOil,0)} g（已含在热量与脂肪里）。`
           : keptMethod > 0 ? '已保留每行的烹饪方式；这些做法不计或已含烹调油。' : '';
-        $('#estimate-notes').innerHTML = (oilNote ? `<li>${esc(oilNote)}</li>` : '') + data.notes.map(note=>`<li>${esc(note)}</li>`).join('');
+        $('#estimate-notes').innerHTML = '<li id="estimate-interval"></li>' + `<li id="estimate-oil-note">${esc(oilNote)}</li>` + data.notes.map(note=>`<li>${esc(note)}</li>`).join('');
         updatePreviewTotals(); feedback($('#preview-feedback'),'已按本地模型校核。菜品配方、油量和图片估计克重仍需人工确认。');
       } catch(error){feedback($('#preview-feedback'),error.message,true);}
     });
@@ -7535,7 +7553,7 @@ const values = points.length<=7 ? points.map((item,i) => {
     const planned = /(打算|计划|准备|明天|后天|下周|要不要|该不该|想做)/.test(raw);
 
     // --- plain measurements ---------------------------------------------------------------------
-    const weight = raw.match(/(\d{2,3}(?:\.\d)?)\s*(?:kg|公斤|千克)/);
+    const weight = raw.match(/(\d{2,3}(?:\.\d)?)\s*(?:kg|公斤|千克)/) || raw.match(/(?:体重|称了|称重|重量)\s*(?:是|有|为|[:：])?\s*(\d{2,3}(?:\.\d)?)/);
     if (weight && /(体重|称了|称重|重量)/.test(raw) && !/(跑了|跑步|卧推|深蹲|硬拉|引体)/.test(raw)) {
       const value = Number(weight[1]);
       if (value >= 20 && value <= 400) return {kind: 'weight', date, rows: [{label: '体重', value: value + ' kg'}], missing: [], payload: {weight: value}};
@@ -9358,13 +9376,13 @@ function metricIcon(label) {
       .filter(row => row.item && row.item.name && row.item.done !== true);
     if (pending.length) {
       // planIndex 指向 aiPlanStore 里的原始下标：清单里已有做完的动作时，播种行的序号不等于清单下标。
-      return pending.map(({item, index}) => ({name: item.name, planIndex: index, sets: item.sets || 1, reps: item.reps || null, weight: item.weight ?? null,
+      return pending.map(({item, index}) => ({name: item.name, planIndex: index, sets: item.sets || 1, reps: item.reps || null, weight: item.weight ?? null, distanceKm: item.distanceKm ?? null, durationMin: item.durationMin ?? null,
         ...(item.weightApprox ? {weightApprox: true} : {})}));
     }
     const week = typeof cachedWeekPlan === 'function' ? cachedWeekPlan() : null;
     const day = week && Array.isArray(week.days) ? week.days.find(row => row && row.date === date) : null;
     if (day && Array.isArray(day.exercises) && day.exercises.length) {
-      return day.exercises.map(item => ({name: item.name, sets: item.sets || 1, reps: item.reps || null, weight: item.weight ?? null,
+      return day.exercises.map(item => ({name: item.name, sets: item.sets || 1, reps: item.reps || null, weight: item.weight ?? null, distanceKm: item.distanceKm ?? null, durationMin: item.durationMin ?? null,
         ...(item.weightApprox ? {weightApprox: true} : {})}));
     }
     return [];
@@ -10519,7 +10537,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.44';
+  const APP_VERSION = '1.5.45';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -11108,7 +11126,7 @@ function metricIcon(label) {
   $('#import-data-button')?.addEventListener('click', () => $('#import-data')?.click());
   $('#import-data').addEventListener('change',async event=>{const input=event.currentTarget,file=input.files[0],message=$('#data-feedback');if(!file)return;input.disabled=true;try{if(file.size>10*1024*1024)throw new Error('导入文件不能大于 10MB。');let data;try{data=JSON.parse(await file.text());}catch{throw new Error('文件不是有效 JSON，请选择轻衡备份。');}if(!data || typeof data.profile!=='object' || data.profile===null || !['measurements','meals','habits'].every(key=>Array.isArray(data[key])))throw new Error('备份必须包含 profile、measurements、meals 和 habits。');const chats=Array.isArray(data.chats)?data.chats:[];const meta=(data.meta && typeof data.meta==='object')?data.meta:null;let integrity='';
 if(meta && meta.kind==='migration'){const countsOk=!meta.counts || Object.keys(MIGRATION_LABELS).every(key=>Number(meta.counts[key])===migrationCounts(data)[key]);integrity=(meta.checksum===fnv1a(migrationPayload(data)) && countsOk)?'迁移包校验一致，文件完整。':'注意：校验和不一致，文件可能被改动或不完整。';}
-if(!await askConfirm(`将向手机本地导入 ${data.measurements.length} 条测量、${data.meals.length} 条餐食、${data.habits.length} 条习惯和 ${chats.length} 条问答。导入按记录 ID 合并，不会删除现有数据；建议先导出备份。${integrity?' '+integrity:''}是否继续？`,{title:'导入备份',ok:'导入'}))return;feedback(message,'正在导入…');await api('/api/import',{profile:data.profile,measurements:data.measurements,meals:data.meals,habits:data.habits,chats});try{await loadState({quiet:true});
+if(!await askConfirm(`将向手机本地导入 ${data.measurements.length} 条测量、${data.meals.length} 条餐食、${data.habits.length} 条习惯和 ${chats.length} 条问答。导入按记录 ID 合并，不会删除现有数据；建议先导出备份。${integrity?' '+integrity:''}是否继续？`,{title:'导入备份',ok:'导入'}))return;feedback(message,'正在导入…');await api('/api/import',{profile:data.profile,measurements:data.measurements,meals:data.meals,habits:data.habits,chats,...(data.prefs && typeof data.prefs==='object' && !Array.isArray(data.prefs) ? {prefs:data.prefs} : {}),...(data.foodAnchors && typeof data.foodAnchors==='object' ? {foodAnchors:data.foodAnchors} : {}),...(data.temporaryTargets && typeof data.temporaryTargets==='object' ? {temporaryTargets:data.temporaryTargets} : {})});try{await loadState({quiet:true});
 let report='';
 if(meta && meta.counts){const now=migrationCounts({measurements:state.measurements,meals:state.meals,habits:state.habits,chats:state.chats});const rows=Object.keys(MIGRATION_LABELS).map(key=>{const expect=Number(meta.counts[key]);if(!Number.isFinite(expect))return null;return `${MIGRATION_LABELS[key]} ${now[key]}/${expect}${now[key]<expect?'（少于迁移包标注）':''}`;}).filter(Boolean);const matched=Object.keys(MIGRATION_LABELS).every(key=>{const expect=Number(meta.counts[key]);return !Number.isFinite(expect)||now[key]>=expect;});if(rows.length)report='核对：'+rows.join('、')+(matched?'，与迁移包一致。':'；请抽查关键记录是否都在。');}
 feedback(message,'数据已导入。'+report);
@@ -11596,8 +11614,11 @@ feedback(message,'数据已导入。'+report);
       finishChatStream(box, data?.reply);
       return {data, box};
     } catch (error) {
-      endChatStream(box);
-      throw error;
+      // Keep the partial bubble alive: the caller either replaces it with the buffered answer
+      // or turns it into a history row so a mid-stream error never erases what the user already read.
+      const wrapped = error instanceof Error ? error : new Error(String(error || '回答失败'));
+      wrapped.streamBox = box;
+      throw wrapped;
     } finally {
       window.QinghengStream = null;
     }
@@ -11914,11 +11935,35 @@ feedback(message,'数据已导入。'+report);
       } catch (streamError) {
         // Streaming is only a nicety: whatever went wrong (a provider without SSE support, a proxy that
         // buffers, a mid-stream error, a timeout), the question still gets answered through the normal
-        // route. Only if that also fails does the user see an error.
+        // route. If that also fails, keep what already streamed as a history row instead of erasing it.
+        const partialBox = streamError && streamError.streamBox ? streamError.streamBox : null;
         try {
           data = await api('/api/chat', payload);
+          if (partialBox) endChatStream(partialBox);
           feedback(message, '流式输出不可用，已改用一次性返回…');
         } catch (bufferedError) {
+          const partialText = String(partialBox && partialBox.text || '').trim();
+          if (partialBox && partialText) {
+            const partialQuestion = submittedImage ? `［含照片］${question}`.slice(0, 2000) : question;
+            const partialAnswer = partialText + '\n\n（回答中断，以上是已收到的部分）';
+            let savedRow = null;
+            try {
+              savedRow = await api('/api/chatlog', {entry: {date: submittedDate, question: partialQuestion, answer: partialAnswer}});
+              try { await loadState({quiet: true}); } catch {}
+              try { adoptStreamChatRow(partialBox, savedRow); } catch {}
+            } catch {}
+            if (!savedRow) {
+              try { adoptStreamChatRow(partialBox, {id: 'local-' + Date.now(), date: submittedDate, question: partialQuestion, answer: partialAnswer}); savedRow = {id: 'local'}; } catch {}
+            }
+            if (savedRow) {
+              partialBox.adopted = true;
+              liveStream = partialBox;
+              $('#chat-question').value = ''; acceptConsent('chat'); clearChatImage();
+              feedback(message, `回答中断：${bufferedError?.message || '失败'}（已保留收到的部分）`, true);
+              return;
+            }
+          }
+          if (partialBox) endChatStream(partialBox);
           throw new Error(`${bufferedError?.message || '回答失败'}（流式尝试：${streamError?.message || '失败'}）`);
         }
       }
@@ -12038,18 +12083,21 @@ feedback(message,'数据已导入。'+report);
   function planWeightFor(row) {
     const raw = Number(row && row.weight);
     if (Number.isFinite(raw) && raw > 0) {
+      const planned = typeof plannedWeightFor === "function" ? plannedWeightFor(row && row.name) : null;
+      // 有同名历史时以本地渐进规则为准：模型看不到 14 天以前的记录，会凭感觉报更高的数。
+      if (planned && planned.source === "log" && Number(planned.weight) > 0) return {weight: planned.weight, source: "log", weightApprox: false};
       const kg = typeof loadableWeightKg === "function" ? loadableWeightKg(row.name, raw) : raw;
-      return {weight: kg, source: "model"};
+      return {weight: kg, source: "model", weightApprox: !(planned && planned.source === "log")};
     }
     const planned = typeof plannedWeightFor === "function" ? plannedWeightFor(row && row.name) : null;
-    if (planned && Number(planned.weight) > 0) return {weight: planned.weight, source: planned.source};
+    if (planned && Number(planned.weight) > 0) return {weight: planned.weight, source: planned.source, weightApprox: planned.source !== "log"};
     // 推断不出来时按器械给保守起步值（与 38 号周计划同一套：杠铃 40 / 哑铃 8 / 器械 20 / 其它 10）。
     // 以前这里会留空，AI 排出来的配重动作到了保存校验就被「配重动作还要填负重」拦住整份清单（2026-11-23 用户报）。
     const bodyweight = typeof isBodyweightMove === "function" && isBodyweightMove(row && row.name);
-    if (bodyweight) return {weight: null, source: "bodyweight"};
+    if (bodyweight) return {weight: null, source: "bodyweight", weightApprox: false};
     const gear = typeof exerciseEquip === "function" ? exerciseEquip(row && row.name) : "";
     const START = {barbell: 40, dumbbell: 8, machine: 20};
-    return {weight: START[gear] || 10, source: "gear"};
+    return {weight: START[gear] || 10, source: "gear", weightApprox: true};
   }
   function planItemFromRow(row) {
     const guess = planWeightFor(row);
@@ -12059,7 +12107,7 @@ feedback(message,'数据已导入。'+report);
       reps: Number(row.reps) > 0 ? Math.round(Number(row.reps)) : 0,
       weight: guess.weight,
       weightSource: guess.source,
-      weightApprox: guess.source === "gear" || guess.source === "family" || guess.source === "inferred",
+      weightApprox: guess.weightApprox === true || guess.source === "gear" || guess.source === "family" || guess.source === "inferred",
       distanceKm: Number(row.distanceKm) > 0 ? Number(row.distanceKm) : null,
       durationMin: Number(row.durationMin) > 0 ? Number(row.durationMin) : null,
       reason: String(row.reason || "").slice(0, 60),
@@ -12431,7 +12479,8 @@ feedback(message,'数据已导入。'+report);
       }
     }
     return rows;
-  }
+  }
+
   let lastTrainingReply = "";
   function installTrainingAdvice() {
     const form = $('#training-advice-form'), input = $('#training-advice-input');
@@ -12502,7 +12551,8 @@ feedback(message,'数据已导入。'+report);
         if (typeof releaseAiChatStream === 'function') releaseAiChatStream('advice');
       }
     });
-  }
+  }
+
   let aiChatStreamOwner = '';
   /** 同一时刻只允许一条 AI 流：全局 window.QinghengStream 是单实例，并发会互相覆盖。 */
   function claimAiChatStream(label) {

@@ -491,6 +491,9 @@ check('the hidden verdict block is closed', /check\.verdict\)\}<\/p>` \+ '<\/div
 // --- 4. 校核保留烹饪方式与用油 ---
 check('calibration keeps the row cooking method', /row\.dataset\.method/.test(app) && /data-method="\$\{esc\(item\.oilMethod\|\|item\.method\|\|''\)\}"/.test(app));
 check('calibration re-applies oil for ingredient rows', app.includes('applyOilToItems([next]'));
+check('calibration keeps the interval node alive', ui.includes("'<li id=\"estimate-interval\"></li>'"));
+check('calibration refreshes the row oil label', app.includes('菜品基准已含烹调油，不另加') && app.includes('row.insertBefore(line, grid)'));
+check('backup import carries portable prefs and anchors', app.includes('...(data.prefs && typeof data.prefs===\'object\'') && app.includes('...(data.foodAnchors') && app.includes('...(data.temporaryTargets'));
 check('calibration leaves unmatched rows and their oil alone',
   app.includes('const matched = !!(item.model && typeof item.model === \'object\')') && app.includes('if (!matched) {')
   && app.includes('next.calories = Math.round((number(next.calories) || 0) + previousOil * 9)'));
@@ -1117,7 +1120,7 @@ check('entering a sub-page pushes history for the system back button', app.inclu
 check('restoring the tab ignores the sub-page', /function restoreTab\(\) \{\s*const fromHash = parseHash\(\)\.tab;/.test(app));
 check('hub summaries are refreshed from state', app.includes('function renderHub()') && app.includes('renderHub();'));
 check('the storage panel is driven by the new route', app.includes("api(remirror ? '/api/storage-remirror' : '/api/storage-status'"));
-check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.44'"));
+check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.45'"));
 check('the shown version matches the build script', (() => {
   const shown = /const APP_VERSION = '([0-9.]+)'/.exec(app);
   const built = /\$Version='([0-9.]+)'/.exec(fs.readFileSync('build.ps1', 'utf8'));

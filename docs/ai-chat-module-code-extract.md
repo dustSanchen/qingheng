@@ -2,14 +2,14 @@
 
 > 用途：给外部评审用的**完整代码底稿**。本文档只做提取与索引，不做重构判断，也不改任何源码。
 >
-> - 仓库：`D:\AI\health-android`；app `cn.qingheng.health`，版本 **1.5.41 / 541**；构建时 HEAD `53800eb`
-> - 快照：`2026-11-27 00:26:57`（北京时间），源文件先逐字复制到 `.tmp/ai-chat-extract/snapshot/` 再截取；20 个文件，指纹 `df27137c5439213a`
+> - 仓库：`D:\AI\health-android`；app `cn.qingheng.health`，版本 **1.5.45**；构建时 HEAD `de6fec8`
+> - 快照：`2026-12-14 21:36:51`（北京时间），源文件先逐字复制到 `.tmp/ai-chat-extract/snapshot/` 再截取；35 个文件，指纹 `f8903a626fe5d1c6`
 > - 为什么要快照：同一工作区常有多个会话并行改代码（本次提取时就发生过行号十分钟内漂移），直接读工作区会让同一份文档里的行号前后不一致；快照保证这份底稿内部自洽。
-> - 版本关系：**本版对 1.5.41 当前树刷新**（含 AI 问答 Phase 1 的 5 项修复与 Phase 2a 的 80-ai-chat 挂牌、72 合并），取代 2026-11-23 的 1.5.30 快照版与 11-27 早些时候的 1.5.41 中间版。
-> - 快照与当前工作区：无漂移（构建时 20 个源文件的 sha256 与快照逐个一致）。
+> - 版本关系：**本版按 2026-12-14 当前树重拍快照刷新**，反映 80-ai-chat 承接问答控制流、42/45/68/90 拆分后的最新归属；取代此前所有中间快照版。
+> - 快照与当前工作区：无漂移（构建时 35 个源文件的 sha256 与快照逐个一致）。
 > - 生成方式：脚本按「函数名 + 行区间」逐字截取（行尾 CRLF 统一为 LF）；每个 JS 片段都用 `new Function()` 验证能独立编译，每个区间的标签标识符必须出现在截出来的代码里，找不到就报错，不静默省略
 > - 未包含：`assets/app.js`（由 fragments 拼装生成，禁止手改）、`styles.css`（约 200 KB，未贴选择器）、`assets/food-models.js`（数据表）、`assets/training-principles.js`（知识库数据）
-> - 一共 **231** 段代码、**6375** 行；索引在 §0，调用链在 §1
+> - 一共 **231** 段代码、**6397** 行；索引在 §0，调用链在 §1
 
 ## 0. AI 问答模块文件与函数索引表
 
@@ -20,24 +20,30 @@
 | 层 | 文件 | 在本模块里的职责 | 段数 |
 |---|---|---|---|
 | 结构 | `app/src/main/assets/index.html` | 问答页、建议卡、行动条、AI 入口、模型子页的 DOM | 9 |
-| 逻辑 | `app/src/fragments/00-head.fragment.js` | 请求出口 `api()`、外发授权、模型配置、偏好存储、行动条 | 17 |
-| 逻辑 | `app/src/fragments/10-rich-answer.fragment.js` | 富文本渲染、流式回答、问答历史、`sendChat` | 48 |
+| 逻辑 | `app/src/fragments/00-head.fragment.js` | 请求出口 `api()`、外发授权、模型配置、偏好存储、行动条 | 16 |
+| 逻辑 | `app/src/fragments/10-rich-answer.fragment.js` | 富文本渲染与建议卡；流式引擎、问答历史与 `sendChat` 已迁入 80 | 24 |
+| 逻辑 | `app/src/fragments/25-today-hub.fragment.js` | 今天页刷新中枢与 AI 建议加载 | 1 |
+| 逻辑 | `app/src/fragments/42-diet-domain.fragment.js` | 饮食领域层：餐次窗口、草稿解析、体检与放松日 | 5 |
+| 逻辑 | `app/src/fragments/45-diet-ui.fragment.js` | 饮食 UI：估算预览、写入、记录列表与饮食趋势 | 4 |
 | 逻辑 | `app/src/fragments/55-training-domain.fragment.js` | 本地建议库：注入 Prompt 的规则与动作库 | 16 |
-| 逻辑 | `app/src/fragments/60-training-copy.fragment.js` | 本地草稿解析、离线建议、整日安排、可勾选清单 | 22 |
+| 逻辑 | `app/src/fragments/60-training-copy.fragment.js` | 本地草稿解析、离线建议、整日安排、可勾选清单 | 17 |
 | 逻辑 | `app/src/fragments/65-exercise-guide.fragment.js` | 动作要点（本地讲解） | 5 |
-| 逻辑 | `app/src/fragments/70-rest.fragment.js` | 上下文预览、AI 排今天、训练建议窗口、快捷提问、偏好写回 | 27 |
-| 逻辑 | `app/src/fragments/80-ai-chat.fragment.js` | 问答模块：分段控制、快捷胶囊、上下文预览、QH(chat) 契约 | 7 |
+| 逻辑 | `app/src/fragments/68-training-log.fragment.js` | 训练日志：草稿确认写库与训练保存 | 1 |
+| 逻辑 | `app/src/fragments/70-rest.fragment.js` | 组间休息引擎与启动装配 | 1 |
+| 逻辑 | `app/src/fragments/80-ai-chat.fragment.js` | 问答控制流：分段控制、流式气泡、`sendChat`、AI 排今天与训练建议、QH(chat) 契约 | 50 |
+| 逻辑 | `app/src/fragments/90-trends-settings.fragment.js` | 偏好编辑器、趋势页与模型/数据设置 | 2 |
 | 桥接 | `app/src/main/assets/native-adapter.js` | `/api/*` 的字段白名单、流式事件、演示/离线分支 | 7 |
+| 原生 | `app/src/main/java/cn/qingheng/health/AdviceText.java` | 建议正文与通知短行格式化 | 1 |
 | 原生 | `app/src/main/java/cn/qingheng/health/AlarmReceiver.java` | 后台每日建议（推送） | 9 |
 | 原生 | `app/src/main/java/cn/qingheng/health/ChatCompletion.java` | 唯一 HTTPS 出口与 SSE 解析 | 1 |
 | 原生 | `app/src/main/java/cn/qingheng/health/DeepSeekWebSearch.java` | DeepSeek Search 工具接口 | 1 |
-| 原生 | `app/src/main/java/cn/qingheng/health/MainActivity.java` | 路由、问答服务端实现、上下文打包、联网检索、建议、历史、配置 | 64 |
+| 原生 | `app/src/main/java/cn/qingheng/health/MainActivity.java` | 路由、问答服务端实现、上下文打包、联网检索、建议、历史、配置 | 63 |
 | 原生 | `app/src/main/java/cn/qingheng/health/PublicError.java` |  | 1 |
 | 原生 | `app/src/main/java/cn/qingheng/health/PushService.java` | 通知渠道与正文 | 1 |
 | 原生 | `app/src/main/java/cn/qingheng/health/SecretStore.java` | 密钥加解密与清洗 | 1 |
 | 原生 | `app/src/main/java/cn/qingheng/health/WebSearch.java` | 通用多引擎检索 | 1 |
 | 原生 | `app/src/main/java/cn/qingheng/health/ai/Prompts.java` | 全部提示词 | 1 |
-| 测试 | `tests/suite-chat.test.mjs` | 12 个分组 / 301 处 check + 31 处 assert（见 §5） | — |
+| 测试 | `tests/suite-chat.test.mjs` | 12 个分组 / 303 处 check + 31 处 assert（见 §5） | — |
 
 ### 0.2 富文本回答：把模型纯文本渲染成卡片/表格（10-rich-answer）
 
@@ -59,53 +65,53 @@
 | `normalizeAdviceActions` | `10-rich-answer.fragment.js:127–147` | 21 | 规则 | 校验模型给的 `actionItems`：index 必须落在本条消息内、类型与餐次白名单、去重、最多 2 条。 |
 | `renderAdvice` | `10-rich-answer.fragment.js:148–190` | 43 | 视图 | 今天页建议卡渲染 + 事件：评价句加重、动作成列表、动作按钮只打开记录表单（`openRecordTarget`），并写 `data-fingerprint`。 |
 
-### 0.3 流式回答引擎：逐块落地、增量合批、失败回退（10-rich-answer）
+### 0.3 流式回答引擎：逐块落地、增量合批、失败回退（80-ai-chat）
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
 |---|---|---|---|---|
-| `beginChatStream` | `10-rich-answer.fragment.js:580–609` | 30 | 视图 | 先插一条「正在回答」实时行（含照片标记），4 秒未开始则改文案「推理模型正在整理思路」。 |
-| `streamBlockKind` | `10-rich-answer.fragment.js:610–616` | 7 | 视图 | 判断当前流式块是表格 / 标题 / 列表 / 文本。 |
-| `renderStreamBlock` | `10-rich-answer.fragment.js:617–652` | 36 | 视图 | 未完成时画骨架（表格 3 行、列表最多 8 行），完成后一次 `answerHtml` 落地并释放块。 |
-| `flushChatStream` | `10-rich-answer.fragment.js:653–664` | 12 | 视图 | 按空行边界把已到达文本切成完整块渲染，末尾块按 `complete` 决定是否落地。 |
-| `pushChatStream` | `10-rich-answer.fragment.js:665–686` | 22 | 视图 | 累积增量、合批到一帧只写一次 DOM（防 WebView 抖动），首次增量收起「正在思考」。 |
-| `pushChatThinking` | `10-rich-answer.fragment.js:688–694` | 7 | 视图 | 推理模型的思考片段单独显示（只留尾部 600 字），绝不并入回答。 |
-| `endChatStream` | `10-rich-answer.fragment.js:695–700` | 6 | 视图 | 流失败时移除未采纳的实时行与日期行，避免留下空壳。 |
-| `finishChatStream` | `10-rich-answer.fragment.js:701–724` | 24 | 视图 | 对齐最终回答与流式文本：前缀不一致按后缀补块，无法对齐则抛「流式内容与最终回答不一致」。 |
-| `streamInto` | `10-rich-answer.fragment.js:729–765` | 37 | 数据 | 把流写进任意容器（今天页训练建议卡共用）；不支持流式时抛错，交调用方退回一次性接口。 |
-| `streamChat` | `10-rich-answer.fragment.js:767–782` | 16 | 数据 | 问答页专用：起实时行 → `api('/api/chat/stream')` → 校验并收尾。 |
+| `beginChatStream` | `10-rich-answer.fragment.js:526–555` | 30 | 视图 | 先插一条「正在回答」实时行（含照片标记），4 秒未开始则改文案「推理模型正在整理思路」。 |
+| `streamBlockKind` | `10-rich-answer.fragment.js:556–562` | 7 | 视图 | 判断当前流式块是表格 / 标题 / 列表 / 文本。 |
+| `renderStreamBlock` | `10-rich-answer.fragment.js:563–598` | 36 | 视图 | 未完成时画骨架（表格 3 行、列表最多 8 行），完成后一次 `answerHtml` 落地并释放块。 |
+| `flushChatStream` | `10-rich-answer.fragment.js:599–610` | 12 | 视图 | 按空行边界把已到达文本切成完整块渲染，末尾块按 `complete` 决定是否落地。 |
+| `pushChatStream` | `10-rich-answer.fragment.js:611–632` | 22 | 视图 | 累积增量、合批到一帧只写一次 DOM（防 WebView 抖动），首次增量收起「正在思考」。 |
+| `pushChatThinking` | `10-rich-answer.fragment.js:634–640` | 7 | 视图 | 推理模型的思考片段单独显示（只留尾部 600 字），绝不并入回答。 |
+| `endChatStream` | `10-rich-answer.fragment.js:641–646` | 6 | 视图 | 流失败时移除未采纳的实时行与日期行，避免留下空壳。 |
+| `finishChatStream` | `10-rich-answer.fragment.js:647–670` | 24 | 视图 | 对齐最终回答与流式文本：前缀不一致按后缀补块，无法对齐则抛「流式内容与最终回答不一致」。 |
+| `streamInto` | `80-ai-chat.fragment.js:138–174` | 37 | 数据 | 把流写进任意容器（今天页训练建议卡共用）；不支持流式时抛错，交调用方退回一次性接口。 |
+| `streamChat` | `80-ai-chat.fragment.js:176–194` | 19 | 数据 | 问答页专用：起实时行 → `api('/api/chat/stream')` → 校验并收尾。 |
 
-### 0.4 问答历史：分页、按天、收藏、无用标记与重问（10-rich-answer）
-
-| 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
-|---|---|---|---|---|
-| `citationBlock` | `10-rich-answer.fragment.js:784–789` | 6 | 视图 | 只放 `https://` 来源，折叠成 `<details>`，标题截 90 字。 |
-| `unhelpfulChats` 集合 | `10-rich-answer.fragment.js:790–793` | 4 | 数据 | 启动时从 localStorage 读「无用回答」id 集合，解析失败退空集。 |
-| `markUnhelpful` | `10-rich-answer.fragment.js:794–800` | 7 | 数据 | 标记无用：写 localStorage 并 `schedulePrefsSync` 同步进 `state.prefs`，然后重绘。 |
-| `regenerateChat` | `10-rich-answer.fragment.js:802–810` | 9 | 数据 | 把历史问题填回输入框；已开外发授权则直接重问，否则提示去「我的」开启。 |
-| `chatQuery` 搜索词 | `10-rich-answer.fragment.js:811–811` | 1 | 数据 | 问答搜索框的当前关键词（模块级状态）。 |
-| `groupChatsByDate` | `10-rich-answer.fragment.js:813–822` | 10 | 视图 | 按日期分组，组内保持「最新在前」。 |
-| `chatMatches` | `10-rich-answer.fragment.js:823–827` | 5 | 视图 | 问题 + 回答的全文包含匹配（大小写不敏感）。 |
-| 分页常量与流式占位变量 | `10-rich-answer.fragment.js:828–833` | 6 | 数据 | 每页 30 条；`streamExpandedAnswer` 用于把流式气泡原地接管成历史行。 |
-| `chatRowsInScope` | `10-rich-answer.fragment.js:838–842` | 5 | 视图 | 一级集合：收藏筛选 + 搜索词过滤后的记录。 |
-| `chatDates` | `10-rich-answer.fragment.js:844–851` | 8 | 视图 | 有记录的日期列表，从新到旧（箭头只在有记录的日子之间走）。 |
-| `setChatDayFilter` | `10-rich-answer.fragment.js:852–852` | 1 | 视图 | 按天筛选并重置分页后重绘。 |
-| `stepChatDay` | `10-rich-answer.fragment.js:854–863` | 10 | 视图 | 按天前后翻：到最新一天再往后就回到「全部日期」。 |
-| `renderChatDayBar` | `10-rich-answer.fragment.js:864–875` | 12 | 视图 | 更新按天条的文案、aria 与两端箭头禁用态。 |
-| `adoptStreamChatRow` | `10-rich-answer.fragment.js:876–911` | 36 | 视图 | 把流式实时行原地改造成历史行（标签/收藏/展开全文/来源），避免整页重绘闪烁。 |
-| `renderChat` | `10-rich-answer.fragment.js:912–969` | 58 | 视图 | 问答历史主渲染：30 条分页、「更早的记录」按钮、纯 null 回答修复文案、`#chat-mode` 模型状态说明。 |
-
-### 0.5 提问入口：图片 → 授权 → 档位路由 → 流式/一次性兜底（10-rich-answer）
+### 0.4 问答历史：分页、按天、收藏、无用标记与重问（80-ai-chat）
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
 |---|---|---|---|---|
-| 上次训练建议的本机缓存键 | `10-rich-answer.fragment.js:970–973` | 4 | 数据 | 训练问答故意不写全局历史（`logToHistory:false`），单独存一份供训练卡回看。 |
-| `readLastTrainingAdvice` | `10-rich-answer.fragment.js:974–980` | 7 | 数据 | 读本机缓存的「上次训练建议」，坏数据返回 null。 |
-| `saveLastTrainingAdvice` | `10-rich-answer.fragment.js:981–989` | 9 | 数据 | 回答成功后落一份（问题 200 字、回答 8000 字上限）。 |
-| `renderLastChat` | `10-rich-answer.fragment.js:991–1003` | 13 | 视图 | 填「上次训练建议」行；没有记录时整行隐藏。 |
-| 「上次训练建议」展开事件 | `10-rich-answer.fragment.js:1004–1011` | 8 | 绑定 | 点开把缓存回答用 `answerHtml` 渲染进训练建议卡并滚动到位。 |
-| 问答图片选择与移除 | `10-rich-answer.fragment.js:1035–1055` | 21 | 绑定 | `compressImage` 本地压缩成 JPEG、原地预览，只保留 dataURL；版本号防竞态。 |
-| 拍照回填桥（`__qinghengPendingImage` / `__qinghengImageError`） | `10-rich-answer.fragment.js:1056–1082` | 27 | 绑定 | 页面在相机打开期间被重载时，原生侧把照片交回问答或饮食入口；`lastCaptureId` 去重。 |
-| `sendChat` | `10-rich-answer.fragment.js:1083–1152` | 70 | 数据 | 问答主入口：空值/长度/图片压缩中/授权/在线/视觉模型逐条校验 → 本地草稿识别 → 快档或深档 → 优先流式、失败退 `/api/chat` → 成功后清空输入并 `loadState` 落库。 |
+| `citationBlock` | `80-ai-chat.fragment.js:196–201` | 6 | 视图 | 只放 `https://` 来源，折叠成 `<details>`，标题截 90 字。 |
+| `unhelpfulChats` 集合 | `80-ai-chat.fragment.js:202–205` | 4 | 数据 | 启动时从 localStorage 读「无用回答」id 集合，解析失败退空集。 |
+| `markUnhelpful` | `80-ai-chat.fragment.js:206–212` | 7 | 数据 | 标记无用：写 localStorage 并 `schedulePrefsSync` 同步进 `state.prefs`，然后重绘。 |
+| `regenerateChat` | `80-ai-chat.fragment.js:214–222` | 9 | 数据 | 把历史问题填回输入框；已开外发授权则直接重问，否则提示去「我的」开启。 |
+| `chatQuery` 搜索词 | `80-ai-chat.fragment.js:223–223` | 1 | 数据 | 问答搜索框的当前关键词（模块级状态）。 |
+| `groupChatsByDate` | `80-ai-chat.fragment.js:225–234` | 10 | 视图 | 按日期分组，组内保持「最新在前」。 |
+| `chatMatches` | `80-ai-chat.fragment.js:235–239` | 5 | 视图 | 问题 + 回答的全文包含匹配（大小写不敏感）。 |
+| 分页常量与流式占位变量 | `80-ai-chat.fragment.js:240–245` | 6 | 数据 | 每页 30 条；`streamExpandedAnswer` 用于把流式气泡原地接管成历史行。 |
+| `chatRowsInScope` | `80-ai-chat.fragment.js:250–254` | 5 | 视图 | 一级集合：收藏筛选 + 搜索词过滤后的记录。 |
+| `chatDates` | `80-ai-chat.fragment.js:256–263` | 8 | 视图 | 有记录的日期列表，从新到旧（箭头只在有记录的日子之间走）。 |
+| `setChatDayFilter` | `80-ai-chat.fragment.js:264–264` | 1 | 视图 | 按天筛选并重置分页后重绘。 |
+| `stepChatDay` | `80-ai-chat.fragment.js:266–275` | 10 | 视图 | 按天前后翻：到最新一天再往后就回到「全部日期」。 |
+| `renderChatDayBar` | `80-ai-chat.fragment.js:276–287` | 12 | 视图 | 更新按天条的文案、aria 与两端箭头禁用态。 |
+| `adoptStreamChatRow` | `80-ai-chat.fragment.js:288–323` | 36 | 视图 | 把流式实时行原地改造成历史行（标签/收藏/展开全文/来源），避免整页重绘闪烁。 |
+| `renderChat` | `80-ai-chat.fragment.js:324–381` | 58 | 视图 | 问答历史主渲染：30 条分页、「更早的记录」按钮、纯 null 回答修复文案、`#chat-mode` 模型状态说明。 |
+
+### 0.5 提问入口：图片 → 授权 → 档位路由 → 流式/一次性兜底（80-ai-chat）
+
+| 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
+|---|---|---|---|---|
+| 上次训练建议的本机缓存键 | `80-ai-chat.fragment.js:382–385` | 4 | 数据 | 训练问答故意不写全局历史（`logToHistory:false`），单独存一份供训练卡回看。 |
+| `readLastTrainingAdvice` | `80-ai-chat.fragment.js:386–392` | 7 | 数据 | 读本机缓存的「上次训练建议」，坏数据返回 null。 |
+| `saveLastTrainingAdvice` | `80-ai-chat.fragment.js:393–401` | 9 | 数据 | 回答成功后落一份（问题 200 字、回答 8000 字上限）。 |
+| `renderLastChat` | `80-ai-chat.fragment.js:403–415` | 13 | 视图 | 填「上次训练建议」行；没有记录时整行隐藏。 |
+| 「上次训练建议」展开事件 | `80-ai-chat.fragment.js:416–423` | 8 | 绑定 | 点开把缓存回答用 `answerHtml` 渲染进训练建议卡并滚动到位。 |
+| 问答图片选择与移除 | `80-ai-chat.fragment.js:424–443` | 20 | 绑定 | `compressImage` 本地压缩成 JPEG、原地预览，只保留 dataURL；版本号防竞态。 |
+| 拍照回填桥（`__qinghengPendingImage` / `__qinghengImageError`） | `80-ai-chat.fragment.js:444–470` | 27 | 绑定 | 页面在相机打开期间被重载时，原生侧把照片交回问答或饮食入口；`lastCaptureId` 去重。 |
+| `sendChat` | `80-ai-chat.fragment.js:471–564` | 94 | 数据 | 问答主入口：空值/长度/图片压缩中/授权/在线/视觉模型逐条校验 → 本地草稿识别 → 快档或深档 → 优先流式、失败退 `/api/chat` → 成功后清空输入并 `loadState` 落库。 |
 
 ### 0.6 问答页分段控制器（原 72-chat-panels，2026-11-27 并入 80-ai-chat）
 
@@ -117,35 +123,35 @@
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
 |---|---|---|---|---|
-| `daySlot` | `00-head.fragment.js:1252–1259` | 8 | 计算 | 当前时刻落在哪一餐时段（读 `qingheng.mealWindow`）。 |
-| `missingMealSlots` | `00-head.fragment.js:1261–1273` | 13 | 计算 | 今天已过时段里还没记录的那几餐。 |
-| `todayActionItems` | `00-head.fragment.js:1281–1294` | 14 | 数据 | 行动条数据源：把训练、饮食与补齐三餐收成 1 条 primary + N 条次要。 |
-| `renderTodayAction` | `00-head.fragment.js:1295–1326` | 32 | 视图 | 渲染 48px 行动条：左侧主行动、右侧 `1/N ›` 打开简报。 |
-| `openDayBrief` | `00-head.fragment.js:1328–1376` | 49 | 视图 | 打开整日简报 sheet：把两侧数据拼成完整清单。 |
-| `closeDayBrief` | `00-head.fragment.js:1377–1381` | 5 | 视图 | 关闭简报并归还焦点。 |
-| `installTodayAction` | `00-head.fragment.js:1383–1401` | 19 | 绑定 | 行动条与简报的一次性事件绑定（`dataset.wired` 幂等）。 |
+| `daySlot` | `00-head.fragment.js:1201–1208` | 8 | 计算 | 当前时刻落在哪一餐时段（读 `qingheng.mealWindow`）。 |
+| `missingMealSlots` | `42-diet-domain.fragment.js:96–108` | 13 | 计算 | 今天已过时段里还没记录的那几餐。 |
+| `todayActionItems` | `00-head.fragment.js:1216–1229` | 14 | 数据 | 行动条数据源：把训练、饮食与补齐三餐收成 1 条 primary + N 条次要。 |
+| `renderTodayAction` | `00-head.fragment.js:1230–1261` | 32 | 视图 | 渲染 48px 行动条：左侧主行动、右侧 `1/N ›` 打开简报。 |
+| `openDayBrief` | `00-head.fragment.js:1263–1311` | 49 | 视图 | 打开整日简报 sheet：把两侧数据拼成完整清单。 |
+| `closeDayBrief` | `00-head.fragment.js:1312–1316` | 5 | 视图 | 关闭简报并归还焦点。 |
+| `installTodayAction` | `00-head.fragment.js:1318–1336` | 19 | 绑定 | 行动条与简报的一次性事件绑定（`dataset.wired` 幂等）。 |
 
 ### 0.8 今天页行动条的数据层：1 primary + 2 secondary（60-training-copy）
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
 |---|---|---|---|---|
-| `buildTodayAgenda` | `60-training-copy.fragment.js:653–729` | 77 | 计算 | 纯函数：只读周计划缓存与今日记录，产出 1 条 primary + 2 条 secondary 的今日安排。 |
-| `todayAgendaState` | `60-training-copy.fragment.js:731–763` | 33 | 计算 | 按「训练状态 × 计划 × 记录」决定行动条的状态文案与跳转目标。 |
+| `buildTodayAgenda` | `60-training-copy.fragment.js:390–466` | 77 | 计算 | 纯函数：只读周计划缓存与今日记录，产出 1 条 primary + 2 条 secondary 的今日安排。 |
+| `todayAgendaState` | `60-training-copy.fragment.js:468–500` | 33 | 计算 | 按「训练状态 × 计划 × 记录」决定行动条的状态文案与跳转目标。 |
 
 ### 0.9 外发授权、模型配置与偏好进 Prompt（00-head）
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
 |---|---|---|---|---|
-| `api` | `00-head.fragment.js:527–544` | 18 | 数据 | 前端唯一请求出口：90 秒超时、JSON 解析、错误改写成用户能看懂的一句话；问答与建议都走它。 |
-| 一次性同意（advice / estimate / chat） | `00-head.fragment.js:824–833` | 10 | 数据 | 三个外发场景各记一次同意，勾选框与 localStorage 双向同步。 |
-| 外发总开关 `externalConsent` 四件套 | `00-head.fragment.js:834–869` | 36 | 数据 | `qingheng.consent.external` 为主，兼容旧版三处同意与训练同意；开关只留 `settings-consent` 与 `ob-allow` 两个入口。 |
-| 服务商配置表单：`captureProvider` / `showProvider` / `applySettings` / `refreshSettings` | `00-head.fragment.js:870–898` | 29 | 绑定 | 三家服务商各自保留草稿，切换不丢输入；密钥框永远空白（不回传）。 |
-| 长期偏好的读写与去重（`readPreferences` 等） | `00-head.fragment.js:88–184` | 97 | 数据 | 偏好是对象数组（id/text/source/scope/时间戳），读给 Prompt 的只有 text；旧版字符串 + meta 在这里归一。 |
-| 问答相关 localStorage 键 | `00-head.fragment.js:939–944` | 6 | 数据 | `chat.unhelpful` / `chat.web` / 训练外发同意 / 自重动作表，全部集中在 00-head 声明，禁止裸字面量。 |
-| `collectedAiPlans` / `schedulePrefsSync` | `00-head.fragment.js:948–961` | 14 | 数据 | 把最近 10 天的 AI 清单收成一个可备份对象；prefs 写库防抖 400ms 且失败不打断用户动作。 |
-| `hydratePrefsFromState` | `00-head.fragment.js:964–1005` | 42 | 数据 | 启动时把 `state.prefs` 还原回 localStorage（清单、偏好、外发同意、无用回答、联网开关）。 |
-| `CONFIG_REGISTRY` + `verifyConfigSync` | `00-head.fragment.js:1006–1027` | 22 | 数据 | localStorage 缓存 ↔ `state.prefs` 的唯一映射表；启动时按本地为准回写漂移项。 |
-| `cleanupPlanChatEntries` | `00-head.fragment.js:1032–1047` | 16 | 数据 | 一次性清理旧版把「AI 排今天」的机器提示误存进问答历史的记录（只删固定开头的那类）。 |
+| `api` | `00-head.fragment.js:474–491` | 18 | 数据 | 前端唯一请求出口：90 秒超时、JSON 解析、错误改写成用户能看懂的一句话；问答与建议都走它。 |
+| 一次性同意（advice / estimate / chat） | `00-head.fragment.js:771–780` | 10 | 数据 | 三个外发场景各记一次同意，勾选框与 localStorage 双向同步。 |
+| 外发总开关 `externalConsent` 四件套 | `00-head.fragment.js:781–816` | 36 | 数据 | `qingheng.consent.external` 为主，兼容旧版三处同意与训练同意；开关只留 `settings-consent` 与 `ob-allow` 两个入口。 |
+| 服务商配置表单：`captureProvider` / `showProvider` / `applySettings` / `refreshSettings` | `00-head.fragment.js:817–845` | 29 | 绑定 | 三家服务商各自保留草稿，切换不丢输入；密钥框永远空白（不回传）。 |
+| 长期偏好的读写与去重（`readPreferences` 等） | `00-head.fragment.js:87–183` | 97 | 数据 | 偏好是对象数组（id/text/source/scope/时间戳），读给 Prompt 的只有 text；旧版字符串 + meta 在这里归一。 |
+| 问答相关 localStorage 键 | `00-head.fragment.js:869–874` | 6 | 数据 | `chat.unhelpful` / `chat.web` / 训练外发同意 / 自重动作表，全部集中在 00-head 声明，禁止裸字面量。 |
+| `collectedAiPlans` / `schedulePrefsSync` | `00-head.fragment.js:878–891` | 14 | 数据 | 把最近 10 天的 AI 清单收成一个可备份对象；prefs 写库防抖 400ms 且失败不打断用户动作。 |
+| `hydratePrefsFromState` | `00-head.fragment.js:898–950` | 53 | 数据 | 启动时把 `state.prefs` 还原回 localStorage（清单、偏好、外发同意、无用回答、联网开关）。 |
+| `CONFIG_REGISTRY` + `verifyConfigSync` | `00-head.fragment.js:951–978` | 28 | 数据 | localStorage 缓存 ↔ `state.prefs` 的唯一映射表；启动时按本地为准回写漂移项。 |
+| `cleanupPlanChatEntries` | `00-head.fragment.js:983–998` | 16 | 数据 | 一次性清理旧版把「AI 排今天」的机器提示误存进问答历史的记录（只删固定开头的那类）。 |
 
 ### 0.10 上下文预览：把「将要发送的内容」原样摊开（80-ai-chat）
 
@@ -153,90 +159,90 @@
 |---|---|---|---|---|
 | `showContextPreview` / `installContextPreview` | `80-ai-chat.fragment.js:44–62` | 19 | 视图 | 展开 details 时调 `/api/context-preview`，把系统提示词与本次数据 JSON 原样打印；同一日期只取一次。 |
 
-### 0.11 本地规则引擎 ①：一句话识别成草稿卡（60-training-copy）
+### 0.11 本地规则引擎 ①：一句话识别成草稿卡（60-training-copy / 42-diet-domain）
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
 |---|---|---|---|---|
 | `renderTrainingDraft` | `60-training-copy.fragment.js:9–28` | 20 | 视图 | 渲染「这句话像是要记训练」的草稿卡（含确认按钮）。 |
 | `parseDraft` | `60-training-copy.fragment.js:38–121` | 84 | 规则 | 本地解析：从一句话里抽出动作名、组、次、重量/距离/时长等，不联网、不需要授权。 |
 | `parseTrainingDraft` | `60-training-copy.fragment.js:124–127` | 4 | 规则 | 训练草稿入口：`parseDraft` 命中训练形状才返回。 |
-| `parseMealDraft` | `60-training-copy.fragment.js:133–162` | 30 | 规则 | 饮食草稿入口：命中餐食形状才返回，交给估算表单。 |
-| `draftSummary` | `60-training-copy.fragment.js:164–167` | 4 | 文案 | 草稿卡的一行摘要。 |
+| `parseMealDraft` | `42-diet-domain.fragment.js:523–552` | 30 | 规则 | 饮食草稿入口：命中餐食形状才返回，交给估算表单。 |
+| `draftSummary` | `60-training-copy.fragment.js:130–133` | 4 | 文案 | 草稿卡的一行摘要。 |
 
-### 0.12 本地规则引擎 ②：草稿确认后写库（70-rest）
-
-| 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
-|---|---|---|---|---|
-| `pendingDraft` / `draftUndo` 状态 | `70-rest.fragment.js:2775–2776` | 2 | 数据 | 草稿是「先给人看、确认后才写」的两步结构，撤销句柄也在这里。 |
-| `showTrainingDraft` | `70-rest.fragment.js:2777–2780` | 4 | 视图 | 把解析结果摆成草稿卡（问答页 `#chat-training-draft`）。 |
-| `openMealDraft` | `70-rest.fragment.js:2782–2798` | 17 | 视图 | 饮食草稿跳到估算表单，仍需预览 + 确认才落库。 |
-| `applyDraft` | `70-rest.fragment.js:2803–2822` | 20 | 数据 | 确认后写入训练或饮食记录，并保留一次撤销。 |
-
-### 0.13 本地规则引擎 ③：离线建议与体检（60-training-copy）
+### 0.12 本地规则引擎 ②：草稿确认后写库（68-training-log / 45-diet-ui / 10-rich-answer）
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
 |---|---|---|---|---|
-| `relaxDayInfoFor` | `60-training-copy.fragment.js:182–221` | 40 | 规则 | 判定当天是不是「放松日」（本周 1/1，标签 + 不补救）。 |
-| `dailyCheck` | `60-training-copy.fragment.js:222–327` | 106 | 计算 | 本地每日体检：热量/蛋白/脂肪/睡眠四格 + 缺口方向。 |
-| `plateauFromWeekly` | `60-training-copy.fragment.js:333–340` | 8 | 计算 | 从周均体重判断平台期。 |
-| `localCoachLine` | `60-training-copy.fragment.js:343–346` | 4 | 文案 | 不调模型时的一句话教练提示。 |
-| `dietAudit` | `60-training-copy.fragment.js:350–381` | 32 | 计算 | 饮食结构审计（不点名食材，只给类别与方向）。 |
-| `weeklyWeightMeans` | `60-training-copy.fragment.js:383–401` | 19 | 计算 | 按 ISO 周算体重均值，供趋势与建议引用。 |
-| `weekDetailHtml` | `60-training-copy.fragment.js:414–433` | 20 | 视图 | 体检卡的明细展开内容。 |
-| `renderDailyCheck` | `60-training-copy.fragment.js:436–470` | 35 | 视图 | 渲染今日体检四格与标签。 |
-| `adviceBusy` | `60-training-copy.fragment.js:1369–1374` | 6 | 视图 | 建议卡的等待态：环形加载 + 「已带上 N 条偏好」。 |
-| `refreshAdvice` | `60-training-copy.fragment.js:1375–1398` | 24 | 数据 | 刷新今天页建议：有外发授权走 `/api/advice(useAI)`，失败退回本地建议并标注「模型暂时不可用」。 |
+| `pendingDraft` / `draftUndo` 状态 | `70-rest.fragment.js:659–660` | 2 | 数据 | 草稿是「先给人看、确认后才写」的两步结构，撤销句柄也在这里。 |
+| `showTrainingDraft` | `68-training-log.fragment.js:1447–1450` | 4 | 视图 | 把解析结果摆成草稿卡（问答页 `#chat-training-draft`）。 |
+| `openMealDraft` | `45-diet-ui.fragment.js:301–317` | 17 | 视图 | 饮食草稿跳到估算表单，仍需预览 + 确认才落库。 |
+| `applyDraft` | `10-rich-answer.fragment.js:845–864` | 20 | 数据 | 确认后写入训练或饮食记录，并保留一次撤销。 |
 
-### 0.14 本地规则引擎 ④：餐食估算（70-rest）
+### 0.13 本地规则引擎 ③：离线建议与体检（42-diet-domain / 45-diet-ui）
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
 |---|---|---|---|---|
-| `estimateInputNames` | `70-rest.fragment.js:1992–1998` | 7 | 规则 | 从输入文本里拆出食物名候选。 |
-| `localFoodEstimate` | `70-rest.fragment.js:2004–2054` | 51 | 计算 | 不联网的 USDA 优先估算（前置/标准/中文/区间/混合菜），油按烹饪方式本地算。 |
+| `relaxDayInfoFor` | `42-diet-domain.fragment.js:250–289` | 40 | 规则 | 判定当天是不是「放松日」（本周 1/1，标签 + 不补救）。 |
+| `dailyCheck` | `42-diet-domain.fragment.js:290–395` | 106 | 计算 | 本地每日体检：热量/蛋白/脂肪/睡眠四格 + 缺口方向。 |
+| `plateauFromWeekly` | `60-training-copy.fragment.js:140–147` | 8 | 计算 | 从周均体重判断平台期。 |
+| `localCoachLine` | `60-training-copy.fragment.js:150–153` | 4 | 文案 | 不调模型时的一句话教练提示。 |
+| `dietAudit` | `42-diet-domain.fragment.js:398–429` | 32 | 计算 | 饮食结构审计（不点名食材，只给类别与方向）。 |
+| `weeklyWeightMeans` | `60-training-copy.fragment.js:156–174` | 19 | 计算 | 按 ISO 周算体重均值，供趋势与建议引用。 |
+| `weekDetailHtml` | `60-training-copy.fragment.js:187–206` | 20 | 视图 | 体检卡的明细展开内容。 |
+| `renderDailyCheck` | `45-diet-ui.fragment.js:617–653` | 37 | 视图 | 渲染今日体检四格与标签。 |
+| `adviceBusy` | `60-training-copy.fragment.js:1144–1149` | 6 | 视图 | 建议卡的等待态：环形加载 + 「已带上 N 条偏好」。 |
+| `refreshAdvice` | `60-training-copy.fragment.js:1150–1173` | 24 | 数据 | 刷新今天页建议：有外发授权走 `/api/advice(useAI)`，失败退回本地建议并标注「模型暂时不可用」。 |
 
-### 0.15 智能教练 ①：AI 排今天（70-rest）
-
-| 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
-|---|---|---|---|---|
-| `aiPlanStore` | `70-rest.fragment.js:314–321` | 8 | 数据 | 按日期的「今日 AI 清单」读写（localStorage + `state.prefs.aiPlans`）。 |
-| `aiPlanSets` | `70-rest.fragment.js:323–328` | 6 | 计算 | 清单的组数汇总（用于入口文案）。 |
-| `planItemMinutes` | `70-rest.fragment.js:335–343` | 9 | 计算 | 单个动作的耗时估算。 |
-| `planMinutes` | `70-rest.fragment.js:345–348` | 4 | 计算 | 整份清单的耗时估算（排课预算与裁剪共用）。 |
-| `effortSignal` | `70-rest.fragment.js:514–530` | 17 | 规则 | 把用户点的疲劳度翻成「加量 / 保持 / 降载」信号。 |
-| `planWeightFor` | `70-rest.fragment.js:640–655` | 16 | 规则 | 按动作给建议重量（清单里已有值优先）。 |
-| `planItemFromRow` | `70-rest.fragment.js:656–672` | 17 | 数据 | 把一行（DOM 或 JSON）规整成清单项。 |
-| `partialPlanRows` | `70-rest.fragment.js:674–702` | 29 | 规则 | 流式期间从半截 JSON 里捞出已完整的动作行，先画出来。 |
-| `parseAiPlanReply` | `70-rest.fragment.js:704–728` | 25 | 规则 | 解析模型返回的 JSON 数组：去掉代码围栏、按括号配对截取、丢弃无名字的行、最多 12 条。 |
-| `compilePlanContext` | `70-rest.fragment.js:733–767` | 35 | 计算 | 把规则与数据在本地编译成一张上下文卡（目标/体重/记录天数/基线/时长/组数），提示词不再贴原始记录。 |
-| `validatePlanAgainstContext` | `70-rest.fragment.js:772–793` | 22 | 校验 | 本地兜底：重量落到可装档位、组数 1~5、超时长从末尾动作减组（至少留第一个）。 |
-| `askAiPlan` | `70-rest.fragment.js:794–975` | 182 | 数据 | AI 排今天主流程：同意校验 → 编上下文 → 流式请求（`focus:"plan"`）→ 边流边画 → 失败退一次性接口 → 校验 → 写清单。 |
-| `installAiPlan` | `70-rest.fragment.js:976–998` | 23 | 绑定 | 训练页 AI 清单区的事件绑定（排今天/加入/顺延/重排等入口）。 |
-| `renderAiPlan` | `70-rest.fragment.js:627–629` | 3 | 视图 | 更新 AI 清单入口文案、计数与汇总（清单本体已播进执行区）。 |
-| `syncAiPlanControls` | `70-rest.fragment.js:613–625` | 13 | 视图 | 按「有没有清单、有没有未完成项」切换按钮文案与禁用态。 |
-
-### 0.16 智能教练 ②：训练建议窗口（问答页第二分段，70-rest）
+### 0.14 本地规则引擎 ④：餐食估算（45-diet-ui）
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
 |---|---|---|---|---|
-| `loadTodayAdvice` | `70-rest.fragment.js:2286–2304` | 19 | 数据 | 把今天已生成的推送建议按「白天/餐后/晚间/周报」顺序读出来（`/api/push-history`）。 |
-| `trainingInsights` | `70-rest.fragment.js:2310–2334` | 25 | 计算 | 不调模型就能说的三件事：哪个动作停了、换什么、本周是否该减载（复用 `acwrFromDailyLoads` / `weeklyVolume`）。 |
-| `renderTrainingInsights` | `70-rest.fragment.js:2336–2342` | 7 | 视图 | 把上面三条渲染进训练建议卡。 |
-| `installTrainingAdvice` | `70-rest.fragment.js:2345–2414` | 70 | 绑定 | 训练建议窗口：预设问题胶囊 → 流式回答 → 「把动作加入今天」按钮（先弹确认再写库）→ 落「上次建议」缓存。 |
+| `estimateInputNames` | `45-diet-ui.fragment.js:63–69` | 7 | 规则 | 从输入文本里拆出食物名候选。 |
+| `localFoodEstimate` | `45-diet-ui.fragment.js:12–62` | 51 | 计算 | 不联网的 USDA 优先估算（前置/标准/中文/区间/混合菜），油按烹饪方式本地算。 |
+
+### 0.15 智能教练 ①：AI 排今天（80-ai-chat）
+
+| 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
+|---|---|---|---|---|
+| `aiPlanStore` | `80-ai-chat.fragment.js:568–575` | 8 | 数据 | 按日期的「今日 AI 清单」读写（localStorage + `state.prefs.aiPlans`）。 |
+| `aiPlanSets` | `80-ai-chat.fragment.js:577–582` | 6 | 计算 | 清单的组数汇总（用于入口文案）。 |
+| `planItemMinutes` | `80-ai-chat.fragment.js:583–591` | 9 | 计算 | 单个动作的耗时估算。 |
+| `planMinutes` | `80-ai-chat.fragment.js:593–596` | 4 | 计算 | 整份清单的耗时估算（排课预算与裁剪共用）。 |
+| `effortSignal` | `80-ai-chat.fragment.js:601–617` | 17 | 规则 | 把用户点的疲劳度翻成「加量 / 保持 / 降载」信号。 |
+| `planWeightFor` | `80-ai-chat.fragment.js:652–670` | 19 | 规则 | 按动作给建议重量（清单里已有值优先）。 |
+| `planItemFromRow` | `80-ai-chat.fragment.js:671–687` | 17 | 数据 | 把一行（DOM 或 JSON）规整成清单项。 |
+| `partialPlanRows` | `80-ai-chat.fragment.js:1023–1051` | 29 | 规则 | 流式期间从半截 JSON 里捞出已完整的动作行，先画出来。 |
+| `parseAiPlanReply` | `80-ai-chat.fragment.js:689–713` | 25 | 规则 | 解析模型返回的 JSON 数组：去掉代码围栏、按括号配对截取、丢弃无名字的行、最多 12 条。 |
+| `compilePlanContext` | `80-ai-chat.fragment.js:718–752` | 35 | 计算 | 把规则与数据在本地编译成一张上下文卡（目标/体重/记录天数/基线/时长/组数），提示词不再贴原始记录。 |
+| `validatePlanAgainstContext` | `80-ai-chat.fragment.js:757–778` | 22 | 校验 | 本地兜底：重量落到可装档位、组数 1~5、超时长从末尾动作减组（至少留第一个）。 |
+| `askAiPlan` | `80-ai-chat.fragment.js:779–960` | 182 | 数据 | AI 排今天主流程：同意校验 → 编上下文 → 流式请求（`focus:"plan"`）→ 边流边画 → 失败退一次性接口 → 校验 → 写清单。 |
+| `installAiPlan` | `80-ai-chat.fragment.js:961–983` | 23 | 绑定 | 训练页 AI 清单区的事件绑定（排今天/加入/顺延/重排等入口）。 |
+| `renderAiPlan` | `80-ai-chat.fragment.js:639–641` | 3 | 视图 | 更新 AI 清单入口文案、计数与汇总（清单本体已播进执行区）。 |
+| `syncAiPlanControls` | `80-ai-chat.fragment.js:625–637` | 13 | 视图 | 按「有没有清单、有没有未完成项」切换按钮文案与禁用态。 |
+
+### 0.16 智能教练 ②：训练建议窗口（问答页第二分段，80-ai-chat / 25-today-hub）
+
+| 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
+|---|---|---|---|---|
+| `loadTodayAdvice` | `25-today-hub.fragment.js:107–125` | 19 | 数据 | 把今天已生成的推送建议按「白天/餐后/晚间/周报」顺序读出来（`/api/push-history`）。 |
+| `trainingInsights` | `80-ai-chat.fragment.js:989–1013` | 25 | 计算 | 不调模型就能说的三件事：哪个动作停了、换什么、本周是否该减载（复用 `acwrFromDailyLoads` / `weeklyVolume`）。 |
+| `renderTrainingInsights` | `80-ai-chat.fragment.js:1015–1021` | 7 | 视图 | 把上面三条渲染进训练建议卡。 |
+| `installTrainingAdvice` | `80-ai-chat.fragment.js:1054–1123` | 70 | 绑定 | 训练建议窗口：预设问题胶囊 → 流式回答 → 「把动作加入今天」按钮（先弹确认再写库）→ 落「上次建议」缓存。 |
 
 ### 0.17 智能教练 ③：训练建议里的可勾选执行清单（60-training-copy）
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
 |---|---|---|---|---|
-| `renderAdviceOrder` | `60-training-copy.fragment.js:792–907` | 116 | 视图 | 在训练建议区渲染一份可勾选的今日清单，勾满回写 `aiPlanStore.done`。 |
+| `renderAdviceOrder` | `60-training-copy.fragment.js:529–644` | 116 | 视图 | 在训练建议区渲染一份可勾选的今日清单，勾满回写 `aiPlanStore.done`。 |
 
 ### 0.18 智能教练 ④：周计划生成后的「教练小结」（1.5.37，60-training-copy）
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
 |---|---|---|---|---|
-| `planDayLabels` | `60-training-copy.fragment.js:1057–1067` | 11 | 视图 | 把一周的分化序列压成「全身 ×4 / 推 / 拉」式标签，减载/轻量日单独标「（轻）」。 |
-| `planQualityLine` | `60-training-copy.fragment.js:1036–1055` | 20 | 视图 | 生成后的自检句：排了几练、部位顺序、每次动作数、周组数是否压在每部位上限内、多少动作按体重推算——只报事实不报耗时。 |
-| `planWhyBadgeHtml` | `60-training-copy.fragment.js:1072–1084` | 13 | 视图 | 「为什么这样排？」折叠：把生成时真正用上的参数摊开（时长/动作数、器械、起始部位、被排除的要求、是否减载），默认收起不占首屏。 |
-| `showCoachSummary` | `60-training-copy.fragment.js:1093–1112` | 20 | 交互 | 生成后的「这周这样排」弹窗：把刚改的偏好逐条落到结果上（练数、时长折算、器械、训练要求是否被读取/排除、周组数上限、减载），点「看详细说明」返回 false 交给调用方打开计划说明。 |
+| `planDayLabels` | `60-training-copy.fragment.js:794–804` | 11 | 视图 | 把一周的分化序列压成「全身 ×4 / 推 / 拉」式标签，减载/轻量日单独标「（轻）」。 |
+| `planQualityLine` | `60-training-copy.fragment.js:773–792` | 20 | 视图 | 生成后的自检句：排了几练、部位顺序、每次动作数、周组数是否压在每部位上限内、多少动作按体重推算——只报事实不报耗时。 |
+| `planWhyBadgeHtml` | `60-training-copy.fragment.js:809–821` | 13 | 视图 | 「为什么这样排？」折叠：把生成时真正用上的参数摊开（时长/动作数、器械、起始部位、被排除的要求、是否减载），默认收起不占首屏。 |
+| `showCoachSummary` | `60-training-copy.fragment.js:830–849` | 20 | 交互 | 生成后的「这周这样排」弹窗：把刚改的偏好逐条落到结果上（练数、时长折算、器械、训练要求是否被读取/排除、周组数上限、减载），点「看详细说明」返回 false 交给调用方打开计划说明。 |
 
 ### 0.19 问答页外围：快捷提问、联网开关、按天/焦点（80-ai-chat）
 
@@ -248,12 +254,12 @@
 | `installChatDayFilter` | `80-ai-chat.fragment.js:77–93` | 17 | 绑定 | 按天条的点击/滑动绑定（历史按天查看）。 |
 | `installChatTaskOrder` | `80-ai-chat.fragment.js:95–103` | 9 | 绑定 | 问答页卡片的顺序调整（把高频区块前置）。 |
 
-### 0.20 偏好写回：问答里的一句话变成长期偏好（70-rest）
+### 0.20 偏好写回：问答里的一句话变成长期偏好（90-trends-settings）
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
 |---|---|---|---|---|
-| 偏好编辑器（`preferenceMetaText` … `installPreferences`） | `70-rest.fragment.js:2881–2972` | 92 | 绑定 | 「我的 → 偏好与记忆」的增删改与展示，最多 20 条；偏好是 Prompt 的一部分。 |
-| `addPreferenceFromChat` | `70-rest.fragment.js:2973–2984` | 12 | 数据 | 把问答里的一句话存成长期偏好（去重后写 localStorage 并同步 state）。 |
+| 偏好编辑器（`preferenceMetaText` … `installPreferences`） | `90-trends-settings.fragment.js:286–382` | 97 | 绑定 | 「我的 → 偏好与记忆」的增删改与展示，最多 20 条；偏好是 Prompt 的一部分。 |
+| `addPreferenceFromChat` | `90-trends-settings.fragment.js:384–395` | 12 | 数据 | 把问答里的一句话存成长期偏好（去重后写 localStorage 并同步 state）。 |
 
 ### 0.21 本地建议库：注入 Prompt 的知识层（55-training-domain）
 
@@ -298,90 +304,90 @@
 | 饮食页 AI 快捷入口 —— `#estimate-form`（照片识别 / 一句话估算） | `index.html:37` | `#photo-add` / `#meal-image` / `#meal-gallery` / `#estimate-mode` / `#estimate-busy`；照片与文字都先出预览再确认。 |
 | 身体页识别入口 —— `#scale-photo`（体脂秤截图 / 照片） | `index.html:41` | 对应 `/api/scale-read`，只认图上有的数，缺的给 null。 |
 | 「AI 模型与密钥」子页 —— `#subpage-model` | `index.html:63` | 服务商切换、baseUrl/模型/视觉模型、密钥（永不回传）、连接检查、用量与余额。 |
-| 外发授权开关 —— `#external-consent-row` / `#settings-consent` | `index.html:64` | 外发授权只留这一个开关（加向导里的 `#ob-allow`），其余三处一次性同意只作为首次授权。 |
+| 外发授权开关 —— `#external-consent-row` / `#settings-consent` | `index.html:63` | 外发授权只留这一个开关（加向导里的 `#ob-allow`），其余三处一次性同意只作为首次授权。 |
 
 ### 0.24 原生层：Java
 
 | 方法 / 文件 | 位置（行） | 行数 | 一句话说明 |
 |---|---|---|---|
 | `route` —— `/api/*` 总路由（问答、建议、预览、历史、设置都在这里分派） | `MainActivity.java:1639–1742` | 104 | 问答相关分支：`/api/connection-check`、`/api/key-info`、`/api/usage`、`/api/balance`、`/api/settings`、`/api/estimate`、`/api/estimate/stream`、`/api/advice`、`/api/context-preview`、`/api/chat`、`/api/chat/stream`、`/api/chatlog`(GET/POST/DELETE)、`/api/chatlog/{id}`。 |
-| `chatReply(b)` —— 缓冲回答入口（重载 1/3） | `MainActivity.java:2335–2337` | 3 | 只有一行：转发到带 sink 的重载。 |
-| `chatReply(b, sink)` —— 流式回答入口（重载 2/3） | `MainActivity.java:2428–2430` | 3 | 同上，`think` 传 null。 |
-| `chatReply(b, sink, think)` —— 问答服务端实现（重载 3/3，全文） | `MainActivity.java:2433–2580` | 148 | 入参校验（问题 2000 字、history ≤20 条且只收 user/assistant）→ `consent()` 取模型 → 视觉模型换 model 并组多模态 content → `focus:"plan"` 走 `planSystemPrompt()` 否则 `chatSystemPrompt()` → 快档追加「最多 3 句」并只带 3 天上下文 → 本地库摘要 → `focus:"training"` 换窄指令 → 联网检索（DeepSeek Search 优先，其余走多引擎）→ 相关性过滤 → 流式或缓冲 → 空回答一律拒收。 |
+| `chatReply(b)` —— 缓冲回答入口（重载 1/3） | `MainActivity.java:2369–2371` | 3 | 只有一行：转发到带 sink 的重载。 |
+| `chatReply(b, sink)` —— 流式回答入口（重载 2/3） | `MainActivity.java:2462–2464` | 3 | 同上，`think` 传 null。 |
+| `chatReply(b, sink, think)` —— 问答服务端实现（重载 3/3，全文） | `MainActivity.java:2467–2614` | 148 | 入参校验（问题 2000 字、history ≤20 条且只收 user/assistant）→ `consent()` 取模型 → 视觉模型换 model 并组多模态 content → `focus:"plan"` 走 `planSystemPrompt()` 否则 `chatSystemPrompt()` → 快档追加「最多 3 句」并只带 3 天上下文 → 本地库摘要 → `focus:"training"` 换窄指令 → 联网检索（DeepSeek Search 优先，其余走多引擎）→ 相关性过滤 → 流式或缓冲 → 空回答一律拒收。 |
 | `streamPending` / `streamPendingId` —— 页面重载期间缓存的流片段 | `MainActivity.java:2395–2397` | 3 | 页面在回答途中重载时，delta 先攒在这里，随下一个事件一起发，避免气泡缺一段。 |
-| `startChatStream` —— 起一个 daemon 线程跑 `chatReply` 并把 delta 推进页面 | `MainActivity.java:2344–2361` | 18 | 立即返回 `{started, streamId}`；WebView 触碰全部回到 UI 线程。 |
-| `pushChatEvent` —— delta/think/done/error 事件推给 `window.__qinghengChat` | `MainActivity.java:2400–2425` | 26 | 只带 `streamId/kind/text/webSearch`，不带密钥与配置。 |
-| `startEstimateStream` —— 餐食估算是流式版本 | `MainActivity.java:2364–2380` | 17 | 同一模式：daemon 线程 + `pushEstimateEvent`，页面先看到食物名。 |
-| `pushEstimateEvent` —— 估算事件推给 `window.__qinghengEstimate` | `MainActivity.java:2383–2393` | 11 | kind = delta / done / error。 |
-| `chatDataContextCompact` —— 快档上下文（最近 3 天餐食 + 7 天训练） | `MainActivity.java:3081–3102` | 22 | 只给短回答需要的东西：目标区间、`trainedOnSelectedDate`、3 天餐食、每日汇总。 |
-| `chatDataContext` —— 深档上下文（近 14 天全量记录 + 身体 + 训练 + 锚点） | `MainActivity.java:3104–3170` | 67 | 目标区间、goal、anchors、身体最新值/BMI/周均体重、近 7 天训练与周容量、今日油勺、近 14 天 meals/measurements/habits，并附 `recordPolicy`（缺数据≠0）。 |
-| `numericWindow` —— 按日期窗口取记录（每条 ≤200 条） | `MainActivity.java:3184–3211` | 28 | 只保留数字字段；meals 额外带逐食物明细（按 kcal 降序、最多 8 条）。 |
-| `mealItemsForPrompt` —— 每条餐食的逐食物行（name/grams/kcal） | `MainActivity.java:3214–3235` | 22 | 让回答能点名到具体食物，超出 8 条时补一行「另有 N 项未列出」。 |
-| `analysisDate` —— 分析日期校验（缺省取今天） | `MainActivity.java:3172–3176` | 5 | 非法日期直接 `fail`，不做猜测。 |
-| `chatSystemPrompt` —— 问答系统提示词 = `Prompts.chat()` + 本地库引用指令 | `MainActivity.java:2756–2758` | 3 | 库只在页面传了 `library` 时追加。 |
-| `planSystemPrompt` —— 训练清单系统提示词（只出 JSON） | `MainActivity.java:2763–2774` | 12 | 与问答人设分开：清单是结构化输出，不能和「先给结论、最多 3 句」共存。 |
-| `trainedOn` —— 某天算不算训练日 | `MainActivity.java:2928–2945` | 18 | `true` 有名字动作 / `false` 有行无动作 / `null` 没有这一天的行。 |
-| `weeklyWeightMeans` —— 按 ISO 周的体重均值 | `MainActivity.java:2953–2975` | 23 | 深档上下文与周报共用。 |
-| `exerciseVolumeKg` —— 单动作容量（逐组优先） | `MainActivity.java:2980–2997` | 18 | 训练上下文与周容量共用；旧记录才退回 `sets×reps×weight`。 |
-| `trainingLog` —— 最近 N 天训练摘要 | `MainActivity.java:3000–3030` | 31 | 日期 + 模板 + 动作名 + 容量；前端逐组口径与这里可能不同（见附录 B）。 |
-| `weeklyVolumeByExercise` —— 按动作按 ISO 周的容量 | `MainActivity.java:3033–3065` | 33 | 近 14 天，用于训练建议里的「停滞」判断。 |
-| `oilSpoonsOn` —— 当天烹调用油勺数 | `MainActivity.java:3068–3078` | 11 | 饮食上下文的一部分。 |
-| `mealCount` —— 当天餐食条数 | `MainActivity.java:3267–3275` | 9 | 「未记录」与「摄入 0」在 Prompt 里必须能区分。 |
-| `dailyNutrition` —— 逐日营养汇总（窗口内） | `MainActivity.java:3277–3291` | 15 | 缺宏量不计 0，缺就缺。 |
-| `storedAnchorsInternal` —— 用户自维护的估算锚点 | `MainActivity.java:2884–2888` | 5 | 锚点优先于模型的记忆，问答与建议都带。 |
-| `searchQueries` —— 用小模型把问题改写成最多 3 条检索词 | `MainActivity.java:2586–2612` | 27 | 失败退回原问题，检索照做。 |
-| `searchAll` —— 多引擎并发检索并合并 | `MainActivity.java:2631–2658` | 28 | 返回 `results/tried/via/connected`。 |
-| `searchQuery` —— 单引擎检索与解析 | `MainActivity.java:2666–2680` | 15 | 限速与超时在这一层。 |
-| `relevantResults` —— 本地相关性过滤 | `MainActivity.java:2688–2707` | 20 | 与问题/检索词无关的条目全部剔除；DeepSeek Search 已重排则跳过。 |
-| `webContext` —— 检索结果转成一条系统消息 | `MainActivity.java:2727–2754` | 28 | 带编号，让模型能标注来源；检索为空时明确「不要引用网页」。 |
+| `startChatStream` —— 起一个 daemon 线程跑 `chatReply` 并把 delta 推进页面 | `MainActivity.java:2378–2395` | 18 | 立即返回 `{started, streamId}`；WebView 触碰全部回到 UI 线程。 |
+| `pushChatEvent` —— delta/think/done/error 事件推给 `window.__qinghengChat` | `MainActivity.java:2434–2459` | 26 | 只带 `streamId/kind/text/webSearch`，不带密钥与配置。 |
+| `startEstimateStream` —— 餐食估算是流式版本 | `MainActivity.java:2398–2414` | 17 | 同一模式：daemon 线程 + `pushEstimateEvent`，页面先看到食物名。 |
+| `pushEstimateEvent` —— 估算事件推给 `window.__qinghengEstimate` | `MainActivity.java:2417–2427` | 11 | kind = delta / done / error。 |
+| `chatDataContextCompact` —— 快档上下文（最近 3 天餐食 + 7 天训练） | `MainActivity.java:3115–3136` | 22 | 只给短回答需要的东西：目标区间、`trainedOnSelectedDate`、3 天餐食、每日汇总。 |
+| `chatDataContext` —— 深档上下文（近 14 天全量记录 + 身体 + 训练 + 锚点） | `MainActivity.java:3138–3204` | 67 | 目标区间、goal、anchors、身体最新值/BMI/周均体重、近 7 天训练与周容量、今日油勺、近 14 天 meals/measurements/habits，并附 `recordPolicy`（缺数据≠0）。 |
+| `numericWindow` —— 按日期窗口取记录（每条 ≤200 条） | `MainActivity.java:3218–3245` | 28 | 只保留数字字段；meals 额外带逐食物明细（按 kcal 降序、最多 8 条）。 |
+| `mealItemsForPrompt` —— 每条餐食的逐食物行（name/grams/kcal） | `MainActivity.java:3248–3269` | 22 | 让回答能点名到具体食物，超出 8 条时补一行「另有 N 项未列出」。 |
+| `analysisDate` —— 分析日期校验（缺省取今天） | `MainActivity.java:3206–3210` | 5 | 非法日期直接 `fail`，不做猜测。 |
+| `chatSystemPrompt` —— 问答系统提示词 = `Prompts.chat()` + 本地库引用指令 | `MainActivity.java:2790–2792` | 3 | 库只在页面传了 `library` 时追加。 |
+| `planSystemPrompt` —— 训练清单系统提示词（只出 JSON） | `MainActivity.java:2797–2808` | 12 | 与问答人设分开：清单是结构化输出，不能和「先给结论、最多 3 句」共存。 |
+| `trainedOn` —— 某天算不算训练日 | `MainActivity.java:2962–2979` | 18 | `true` 有名字动作 / `false` 有行无动作 / `null` 没有这一天的行。 |
+| `weeklyWeightMeans` —— 按 ISO 周的体重均值 | `MainActivity.java:2987–3009` | 23 | 深档上下文与周报共用。 |
+| `exerciseVolumeKg` —— 单动作容量（逐组优先） | `MainActivity.java:3014–3031` | 18 | 训练上下文与周容量共用；旧记录才退回 `sets×reps×weight`。 |
+| `trainingLog` —— 最近 N 天训练摘要 | `MainActivity.java:3034–3064` | 31 | 日期 + 模板 + 动作名 + 容量；前端逐组口径与这里可能不同（见附录 B）。 |
+| `weeklyVolumeByExercise` —— 按动作按 ISO 周的容量 | `MainActivity.java:3067–3099` | 33 | 近 14 天，用于训练建议里的「停滞」判断。 |
+| `oilSpoonsOn` —— 当天烹调用油勺数 | `MainActivity.java:3102–3112` | 11 | 饮食上下文的一部分。 |
+| `mealCount` —— 当天餐食条数 | `MainActivity.java:3301–3309` | 9 | 「未记录」与「摄入 0」在 Prompt 里必须能区分。 |
+| `dailyNutrition` —— 逐日营养汇总（窗口内） | `MainActivity.java:3311–3325` | 15 | 缺宏量不计 0，缺就缺。 |
+| `storedAnchorsInternal` —— 用户自维护的估算锚点 | `MainActivity.java:2918–2922` | 5 | 锚点优先于模型的记忆，问答与建议都带。 |
+| `searchQueries` —— 用小模型把问题改写成最多 3 条检索词 | `MainActivity.java:2620–2646` | 27 | 失败退回原问题，检索照做。 |
+| `searchAll` —— 多引擎并发检索并合并 | `MainActivity.java:2665–2692` | 28 | 返回 `results/tried/via/connected`。 |
+| `searchQuery` —— 单引擎检索与解析 | `MainActivity.java:2700–2714` | 15 | 限速与超时在这一层。 |
+| `relevantResults` —— 本地相关性过滤 | `MainActivity.java:2722–2741` | 20 | 与问题/检索词无关的条目全部剔除；DeepSeek Search 已重排则跳过。 |
+| `webContext` —— 检索结果转成一条系统消息 | `MainActivity.java:2761–2788` | 28 | 带编号，让模型能标注来源；检索为空时明确「不要引用网页」。 |
 | `DeepSeekWebSearch.java`（全文）—— DeepSeek Search 一次调用拿回摘要与正文 | `DeepSeekWebSearch.java:1–171` | 171 | query 改写、POST 工具接口、超时与降级（失败时交回 `searchAll`）。 |
 | `WebSearch.java`（全文）—— 通用多引擎检索（必应/百度百科/PubMed/Europe PMC） | `WebSearch.java:1–297` | 297 | HTML 解析、来源判级、限速。 |
-| `contextPreview` —— `/api/context-preview`：不发请求也能看到「将要发送的内容」 | `MainActivity.java:3993–4002` | 10 | 复用真实请求的同一套 builder，所以预览不会漂移。 |
-| `preferenceSuffix` —— 长期偏好拼进系统提示词 | `MainActivity.java:4005–4017` | 13 | 最多 20 条、每条 60 字、总长封顶 700；要求不复述清单。 |
-| `advice` —— 今天页建议（本地 or 外发） | `MainActivity.java:4018–4038` | 21 | `useAI:false` 直接让前端走离线；`useAI:true` 走 `adviceInput` → `chat(...)`（显式关思考）→ 解析 → 落 `adviceHistory`。 |
-| `adviceInput` —— 建议的完整入参 | `MainActivity.java:4187–4216` | 30 | profile targets + 锚点 + 当日实测总量 + 近 7 天汇总 + 近 25 条餐食 + 当天明细。 |
-| `adviceBody` —— 建议用的身体上下文 | `MainActivity.java:4219–4270` | 52 | 身高/年龄/最新体重/14 天体重变化 + 今天训练摘要；**不含身份与自由文本**。 |
-| `adviceFromReply` —— 建议结构化输出的本地校验 | `MainActivity.java:4092–4116` | 25 | `{verdict, actions}`：verdict 截 60 字、actions 最多 2 条各截 40 字；解析失败退回按行拆的散文。 |
-| `adviceActionItemsFromReply` —— 建议动作的校验 | `MainActivity.java:4044–4085` | 42 | index 必须落在 actions 内、类型白名单、餐次白名单、去重、最多 2 条；只能打开表单，不能写库。 |
-| `clipAdvice` —— 建议文本规整与截断 | `MainActivity.java:4118–4122` | 5 | 压空白、去列表符号后截断。 |
-| `advicePlainText` —— 建议数组转纯文本 | `MainActivity.java:4124–4131` | 8 | 通知与回显共用。 |
-| `saveAdviceHistory` —— 建议写进 `adviceHistory` | `MainActivity.java:4134–4166` | 33 | `slot=manual`，同一日期覆盖，最多留 60 条。 |
-| `adviceSystemPrompt` —— 建议卡提示词（评价 + 动作两句） | `MainActivity.java:4167–4176` | 10 | 顺序：先看目标执行、再看今日摄入、最后偏好；不点名食材、不复述界面数字。 |
-| `adviceMessages` —— 散文回答按行兜底拆分 | `MainActivity.java:4295–4309` | 15 | 去开场白/编号/标题，最多 12 行。 |
-| `cappedWindow` —— 按条数截断记录窗口 | `MainActivity.java:4179–4184` | 6 | 只保留最新 N 条。 |
-| `completeNutrition` —— 当日某项营养是否「完整」 | `MainActivity.java:4277–4293` | 17 | 任一餐缺该项就返回 null（不是 0）。 |
+| `contextPreview` —— `/api/context-preview`：不发请求也能看到「将要发送的内容」 | `MainActivity.java:4027–4036` | 10 | 复用真实请求的同一套 builder，所以预览不会漂移。 |
+| `preferenceSuffix` —— 长期偏好拼进系统提示词 | `MainActivity.java:4039–4051` | 13 | 最多 20 条、每条 60 字、总长封顶 700；要求不复述清单。 |
+| `advice` —— 今天页建议（本地 or 外发） | `MainActivity.java:4052–4072` | 21 | `useAI:false` 直接让前端走离线；`useAI:true` 走 `adviceInput` → `chat(...)`（显式关思考）→ 解析 → 落 `adviceHistory`。 |
+| `adviceInput` —— 建议的完整入参 | `MainActivity.java:4201–4230` | 30 | profile targets + 锚点 + 当日实测总量 + 近 7 天汇总 + 近 25 条餐食 + 当天明细。 |
+| `adviceBody` —— 建议用的身体上下文 | `MainActivity.java:4233–4284` | 52 | 身高/年龄/最新体重/14 天体重变化 + 今天训练摘要；**不含身份与自由文本**。 |
+| `adviceFromReply` —— 建议结构化输出的本地校验 | `MainActivity.java:4126–4130` | 5 | `{verdict, actions}`：verdict 截 60 字、actions 最多 2 条各截 40 字；解析失败退回按行拆的散文。 |
+| `adviceActionItemsFromReply` —— 建议动作的校验 | `MainActivity.java:4078–4119` | 42 | index 必须落在 actions 内、类型白名单、餐次白名单、去重、最多 2 条；只能打开表单，不能写库。 |
+| `clipAdvice` —— 建议文本规整与截断 | `MainActivity.java:4132–4136` | 5 | 压空白、去列表符号后截断。 |
+| `advicePlainText` —— 建议数组转纯文本 | `MainActivity.java:4138–4145` | 8 | 通知与回显共用。 |
+| `saveAdviceHistory` —— 建议写进 `adviceHistory` | `MainActivity.java:4148–4180` | 33 | `slot=manual`，同一日期覆盖，最多留 60 条。 |
+| `adviceSystemPrompt` —— 建议卡提示词（评价 + 动作两句） | `MainActivity.java:4181–4190` | 10 | 顺序：先看目标执行、再看今日摄入、最后偏好；不点名食材、不复述界面数字。 |
+| `AdviceText.messages` —— 散文回答按行兜底拆分 | `AdviceText.java:22–36` | 15 | 按行拆成列表并去掉开场白/编号/标题（最多 12 行）；推送与问答共用同一份。 |
+| `cappedWindow` —— 按条数截断记录窗口 | `MainActivity.java:4193–4198` | 6 | 只保留最新 N 条。 |
+| `completeNutrition` —— 当日某项营养是否「完整」 | `MainActivity.java:4291–4307` | 17 | 任一餐缺该项就返回 null（不是 0）。 |
 | 问答历史上限常量 `CHAT_LOG_MAX = 200` | `MainActivity.java:2133–2136` | 4 | 超出后丢最旧的。 |
-| `appendChatLog` —— 写一条问答历史 | `MainActivity.java:2138–2181` | 44 | 问题 2000 字、回答 8000 字（超长截断而不是拒收）；来源只留 https 且最多 6 条；feedback 只收 helpful/unhelpful。 |
-| `deleteChatLog` —— 按 id 删一条 | `MainActivity.java:2183–2197` | 15 | id 最多 128 字，找不到就报错。 |
-| `clearChatLog` —— 清空问答历史 | `MainActivity.java:2198–2203` | 6 | 整份 `chats` 置空并落盘。 |
-| `ensureChatIds` —— 给旧记录补稳定 id | `MainActivity.java:1249–1263` | 15 | 没有 id 的历史补 UUID，保证收藏/删除可定位。 |
-| `repairChatAnswers` —— 修复「纯 null」回答 | `MainActivity.java:1077–1091` | 15 | 模型只吐思考过程时 `optString` 会把 NULL 写成 "null"，这里换成一句可读说明并标 `needsRetry`（不删记录）。 |
-| `auditChatAnswers` —— 回答形状直方图（只读诊断） | `MainActivity.java:1098–1111` | 14 | 统计 text/null/其他各多少条，用于确认修复是否真的生效。 |
-| `isKnownProvider` —— 服务商白名单 | `MainActivity.java:3311–3313` | 3 | 只有 deepseek / bai / siliconflow。 |
-| `defaultBaseUrl` —— 三家默认地址 | `MainActivity.java:3314–3318` | 5 | 配置里没写 baseUrl 时的兜底。 |
-| `config` —— 读某服务商的模型配置 | `MainActivity.java:3320–3331` | 12 | 含 `apiConfigured`（只看有没有密钥，不读密钥内容）。 |
-| `provider` —— 当前服务商 | `MainActivity.java:3332–3332` | 1 | 默认 deepseek。 |
-| `apiKey` —— 唯一取密钥的地方 | `MainActivity.java:3335–3337` | 3 | 解密后先 `SecretStore.sanitize`，历史脏值在使用时被修正。 |
-| `keyInfo` —— 无密钥自检（长度 + 掩码预览） | `MainActivity.java:3340–3354` | 15 | 永远不回传密钥本体。 |
-| `publicSettings` —— 回给页面的配置（三家一起） | `MainActivity.java:3355–3361` | 7 | 不含密钥。 |
-| `saveSettings` —— 保存模型配置与密钥 | `MainActivity.java:3362–3397` | 36 | 白名单服务商、字段长度校验、密钥进 Keystore；空密钥保留旧值，`clearApiKey` 才清。 |
-| `endpoint` —— baseUrl 校验（只许 https） | `MainActivity.java:3398–3400` | 3 | 所有出网请求共用的地址闸门。 |
-| `consent` —— 外发同意的服务端复核 | `MainActivity.java:3401–3409` | 9 | 请求里的 `allowExternal` 与配置里的开关都必须为真，否则拒答；这也保证「预览不发请求」。 |
-| `recordUsage` —— 用量账本（只存 token 与模型） | `MainActivity.java:3435–3449` | 15 | 不存问题与回答；最多 800 条。 |
-| `usageLog` —— 读用量账本 | `MainActivity.java:3450–3457` | 8 | 带上当前服务商。 |
-| `accountBalance` —— DeepSeek 余额查询 | `MainActivity.java:3463–3491` | 29 | 其他服务商先明确拒绝，不返回假数字。 |
+| `appendChatLog` —— 写一条问答历史 | `MainActivity.java:2172–2215` | 44 | 问题 2000 字、回答 8000 字（超长截断而不是拒收）；来源只留 https 且最多 6 条；feedback 只收 helpful/unhelpful。 |
+| `deleteChatLog` —— 按 id 删一条 | `MainActivity.java:2217–2231` | 15 | id 最多 128 字，找不到就报错。 |
+| `clearChatLog` —— 清空问答历史 | `MainActivity.java:2232–2237` | 6 | 整份 `chats` 置空并落盘。 |
+| `ensureChatIds` —— 给旧记录补稳定 id | `MainActivity.java:1260–1274` | 15 | 没有 id 的历史补 UUID，保证收藏/删除可定位。 |
+| `repairChatAnswers` —— 修复「纯 null」回答 | `MainActivity.java:1078–1092` | 15 | 模型只吐思考过程时 `optString` 会把 NULL 写成 "null"，这里换成一句可读说明并标 `needsRetry`（不删记录）。 |
+| `auditChatAnswers` —— 回答形状直方图（只读诊断） | `MainActivity.java:1099–1112` | 14 | 统计 text/null/其他各多少条，用于确认修复是否真的生效。 |
+| `isKnownProvider` —— 服务商白名单 | `MainActivity.java:3345–3347` | 3 | 只有 deepseek / bai / siliconflow。 |
+| `defaultBaseUrl` —— 三家默认地址 | `MainActivity.java:3348–3352` | 5 | 配置里没写 baseUrl 时的兜底。 |
+| `config` —— 读某服务商的模型配置 | `MainActivity.java:3354–3365` | 12 | 含 `apiConfigured`（只看有没有密钥，不读密钥内容）。 |
+| `provider` —— 当前服务商 | `MainActivity.java:3366–3366` | 1 | 默认 deepseek。 |
+| `apiKey` —— 唯一取密钥的地方 | `MainActivity.java:3369–3371` | 3 | 解密后先 `SecretStore.sanitize`，历史脏值在使用时被修正。 |
+| `keyInfo` —— 无密钥自检（长度 + 掩码预览） | `MainActivity.java:3374–3388` | 15 | 永远不回传密钥本体。 |
+| `publicSettings` —— 回给页面的配置（三家一起） | `MainActivity.java:3389–3395` | 7 | 不含密钥。 |
+| `saveSettings` —— 保存模型配置与密钥 | `MainActivity.java:3396–3431` | 36 | 白名单服务商、字段长度校验、密钥进 Keystore；空密钥保留旧值，`clearApiKey` 才清。 |
+| `endpoint` —— baseUrl 校验（只许 https） | `MainActivity.java:3432–3434` | 3 | 所有出网请求共用的地址闸门。 |
+| `consent` —— 外发同意的服务端复核 | `MainActivity.java:3435–3443` | 9 | 请求里的 `allowExternal` 与配置里的开关都必须为真，否则拒答；这也保证「预览不发请求」。 |
+| `recordUsage` —— 用量账本（只存 token 与模型） | `MainActivity.java:3469–3483` | 15 | 不存问题与回答；最多 800 条。 |
+| `usageLog` —— 读用量账本 | `MainActivity.java:3484–3491` | 8 | 带上当前服务商。 |
+| `accountBalance` —— DeepSeek 余额查询 | `MainActivity.java:3497–3525` | 29 | 其他服务商先明确拒绝，不返回假数字。 |
 | `SecretStore.java`（全文）—— 密钥的加密存储与清洗 | `SecretStore.java:1–95` | 95 | Keystore 加解密、`sanitize`（去空白/引号/前缀）、`needsCleaning`。 |
 | `ChatCompletion.java`（全文）—— 唯一 HTTPS 出口与 SSE 解析 | `ChatCompletion.java:1–426` | 426 | `complete` / `completeMessage` / `stream` / `postToolApi` / `checkConnection` / `text` / `shape` / `isBlank`；所有密钥只在这一层使用。 |
 | `PublicError.java`（全文）—— 可以原样展示给用户的异常 | `PublicError.java:1–10` | 10 | 桥接只把 `PublicError` 的 message 透给页面，其它异常一律换成通用文案；绝不能用密钥/令牌/服务端原文构造它。 |
 | `Prompts.java`（全文）—— 所有提示词的中央表 | `ai/Prompts.java:1–131` | 131 | `PROMPT_VERSION=9` / `RULES_VERSION=2`；chat / mealEstimate / scaleReading / dailyAdvice / weeklyReview / withAnchors。 |
-| `deliver` —— 每日建议推送的主流程 | `AlarmReceiver.java:72–142` | 71 | 读状态 → 判有无记录与授权 → 组 messages → `ChatCompletion.complete` → 失败走本地兜底文案 → 写 `adviceHistory`。 |
-| `condense` —— 通知正文压到一行 | `AlarmReceiver.java:153–169` | 17 | 去列表符号、去标题、截到通知可读长度。 |
-| `weeklyMessages` —— 周报 prompt 组装 | `AlarmReceiver.java:202–216` | 15 | `Prompts.weeklyReview()` + 周均值/达标天数。 |
-| `analysisMessages` —— 日建议 prompt 组装 | `AlarmReceiver.java:218–235` | 18 | `Prompts.dailyAdvice(mealSlot)` + 当天数字；训练缺失不提训练。 |
-| `buildPrompt` —— 拼 messages 并对 user 体量做上限 | `AlarmReceiver.java:241–260` | 20 | 超 `PROMPT_LIMIT` 时按「先删餐食 → 丢 body → 丢 note」逐级瘦身并标 `mealsTruncated`；仍超才抛 PublicError，不静默截断。 |
-| `activeProvider` —— 后台读当前服务商 | `AlarmReceiver.java:318–321` | 4 | 后台进程没有 Activity，配置从 SharedPreferences 读。 |
-| `providerConfig` —— 后台读服务商配置 | `AlarmReceiver.java:323–333` | 11 | 与前台 `config()` 同源同形。 |
-| `recordSkip` —— 记一条「本次跳过」 | `AlarmReceiver.java:172–195` | 24 | 没有记录或没有授权时不留空白，写进 `adviceHistory` 让页面能解释为什么没推。 |
+| `deliver` —— 每日建议推送的主流程 | `AlarmReceiver.java:80–152` | 73 | 读状态 → 判有无记录与授权 → 组 messages → `ChatCompletion.complete` → 失败走本地兜底文案 → 写 `adviceHistory`。 |
+| `condense` —— 通知正文压到一行 | `AlarmReceiver.java:163–167` | 5 | 去列表符号、去标题、截到通知可读长度。 |
+| `weeklyMessages` —— 周报 prompt 组装 | `AlarmReceiver.java:200–214` | 15 | `Prompts.weeklyReview()` + 周均值/达标天数。 |
+| `analysisMessages` —— 日建议 prompt 组装 | `AlarmReceiver.java:216–233` | 18 | `Prompts.dailyAdvice(mealSlot)` + 当天数字；训练缺失不提训练。 |
+| `buildPrompt` —— 拼 messages 并对 user 体量做上限 | `AlarmReceiver.java:239–258` | 20 | 超 `PROMPT_LIMIT` 时按「先删餐食 → 丢 body → 丢 note」逐级瘦身并标 `mealsTruncated`；仍超才抛 PublicError，不静默截断。 |
+| `activeProvider` —— 后台读当前服务商 | `AlarmReceiver.java:316–319` | 4 | 后台进程没有 Activity，配置从 SharedPreferences 读。 |
+| `providerConfig` —— 后台读服务商配置 | `AlarmReceiver.java:321–331` | 11 | 与前台 `config()` 同源同形。 |
+| `recordSkip` —— 记一条「本次跳过」 | `AlarmReceiver.java:170–193` | 24 | 没有记录或没有授权时不留空白，写进 `adviceHistory` 让页面能解释为什么没推。 |
 | 内部类 `DatedData` —— 推送用的数据整形 | `AlarmReceiver.java:335–551` | 217 | 从 state 里取当天/近 N 天餐食、训练标记、周均值、达标天数、目标与锚点，全部只出数字。 |
 | `PushService.java`（全文）—— 通知渠道与正文落地 | `PushService.java:1–91` | 91 | 渠道创建、正文截断、点击打开应用。 |
 
@@ -390,17 +396,17 @@
 | 分组 | 行 | check | assert |
 |---|---|---|---|
 | `advice-actions` | 16–112 | 19 | 0 |
-| `advice-contract` | 113–139 | 10 | 0 |
-| `advice-targets` | 140–261 | 0 | 9 |
-| `ai-plan-focus` | 262–326 | 28 | 0 |
-| `ai-upgrade` | 327–397 | 35 | 0 |
-| `analysis-layer` | 398–552 | 52 | 0 |
-| `answer-table` | 553–627 | 9 | 0 |
-| `chat-compose` | 628–655 | 9 | 0 |
-| `chat-quality` | 656–787 | 77 | 0 |
-| `chat-streaming` | 788–853 | 38 | 0 |
-| `stream-bubble` | 854–1004 | 24 | 0 |
-| `web-search` | 1005–1044 | 0 | 22 |
+| `advice-contract` | 113–140 | 10 | 0 |
+| `advice-targets` | 141–262 | 0 | 9 |
+| `ai-plan-focus` | 263–327 | 28 | 0 |
+| `ai-upgrade` | 328–398 | 35 | 0 |
+| `analysis-layer` | 399–557 | 54 | 0 |
+| `answer-table` | 558–632 | 9 | 0 |
+| `chat-compose` | 633–660 | 9 | 0 |
+| `chat-quality` | 661–792 | 77 | 0 |
+| `chat-streaming` | 793–858 | 38 | 0 |
+| `stream-bubble` | 859–1009 | 24 | 0 |
+| `web-search` | 1010–1049 | 0 | 22 |
 
 ## 1. 调用链与数据流
 
@@ -408,12 +414,12 @@
 
 ```mermaid
 flowchart TD
-  Q["用户输入 / 照片<br/>chat-question + chat-image"] --> S["sendChat()<br/>10-rich-answer:1083"]
-  S -->|本地识别，不需要授权| D["parseTrainingDraft / parseMealDraft<br/>60-training-copy:124 / 133"]
+  Q["用户输入 / 照片<br/>chat-question + chat-image"] --> S["sendChat()<br/>80-ai-chat:471"]
+  S -->|本地识别，不需要授权| D["parseTrainingDraft / parseMealDraft<br/>60-training-copy:124 / 42-diet-domain:523"]
   D --> DC["草稿卡 chat-training-draft"]
   S -->|外发授权 externalConsent()| T["档位路由 tier<br/>短句且无检索意图 = fast，其余 deep"]
   T --> P["payload<br/>question/history(近5轮)/anchors/date/tier/library/webSearch"]
-  P --> SC["streamChat()<br/>10-rich-answer:767"]
+  P --> SC["streamChat()<br/>80-ai-chat:176"]
   SC --> NA["native-adapter: chatNativeBody 白名单<br/>POST /api/chat/stream"]
   NA --> J["MainActivity.startChatStream<br/>2344 → 线程里跑 chatReply(3/3):2433"]
   J --> CTX["chatDataContext / chatDataContextCompact<br/>近 14 天记录 + 目标 + 锚点 + 训练 + 身体"]
@@ -433,19 +439,19 @@ flowchart TD
 
 **关键分支（都在 `sendChat` 一处收口）**：
 
-1. **空问题 + 无照片** → 只提示并聚焦输入框，不发请求（`10-rich-answer:1087`）。
-2. **照片还在压缩** → 拒绝发送（`1086`）；照片/视觉模型未启用 → 明确指向「我的 → AI 模型与密钥」（`1098`）。
-3. **没有外发授权** → 停在本地，先提示开授权（`1097`）。离线时同理（`1099`）。
-4. **档位**：`!image && !deepIntent && 问题 ≤ 24 字` 才走 `fast`（不联网、只带 3 天上下文、最多 3 句），否则 `deep`（`1107–1108`）。
-5. **流式优先**：`/api/chat/stream` 失败（无 SSE / 代理缓冲 / 中途报错）自动退 `/api/chat`，两者都失败才报错，且错误里同时带两条路径的原因（`1111–1124`）。
+1. **空问题 + 无照片** → 只提示并聚焦输入框，不发请求（`80-ai-chat:475`）。
+2. **照片还在压缩** → 拒绝发送（`474`）；照片/视觉模型未启用 → 明确指向「我的 → AI 模型与密钥」（`486`）。
+3. **没有外发授权** → 停在本地，先提示开授权（`485`）。离线时同理（`487`）。
+4. **档位**：`!image && !deepIntent && 问题 ≤ 24 字` 才走 `fast`（不联网、只带 3 天上下文、最多 3 句），否则 `deep`（`495–496`）。
+5. **流式优先**：`/api/chat/stream` 失败（无 SSE / 代理缓冲 / 中途报错）自动退 `/api/chat`，两者都失败才报错，且错误里同时带两条路径的原因（`499–512`）。
 6. **回答为空**（只吐了思考过程）→ 抛「模型没有返回可读取的回答」，不写库、不显示空泡。
-7. **落库失败**：`loadState` 抛错时把回答临时塞进 `state.chats` 并提示「回答已显示，但保存到手机失败，请勿重复提问」（`1137`）。
+7. **落库失败**：`loadState` 抛错时把回答临时塞进 `state.chats` 并提示「回答已显示，但保存到手机失败，请勿重复提问」（`525`）。
 
 ### 1.2 今天页建议（两条路：本地 / 外发）
 
 ```mermaid
 flowchart LR
-  R["refresh-advice / 页面加载"] --> RA["refreshAdvice()<br/>60-training-copy:1375"]
+  R["refresh-advice / 页面加载"] --> RA["refreshAdvice()<br/>60-training-copy:1150"]
   RA -->|externalConsent()==true| AI["/api/advice {useAI:true,allowExternal:true}<br/>带 preferences"]
   RA -->|失败或未授权| LOC["/api/advice {date}<br/>adapter → localAdvice() 规则引擎"]
   AI --> JB["advice() → adviceInput + adviceBody<br/>→ chat(CAP_ADVICE, 显式关思考)"]
@@ -459,7 +465,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  A["ai-plan-ask 点击"] --> A1["askAiPlan()<br/>70-rest:794"]
+  A["ai-plan-ask 点击"] --> A1["askAiPlan()<br/>80-ai-chat:779"]
   A1 --> C["compilePlanContext(date)<br/>目标/体重/基线/时长/组数 → 一张卡"]
   C --> PR["提示词：轮换 + 规则库 + 疲劳信号 + 用户要求 + 负重规则"]
   PR --> PL["payload：focus=plan、不设 tier、logToHistory=false"]
@@ -508,7 +514,7 @@ app/src/fragments/00-head.fragment.js:1277
 
 说明：2026-11-22 起「下一步」（`#slot-hint`）与状态轮播（`#status-strip`）合并成这一条 48px 行动条，`#slot-hint` 已不存在（全仓 grep 仅剩一条注释）。
 
-源文件行：`app/src/main/assets/index.html:19`（整行）；快照 sha256 `f6d7787812efe958`
+源文件行：`app/src/main/assets/index.html:19`（整行）；快照 sha256 `c96448acad9c60e3`
 
 ```html
 <article class="card energy-card">
@@ -562,7 +568,7 @@ app/src/fragments/00-head.fragment.js:1277
 
 卡内含「本次会发送哪些数据」的折叠面板（`#advice-data-context` / `#advice-data-preview-panel`）与过期提示（`#advice-stale`）。
 
-源文件行：`app/src/main/assets/index.html:24`（整行）；快照 sha256 `f6d7787812efe958`
+源文件行：`app/src/main/assets/index.html:24`（整行）；快照 sha256 `c96448acad9c60e3`
 
 ```html
 <article class="card advice-card">
@@ -591,7 +597,7 @@ app/src/fragments/00-head.fragment.js:1277
 
 整页结构：`#chat-tabs` 分段 → 数据上下文折叠 → 收藏/按天/联网开关 → `#chat-chips` 快捷提问 → 照片 + 输入 + 提交 → `#chat-training-draft` 草稿位 → `#chat-log` 历史。
 
-源文件行：`app/src/main/assets/index.html:59`（整行）；快照 sha256 `f6d7787812efe958`
+源文件行：`app/src/main/assets/index.html:59`（整行）；快照 sha256 `c96448acad9c60e3`
 
 ```html
 <section id="view-chat" class="view" aria-labelledby="chat-title" hidden>
@@ -736,7 +742,7 @@ app/src/fragments/00-head.fragment.js:1277
 
 含今日清单挂载点、三条洞察、快捷提问胶囊、输入框、回答区与「上次训练建议」入口。
 
-源文件行：`app/src/main/assets/index.html:60`（整行）；快照 sha256 `f6d7787812efe958`
+源文件行：`app/src/main/assets/index.html:60`（整行）；快照 sha256 `c96448acad9c60e3`
 
 ```html
 <article class="card" id="training-advice">
@@ -781,7 +787,7 @@ app/src/fragments/00-head.fragment.js:1277
 
 AI 排今天/重排今天按钮就挂在这条工具栏上。
 
-源文件行：`app/src/main/assets/index.html:36`（整行）；快照 sha256 `f6d7787812efe958`
+源文件行：`app/src/main/assets/index.html:36`（整行）；快照 sha256 `c96448acad9c60e3`
 
 ```html
 <div class="training-toolbar" id="training-toolbar">
@@ -794,7 +800,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
 
 `#photo-add` / `#meal-image` / `#meal-gallery` / `#estimate-mode` / `#estimate-busy`；照片与文字都先出预览再确认。
 
-源文件行：`app/src/main/assets/index.html:37`（整行）；快照 sha256 `f6d7787812efe958`
+源文件行：`app/src/main/assets/index.html:37`（整行）；快照 sha256 `c96448acad9c60e3`
 
 ```html
 <form id="estimate-form">
@@ -851,7 +857,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
 
 对应 `/api/scale-read`，只认图上有的数，缺的给 null。
 
-源文件行：`app/src/main/assets/index.html:41`（整行）；快照 sha256 `f6d7787812efe958`
+源文件行：`app/src/main/assets/index.html:41`（整行）；快照 sha256 `c96448acad9c60e3`
 
 ```html
 <button type="button" class="button subtle" id="scale-photo">识别体脂秤截图 / 照片</button>
@@ -861,7 +867,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
 
 服务商切换、baseUrl/模型/视觉模型、密钥（永不回传）、连接检查、用量与余额。
 
-源文件行：`app/src/main/assets/index.html:63`（整行）；快照 sha256 `f6d7787812efe958`
+源文件行：`app/src/main/assets/index.html:63`（整行）；快照 sha256 `c96448acad9c60e3`
 
 ```html
 <div class="subpage" id="subpage-model" hidden>
@@ -1040,12 +1046,12 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
 
 外发授权只留这一个开关（加向导里的 `#ob-allow`），其余三处一次性同意只作为首次授权。
 
-源文件行：`app/src/main/assets/index.html:64`（整行）；快照 sha256 `f6d7787812efe958`
+源文件行：`app/src/main/assets/index.html:63`（整行）；快照 sha256 `c96448acad9c60e3`
 
 ```html
 <label class="check-label" id="external-consent-row">
 <input type="checkbox" id="settings-consent">
-<span>允许把餐食描述、照片、问题、训练记录发给已配置的外部模型</span>
+<span>允许把记录内容发给外部模型</span>
 </label>
 ```
 
@@ -1304,9 +1310,9 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-### 3.2 流式回答引擎：逐块落地、增量合批、失败回退（10-rich-answer）
+### 3.2 流式回答引擎：逐块落地、增量合批、失败回退（80-ai-chat）
 
-#### `beginChatStream` — `10-rich-answer.fragment.js:580–609`（30 行，视图）
+#### `beginChatStream` — `10-rich-answer.fragment.js:526–555`（30 行，视图）
 
 ```js
   function beginChatStream(question, hasImage, date) {
@@ -1341,7 +1347,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `streamBlockKind` — `10-rich-answer.fragment.js:610–616`（7 行，视图）
+#### `streamBlockKind` — `10-rich-answer.fragment.js:556–562`（7 行，视图）
 
 ```js
   function streamBlockKind(value) {
@@ -1353,7 +1359,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `renderStreamBlock` — `10-rich-answer.fragment.js:617–652`（36 行，视图）
+#### `renderStreamBlock` — `10-rich-answer.fragment.js:563–598`（36 行，视图）
 
 ```js
   function renderStreamBlock(box, value, complete) {
@@ -1394,7 +1400,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `flushChatStream` — `10-rich-answer.fragment.js:653–664`（12 行，视图）
+#### `flushChatStream` — `10-rich-answer.fragment.js:599–610`（12 行，视图）
 
 ```js
   function flushChatStream(box, complete = false) {
@@ -1411,7 +1417,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `pushChatStream` — `10-rich-answer.fragment.js:665–686`（22 行，视图）
+#### `pushChatStream` — `10-rich-answer.fragment.js:611–632`（22 行，视图）
 
 ```js
   function pushChatStream(box, chunk) {
@@ -1438,7 +1444,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `pushChatThinking` — `10-rich-answer.fragment.js:688–694`（7 行，视图）
+#### `pushChatThinking` — `10-rich-answer.fragment.js:634–640`（7 行，视图）
 
 ```js
   function pushChatThinking(box, chunk) {
@@ -1450,7 +1456,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `endChatStream` — `10-rich-answer.fragment.js:695–700`（6 行，视图）
+#### `endChatStream` — `10-rich-answer.fragment.js:641–646`（6 行，视图）
 
 ```js
   function endChatStream(box) {
@@ -1461,7 +1467,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `finishChatStream` — `10-rich-answer.fragment.js:701–724`（24 行，视图）
+#### `finishChatStream` — `10-rich-answer.fragment.js:647–670`（24 行，视图）
 
 ```js
   function finishChatStream(box, answer) {
@@ -1490,7 +1496,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `streamInto` — `10-rich-answer.fragment.js:729–765`（37 行，数据）
+#### `streamInto` — `80-ai-chat.fragment.js:138–174`（37 行，数据）
 
 ```js
   async function streamInto(container, payload, placeholder = '模型正在思考…') {
@@ -1532,7 +1538,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `streamChat` — `10-rich-answer.fragment.js:767–782`（16 行，数据）
+#### `streamChat` — `80-ai-chat.fragment.js:176–194`（19 行，数据）
 
 ```js
   async function streamChat(payload) {
@@ -1545,17 +1551,20 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
       finishChatStream(box, data?.reply);
       return {data, box};
     } catch (error) {
-      endChatStream(box);
-      throw error;
+      // Keep the partial bubble alive: the caller either replaces it with the buffered answer
+      // or turns it into a history row so a mid-stream error never erases what the user already read.
+      const wrapped = error instanceof Error ? error : new Error(String(error || '回答失败'));
+      wrapped.streamBox = box;
+      throw wrapped;
     } finally {
       window.QinghengStream = null;
     }
   }
 ```
 
-### 3.3 问答历史：分页、按天、收藏、无用标记与重问（10-rich-answer）
+### 3.3 问答历史：分页、按天、收藏、无用标记与重问（80-ai-chat）
 
-#### `citationBlock` — `10-rich-answer.fragment.js:784–789`（6 行，视图）
+#### `citationBlock` — `80-ai-chat.fragment.js:196–201`（6 行，视图）
 
 ```js
   function citationBlock(row) {
@@ -1566,7 +1575,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `unhelpfulChats 集合` — `10-rich-answer.fragment.js:790–793`（4 行，数据）
+#### `unhelpfulChats 集合` — `80-ai-chat.fragment.js:202–205`（4 行，数据）
 
 ```js
   /** Rows the user marked as unhelpful; mirrored into /api/prefs so a new phone keeps them. */
@@ -1575,7 +1584,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   })();
 ```
 
-#### `markUnhelpful` — `10-rich-answer.fragment.js:794–800`（7 行，数据）
+#### `markUnhelpful` — `80-ai-chat.fragment.js:206–212`（7 行，数据）
 
 ```js
   function markUnhelpful(id) {
@@ -1587,7 +1596,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `regenerateChat` — `10-rich-answer.fragment.js:802–810`（9 行，数据）
+#### `regenerateChat` — `80-ai-chat.fragment.js:214–222`（9 行，数据）
 
 ```js
   async function regenerateChat(id) {
@@ -1601,13 +1610,13 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `chatQuery 搜索词` — `10-rich-answer.fragment.js:811–811`（1 行，数据）
+#### `chatQuery 搜索词` — `80-ai-chat.fragment.js:223–223`（1 行，数据）
 
 ```js
   let chatQuery = "";
 ```
 
-#### `groupChatsByDate` — `10-rich-answer.fragment.js:813–822`（10 行，视图）
+#### `groupChatsByDate` — `80-ai-chat.fragment.js:225–234`（10 行，视图）
 
 ```js
   function groupChatsByDate(rows) {
@@ -1622,7 +1631,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `chatMatches` — `10-rich-answer.fragment.js:823–827`（5 行，视图）
+#### `chatMatches` — `80-ai-chat.fragment.js:235–239`（5 行，视图）
 
 ```js
   function chatMatches(row, query) {
@@ -1632,7 +1641,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `分页常量与流式占位变量` — `10-rich-answer.fragment.js:828–833`（6 行，数据）
+#### `分页常量与流式占位变量` — `80-ai-chat.fragment.js:240–245`（6 行，数据）
 
 ```js
   /** 问答记录分页：默认只渲染最新 30 条，历史长了也不卡。 */
@@ -1643,7 +1652,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   function showEarlierChats() { chatShownCount += CHAT_PAGE_SIZE; renderChat(); }
 ```
 
-#### `chatRowsInScope` — `10-rich-answer.fragment.js:838–842`（5 行，视图）
+#### `chatRowsInScope` — `80-ai-chat.fragment.js:250–254`（5 行，视图）
 
 ```js
   function chatRowsInScope() {
@@ -1653,7 +1662,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `chatDates` — `10-rich-answer.fragment.js:844–851`（8 行，视图）
+#### `chatDates` — `80-ai-chat.fragment.js:256–263`（8 行，视图）
 
 ```js
   function chatDates() {
@@ -1666,13 +1675,13 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `setChatDayFilter` — `10-rich-answer.fragment.js:852–852`（1 行，视图）
+#### `setChatDayFilter` — `80-ai-chat.fragment.js:264–264`（1 行，视图）
 
 ```js
   function setChatDayFilter(date) {chatDayFilter = date || ''; resetChatPaging(); renderChat();}
 ```
 
-#### `stepChatDay` — `10-rich-answer.fragment.js:854–863`（10 行，视图）
+#### `stepChatDay` — `80-ai-chat.fragment.js:266–275`（10 行，视图）
 
 ```js
   function stepChatDay(dir) {
@@ -1687,7 +1696,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `renderChatDayBar` — `10-rich-answer.fragment.js:864–875`（12 行，视图）
+#### `renderChatDayBar` — `80-ai-chat.fragment.js:276–287`（12 行，视图）
 
 ```js
   function renderChatDayBar() {
@@ -1704,7 +1713,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `adoptStreamChatRow` — `10-rich-answer.fragment.js:876–911`（36 行，视图）
+#### `adoptStreamChatRow` — `80-ai-chat.fragment.js:288–323`（36 行，视图）
 
 ```js
   function adoptStreamChatRow(stream, row) {
@@ -1745,7 +1754,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `renderChat` — `10-rich-answer.fragment.js:912–969`（58 行，视图）
+#### `renderChat` — `80-ai-chat.fragment.js:324–381`（58 行，视图）
 
 ```js
   function renderChat() {
@@ -1808,9 +1817,9 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-### 3.4 提问入口：图片 → 授权 → 档位路由 → 流式/一次性兜底（10-rich-answer）
+### 3.4 提问入口：图片 → 授权 → 档位路由 → 流式/一次性兜底（80-ai-chat）
 
-#### `上次训练建议的本机缓存键` — `10-rich-answer.fragment.js:970–973`（4 行，数据）
+#### `上次训练建议的本机缓存键` — `80-ai-chat.fragment.js:382–385`（4 行，数据）
 
 ```js
   // ---- 上次训练建议（今天页训练卡的入口行）--------------------------------------------------------
@@ -1819,7 +1828,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   const LAST_TRAINING_KEY = 'qingheng.lastTrainingAdvice';
 ```
 
-#### `readLastTrainingAdvice` — `10-rich-answer.fragment.js:974–980`（7 行，数据）
+#### `readLastTrainingAdvice` — `80-ai-chat.fragment.js:386–392`（7 行，数据）
 
 ```js
   function readLastTrainingAdvice() {
@@ -1831,7 +1840,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `saveLastTrainingAdvice` — `10-rich-answer.fragment.js:981–989`（9 行，数据）
+#### `saveLastTrainingAdvice` — `80-ai-chat.fragment.js:393–401`（9 行，数据）
 
 ```js
   function saveLastTrainingAdvice(question, answer) {
@@ -1845,7 +1854,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `renderLastChat` — `10-rich-answer.fragment.js:991–1003`（13 行，视图）
+#### `renderLastChat` — `80-ai-chat.fragment.js:403–415`（13 行，视图）
 
 ```js
   function renderLastChat() {
@@ -1863,7 +1872,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `「上次训练建议」展开事件` — `10-rich-answer.fragment.js:1004–1011`（8 行，绑定）
+#### `「上次训练建议」展开事件` — `80-ai-chat.fragment.js:416–423`（8 行，绑定）
 
 ```js
   $('#last-chat-open')?.addEventListener('click', () => {
@@ -1876,10 +1885,9 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   });
 ```
 
-#### `问答图片选择与移除` — `10-rich-answer.fragment.js:1035–1055`（21 行，绑定）
+#### `问答图片选择与移除` — `80-ai-chat.fragment.js:424–443`（20 行，绑定）
 
 ```js
-  }
   let chatImage = null, chatImageVersion = 0, chatImageBusy = false;
   function clearChatImage() {lastCaptureId='';chatPhotoMeta=photoMeta(null);chatImageVersion++;chatImage=null;chatImageBusy=false;$('#chat-image').value='';$('#chat-gallery').value='';$('#chat-image-preview').hidden=true;$('#chat-image-view').removeAttribute('src');}
   $('#chat-image').addEventListener('change', async event => {
@@ -1902,7 +1910,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   $('#chat-image-remove').addEventListener('click',()=>{clearChatImage();feedback($('#chat-feedback'),'已移除照片。');});
 ```
 
-#### `拍照回填桥（__qinghengPendingImage / __qinghengImageError）` — `10-rich-answer.fragment.js:1056–1082`（27 行，绑定）
+#### `拍照回填桥（__qinghengPendingImage / __qinghengImageError）` — `80-ai-chat.fragment.js:444–470`（27 行，绑定）
 
 ```js
   // Tell the native layer which field opened the camera, so a recovered capture lands in the right place.
@@ -1934,7 +1942,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   window.__qinghengImageError = message => notice(String(message), true);
 ```
 
-#### `sendChat` — `10-rich-answer.fragment.js:1083–1152`（70 行，数据）
+#### `sendChat` — `80-ai-chat.fragment.js:471–564`（94 行，数据）
 
 ```js
   async function sendChat() {
@@ -1973,11 +1981,35 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
       } catch (streamError) {
         // Streaming is only a nicety: whatever went wrong (a provider without SSE support, a proxy that
         // buffers, a mid-stream error, a timeout), the question still gets answered through the normal
-        // route. Only if that also fails does the user see an error.
+        // route. If that also fails, keep what already streamed as a history row instead of erasing it.
+        const partialBox = streamError && streamError.streamBox ? streamError.streamBox : null;
         try {
           data = await api('/api/chat', payload);
+          if (partialBox) endChatStream(partialBox);
           feedback(message, '流式输出不可用，已改用一次性返回…');
         } catch (bufferedError) {
+          const partialText = String(partialBox && partialBox.text || '').trim();
+          if (partialBox && partialText) {
+            const partialQuestion = submittedImage ? `［含照片］${question}`.slice(0, 2000) : question;
+            const partialAnswer = partialText + '\n\n（回答中断，以上是已收到的部分）';
+            let savedRow = null;
+            try {
+              savedRow = await api('/api/chatlog', {entry: {date: submittedDate, question: partialQuestion, answer: partialAnswer}});
+              try { await loadState({quiet: true}); } catch {}
+              try { adoptStreamChatRow(partialBox, savedRow); } catch {}
+            } catch {}
+            if (!savedRow) {
+              try { adoptStreamChatRow(partialBox, {id: 'local-' + Date.now(), date: submittedDate, question: partialQuestion, answer: partialAnswer}); savedRow = {id: 'local'}; } catch {}
+            }
+            if (savedRow) {
+              partialBox.adopted = true;
+              liveStream = partialBox;
+              $('#chat-question').value = ''; acceptConsent('chat'); clearChatImage();
+              feedback(message, `回答中断：${bufferedError?.message || '失败'}（已保留收到的部分）`, true);
+              return;
+            }
+          }
+          if (partialBox) endChatStream(partialBox);
           throw new Error(`${bufferedError?.message || '回答失败'}（流式尝试：${streamError?.message || '失败'}）`);
         }
       }
@@ -2052,7 +2084,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
 
 ### 3.6 今天页行动罗盘：行动条与整日简报（00-head）
 
-#### `daySlot` — `00-head.fragment.js:1252–1259`（8 行，计算）
+#### `daySlot` — `00-head.fragment.js:1201–1208`（8 行，计算）
 
 ```js
   function daySlot(now = new Date()) {
@@ -2065,7 +2097,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `missingMealSlots` — `00-head.fragment.js:1261–1273`（13 行，计算）
+#### `missingMealSlots` — `42-diet-domain.fragment.js:96–108`（13 行，计算）
 
 ```js
   function missingMealSlots(date, now = new Date()) {
@@ -2083,7 +2115,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `todayActionItems` — `00-head.fragment.js:1281–1294`（14 行，数据）
+#### `todayActionItems` — `00-head.fragment.js:1216–1229`（14 行，数据）
 
 ```js
   function todayActionItems() {
@@ -2102,7 +2134,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `renderTodayAction` — `00-head.fragment.js:1295–1326`（32 行，视图）
+#### `renderTodayAction` — `00-head.fragment.js:1230–1261`（32 行，视图）
 
 ```js
   function renderTodayAction() {
@@ -2139,7 +2171,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `openDayBrief` — `00-head.fragment.js:1328–1376`（49 行，视图）
+#### `openDayBrief` — `00-head.fragment.js:1263–1311`（49 行，视图）
 
 ```js
   function openDayBrief() {
@@ -2193,7 +2225,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `closeDayBrief` — `00-head.fragment.js:1377–1381`（5 行，视图）
+#### `closeDayBrief` — `00-head.fragment.js:1312–1316`（5 行，视图）
 
 ```js
   function closeDayBrief() {
@@ -2203,7 +2235,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `installTodayAction` — `00-head.fragment.js:1383–1401`（19 行，绑定）
+#### `installTodayAction` — `00-head.fragment.js:1318–1336`（19 行，绑定）
 
 ```js
   function installTodayAction() {
@@ -2229,7 +2261,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
 
 ### 3.7 今天页行动条的数据层：1 primary + 2 secondary（60-training-copy）
 
-#### `buildTodayAgenda` — `60-training-copy.fragment.js:653–729`（77 行，计算）
+#### `buildTodayAgenda` — `60-training-copy.fragment.js:390–466`（77 行，计算）
 
 ```js
   function buildTodayAgenda(input) {
@@ -2311,7 +2343,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `todayAgendaState` — `60-training-copy.fragment.js:731–763`（33 行，计算）
+#### `todayAgendaState` — `60-training-copy.fragment.js:468–500`（33 行，计算）
 
 ```js
   function todayAgendaState() {
@@ -2351,7 +2383,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
 
 ### 3.8 外发授权、模型配置与偏好进 Prompt（00-head）
 
-#### `api` — `00-head.fragment.js:527–544`（18 行，数据）
+#### `api` — `00-head.fragment.js:474–491`（18 行，数据）
 
 ```js
   async function api(path, body, method) {
@@ -2374,7 +2406,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `一次性同意（advice / estimate / chat）` — `00-head.fragment.js:824–833`（10 行，数据）
+#### `一次性同意（advice / estimate / chat）` — `00-head.fragment.js:771–780`（10 行，数据）
 
 ```js
   let selectedProvider = 'deepseek';
@@ -2389,7 +2421,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   // 外发授权只问一次：向导里勾过，之后开关在「我的 → 数据管理」。
 ```
 
-#### `外发总开关 externalConsent 四件套` — `00-head.fragment.js:834–869`（36 行，数据）
+#### `外发总开关 externalConsent 四件套` — `00-head.fragment.js:781–816`（36 行，数据）
 
 ```js
   const EXTERNAL_CONSENT_KEY = 'qingheng.consent.external';
@@ -2430,7 +2462,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `服务商配置表单：captureProvider / showProvider / applySettings / refreshSettings` — `00-head.fragment.js:870–898`（29 行，绑定）
+#### `服务商配置表单：captureProvider / showProvider / applySettings / refreshSettings` — `00-head.fragment.js:817–845`（29 行，绑定）
 
 ```js
   const providerDrafts = {};
@@ -2464,7 +2496,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `长期偏好的读写与去重（readPreferences 等）` — `00-head.fragment.js:88–184`（97 行，数据）
+#### `长期偏好的读写与去重（readPreferences 等）` — `00-head.fragment.js:87–183`（97 行，数据）
 
 ```js
   function preferenceIdFor(text) {
@@ -2566,7 +2598,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `问答相关 localStorage 键` — `00-head.fragment.js:939–944`（6 行，数据）
+#### `问答相关 localStorage 键` — `00-head.fragment.js:869–874`（6 行，数据）
 
 ```js
   // 这三个键也跟随备份走（换手机零丢失）；localStorage 只作为即时缓存。
@@ -2577,7 +2609,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   const BODYWEIGHT_MARK_KEY = 'qingheng.bodyweightMoves';
 ```
 
-#### `collectedAiPlans / schedulePrefsSync` — `00-head.fragment.js:948–961`（14 行，数据）
+#### `collectedAiPlans / schedulePrefsSync` — `00-head.fragment.js:878–891`（14 行，数据）
 
 ```js
   function collectedAiPlans() {
@@ -2592,11 +2624,11 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   /** Debounced fire-and-forget write; a failed sync must never interrupt the user's action. */
   function schedulePrefsSync(patch) {
     try { clearTimeout(prefsSyncTimer); } catch { }
-    prefsSyncTimer = setTimeout(() => { api('/api/prefs', {prefs: patch}).catch(() => { }); }, 400);
-  }
+    prefsSyncTimer = setTimeout(() => {
+      api('/api/prefs', {prefs: patch})
 ```
 
-#### `hydratePrefsFromState` — `00-head.fragment.js:964–1005`（42 行，数据）
+#### `hydratePrefsFromState` — `00-head.fragment.js:898–950`（53 行，数据）
 
 ```js
   function hydratePrefsFromState(data) {
@@ -2612,6 +2644,17 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
       if (Array.isArray(prefs.unhelpfulChats)) localStorage.setItem(CHAT_UNHELPFUL_KEY, JSON.stringify(prefs.unhelpfulChats));
       if (typeof prefs.chatWeb === 'boolean') localStorage.setItem(CHAT_WEB_KEY, prefs.chatWeb ? '1' : '0');
       if (prefs.trainingConsent === true) localStorage.setItem(TRAINING_CONSENT_KEY, '1');
+      // 三餐/加餐划分时刻：随备份恢复，否则换机后回到默认 11:20 / 16:30 / 22:00。
+      if (prefs.mealWindow && typeof prefs.mealWindow === 'object' && !Array.isArray(prefs.mealWindow)) {
+        const saved = prefs.mealWindow;
+        localStorage.setItem(MEAL_WINDOW_KEY, JSON.stringify({
+          lunchFrom: clockPattern.test(saved.lunchFrom) ? saved.lunchFrom : DEFAULT_MEAL_WINDOW.lunchFrom,
+          dinnerFrom: clockPattern.test(saved.dinnerFrom) ? saved.dinnerFrom : DEFAULT_MEAL_WINDOW.dinnerFrom,
+          snackFrom: clockPattern.test(saved.snackFrom) ? saved.snackFrom : DEFAULT_MEAL_WINDOW.snackFrom
+        }));
+      }
+      // 恢复备份后立刻刷新「外观与偏好」的摘要，不等下次重开。
+      if (typeof renderMealWindow === 'function') renderMealWindow();
     if (Array.isArray(prefs.bodyweightMoves)) {
       localStorage.setItem(BODYWEIGHT_MARK_KEY, JSON.stringify(prefs.bodyweightMoves));
       if (typeof loadUserBodyweightMarks === 'function') loadUserBodyweightMarks();
@@ -2643,7 +2686,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `CONFIG_REGISTRY + verifyConfigSync` — `00-head.fragment.js:1006–1027`（22 行，数据）
+#### `CONFIG_REGISTRY + verifyConfigSync` — `00-head.fragment.js:951–978`（28 行，数据）
 
 ```js
   /**
@@ -2656,6 +2699,12 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
     {id: 'preferences', read: () => readPreferenceRows(), fromState: prefs => normalizePreferenceEntries(Array.isArray(prefs.preferences) ? prefs.preferences : [], prefs.preferenceMeta)},
     // 用户手工标记的自重动作名：跟着备份走，换机后同名动作仍然按自重处理。
     {id: 'bodyweightMoves', read: () => { try { return JSON.parse(localStorage.getItem(BODYWEIGHT_MARK_KEY) || '[]'); } catch { return []; } }, fromState: prefs => Array.isArray(prefs.bodyweightMoves) ? prefs.bodyweightMoves : []},
+    // 三餐/加餐的划分时刻（11:20 / 16:30 / 22:00 可改）：以前只写 localStorage，换机就丢。
+    {id: 'mealWindow', read: () => readMealWindow(), fromState: prefs => (prefs.mealWindow && typeof prefs.mealWindow === 'object') ? {
+      lunchFrom: clockPattern.test(prefs.mealWindow.lunchFrom) ? prefs.mealWindow.lunchFrom : DEFAULT_MEAL_WINDOW.lunchFrom,
+      dinnerFrom: clockPattern.test(prefs.mealWindow.dinnerFrom) ? prefs.mealWindow.dinnerFrom : DEFAULT_MEAL_WINDOW.dinnerFrom,
+      snackFrom: clockPattern.test(prefs.mealWindow.snackFrom) ? prefs.mealWindow.snackFrom : DEFAULT_MEAL_WINDOW.snackFrom
+    } : null},
   ];
   /** 启动时对齐一次：本地缓存是当前事实，state.prefs 是随备份走的那份；漂移时以本地为准回写。 */
   function verifyConfigSync() {
@@ -2670,7 +2719,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `cleanupPlanChatEntries` — `00-head.fragment.js:1032–1047`（16 行，数据）
+#### `cleanupPlanChatEntries` — `00-head.fragment.js:983–998`（16 行，数据）
 
 ```js
   async function cleanupPlanChatEntries() {
@@ -2717,7 +2766,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-### 3.10 本地规则引擎 ①：一句话识别成草稿卡（60-training-copy）
+### 3.10 本地规则引擎 ①：一句话识别成草稿卡（60-training-copy / 42-diet-domain）
 
 #### `renderTrainingDraft` — `60-training-copy.fragment.js:9–28`（20 行，视图）
 
@@ -2771,7 +2820,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
     const planned = /(打算|计划|准备|明天|后天|下周|要不要|该不该|想做)/.test(raw);
 
     // --- plain measurements ---------------------------------------------------------------------
-    const weight = raw.match(/(\d{2,3}(?:\.\d)?)\s*(?:kg|公斤|千克)/);
+    const weight = raw.match(/(\d{2,3}(?:\.\d)?)\s*(?:kg|公斤|千克)/) || raw.match(/(?:体重|称了|称重|重量)\s*(?:是|有|为|[:：])?\s*(\d{2,3}(?:\.\d)?)/);
     if (weight && /(体重|称了|称重|重量)/.test(raw) && !/(跑了|跑步|卧推|深蹲|硬拉|引体)/.test(raw)) {
       const value = Number(weight[1]);
       if (value >= 20 && value <= 400) return {kind: 'weight', date, rows: [{label: '体重', value: value + ' kg'}], missing: [], payload: {weight: value}};
@@ -2842,7 +2891,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `parseMealDraft` — `60-training-copy.fragment.js:133–162`（30 行，规则）
+#### `parseMealDraft` — `42-diet-domain.fragment.js:523–552`（30 行，规则）
 
 ```js
   function parseMealDraft(text, baseDate) {
@@ -2877,7 +2926,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `draftSummary` — `60-training-copy.fragment.js:164–167`（4 行，文案）
+#### `draftSummary` — `60-training-copy.fragment.js:130–133`（4 行，文案）
 
 ```js
   function draftSummary(draft) {
@@ -2886,16 +2935,16 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-### 3.11 本地规则引擎 ②：草稿确认后写库（70-rest）
+### 3.11 本地规则引擎 ②：草稿确认后写库（68-training-log / 45-diet-ui / 10-rich-answer）
 
-#### `pendingDraft / draftUndo 状态` — `70-rest.fragment.js:2775–2776`（2 行，数据）
+#### `pendingDraft / draftUndo 状态` — `70-rest.fragment.js:659–660`（2 行，数据）
 
 ```js
   // ---- Generic draft: recognise -> confirm -> write -> undo ----------------------------------------
   let pendingDraft = null, draftUndo = null;
 ```
 
-#### `showTrainingDraft` — `70-rest.fragment.js:2777–2780`（4 行，视图）
+#### `showTrainingDraft` — `68-training-log.fragment.js:1447–1450`（4 行，视图）
 
 ```js
   function showTrainingDraft(draft) {
@@ -2904,7 +2953,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `openMealDraft` — `70-rest.fragment.js:2782–2798`（17 行，视图）
+#### `openMealDraft` — `45-diet-ui.fragment.js:301–317`（17 行，视图）
 
 ```js
   function openMealDraft(draft) {
@@ -2926,7 +2975,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `applyDraft` — `70-rest.fragment.js:2803–2822`（20 行，数据）
+#### `applyDraft` — `10-rich-answer.fragment.js:845–864`（20 行，数据）
 
 ```js
   async function applyDraft(draft) {
@@ -2951,9 +3000,9 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-### 3.12 本地规则引擎 ③：离线建议与体检（60-training-copy）
+### 3.12 本地规则引擎 ③：离线建议与体检（42-diet-domain / 45-diet-ui）
 
-#### `relaxDayInfoFor` — `60-training-copy.fragment.js:182–221`（40 行，规则）
+#### `relaxDayInfoFor` — `42-diet-domain.fragment.js:250–289`（40 行，规则）
 
 ```js
   function relaxDayInfoFor(date) {
@@ -2998,7 +3047,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `dailyCheck` — `60-training-copy.fragment.js:222–327`（106 行，计算）
+#### `dailyCheck` — `42-diet-domain.fragment.js:290–395`（106 行，计算）
 
 ```js
   function dailyCheck(input) {
@@ -3109,7 +3158,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `plateauFromWeekly` — `60-training-copy.fragment.js:333–340`（8 行，计算）
+#### `plateauFromWeekly` — `60-training-copy.fragment.js:140–147`（8 行，计算）
 
 ```js
   function plateauFromWeekly(weekly) {
@@ -3122,7 +3171,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `localCoachLine` — `60-training-copy.fragment.js:343–346`（4 行，文案）
+#### `localCoachLine` — `60-training-copy.fragment.js:150–153`（4 行，文案）
 
 ```js
   function localCoachLine(check) {
@@ -3131,7 +3180,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `dietAudit` — `60-training-copy.fragment.js:350–381`（32 行，计算）
+#### `dietAudit` — `42-diet-domain.fragment.js:398–429`（32 行，计算）
 
 ```js
   function dietAudit(days) {
@@ -3168,7 +3217,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `weeklyWeightMeans` — `60-training-copy.fragment.js:383–401`（19 行，计算）
+#### `weeklyWeightMeans` — `60-training-copy.fragment.js:156–174`（19 行，计算）
 
 ```js
   function weeklyWeightMeans() {
@@ -3192,7 +3241,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `weekDetailHtml` — `60-training-copy.fragment.js:414–433`（20 行，视图）
+#### `weekDetailHtml` — `60-training-copy.fragment.js:187–206`（20 行，视图）
 
 ```js
   function weekDetailHtml(day, plan) {
@@ -3217,7 +3266,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `renderDailyCheck` — `60-training-copy.fragment.js:436–470`（35 行，视图）
+#### `renderDailyCheck` — `45-diet-ui.fragment.js:617–653`（37 行，视图）
 
 ```js
   function renderDailyCheck() {
@@ -3227,7 +3276,9 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
     const habit = habitRowFor(activeDate) || {};
     const profile = effectiveProfileForDate(activeDate);
     const range = intakeRangeForDate(activeDate);
-    const check = dailyCheck({meals, habit, range,
+    // 放松日是当日免除超标扣分的唯一依据：漏传它会让「本周 1/1 放松日」只在文案里存在。
+    const relaxInfo = typeof relaxDayInfoFor === 'function' ? relaxDayInfoFor(activeDate) : {relax: false};
+    const check = dailyCheck({meals, habit, range, relax: relaxInfo.relax === true,
       proteinMin: number(profile.proteinMin), proteinMax: number(profile.proteinMax),
       fatMin: number(profile.fatMin), fatMax: number(profile.fatMax)});
     if (tag) {
@@ -3241,7 +3292,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
       return `<div class="check-cap ${level}"><span class="check-cap-name">${esc(item.label)}</span>`
         + `<span class="check-cap-track"><span class="check-cap-fill" style="width:${pct}%"></span></span></div>`;
     }).join('') + '</div>'
-      + '<div hidden>' + `<p class="check-verdict">${esc(check.verdict)}</p>`;
+      + '<div hidden>' + `<p class="check-verdict">${esc(check.verdict)}</p>` + '</div>';
     // 结论不再单独占一行：并进状态胶囊，和热量/宏量提示按优先级轮播。
     TODAY_SIGNALS.check = check.verdict || '';
     if (typeof renderTodayAction === 'function') renderTodayAction();
@@ -3257,7 +3308,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `adviceBusy` — `60-training-copy.fragment.js:1369–1374`（6 行，视图）
+#### `adviceBusy` — `60-training-copy.fragment.js:1144–1149`（6 行，视图）
 
 ```js
   function adviceBusy(container) {
@@ -3268,7 +3319,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `refreshAdvice` — `60-training-copy.fragment.js:1375–1398`（24 行，数据）
+#### `refreshAdvice` — `60-training-copy.fragment.js:1150–1173`（24 行，数据）
 
 ```js
   async function refreshAdvice() {
@@ -3297,9 +3348,9 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-### 3.13 本地规则引擎 ④：餐食估算（70-rest）
+### 3.13 本地规则引擎 ④：餐食估算（45-diet-ui）
 
-#### `estimateInputNames` — `70-rest.fragment.js:1992–1998`（7 行，规则）
+#### `estimateInputNames` — `45-diet-ui.fragment.js:63–69`（7 行，规则）
 
 ```js
   function estimateInputNames(value) {
@@ -3311,7 +3362,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `localFoodEstimate` — `70-rest.fragment.js:2004–2054`（51 行，计算）
+#### `localFoodEstimate` — `45-diet-ui.fragment.js:12–62`（51 行，计算）
 
 ```js
   function localFoodEstimate(value) {
@@ -3367,9 +3418,9 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-### 3.14 智能教练 ①：AI 排今天（70-rest）
+### 3.14 智能教练 ①：AI 排今天（80-ai-chat）
 
-#### `aiPlanStore` — `70-rest.fragment.js:314–321`（8 行，数据）
+#### `aiPlanStore` — `80-ai-chat.fragment.js:568–575`（8 行，数据）
 
 ```js
   function aiPlanStore(date, value) {
@@ -3382,7 +3433,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `aiPlanSets` — `70-rest.fragment.js:323–328`（6 行，计算）
+#### `aiPlanSets` — `80-ai-chat.fragment.js:577–582`（6 行，计算）
 
 ```js
   function aiPlanSets(item) {
@@ -3393,7 +3444,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `planItemMinutes` — `70-rest.fragment.js:335–343`（9 行，计算）
+#### `planItemMinutes` — `80-ai-chat.fragment.js:583–591`（9 行，计算）
 
 ```js
   function planItemMinutes(item) {
@@ -3407,7 +3458,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `planMinutes` — `70-rest.fragment.js:345–348`（4 行，计算）
+#### `planMinutes` — `80-ai-chat.fragment.js:593–596`（4 行，计算）
 
 ```js
   function planMinutes(items) {
@@ -3416,7 +3467,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `effortSignal` — `70-rest.fragment.js:514–530`（17 行，规则）
+#### `effortSignal` — `80-ai-chat.fragment.js:601–617`（17 行，规则）
 
 ```js
   function effortSignal() {
@@ -3438,28 +3489,31 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `planWeightFor` — `70-rest.fragment.js:640–655`（16 行，规则）
+#### `planWeightFor` — `80-ai-chat.fragment.js:652–670`（19 行，规则）
 
 ```js
   function planWeightFor(row) {
     const raw = Number(row && row.weight);
     if (Number.isFinite(raw) && raw > 0) {
+      const planned = typeof plannedWeightFor === "function" ? plannedWeightFor(row && row.name) : null;
+      // 有同名历史时以本地渐进规则为准：模型看不到 14 天以前的记录，会凭感觉报更高的数。
+      if (planned && planned.source === "log" && Number(planned.weight) > 0) return {weight: planned.weight, source: "log", weightApprox: false};
       const kg = typeof loadableWeightKg === "function" ? loadableWeightKg(row.name, raw) : raw;
-      return {weight: kg, source: "model"};
+      return {weight: kg, source: "model", weightApprox: !(planned && planned.source === "log")};
     }
     const planned = typeof plannedWeightFor === "function" ? plannedWeightFor(row && row.name) : null;
-    if (planned && Number(planned.weight) > 0) return {weight: planned.weight, source: planned.source};
+    if (planned && Number(planned.weight) > 0) return {weight: planned.weight, source: planned.source, weightApprox: planned.source !== "log"};
     // 推断不出来时按器械给保守起步值（与 38 号周计划同一套：杠铃 40 / 哑铃 8 / 器械 20 / 其它 10）。
     // 以前这里会留空，AI 排出来的配重动作到了保存校验就被「配重动作还要填负重」拦住整份清单（2026-11-23 用户报）。
     const bodyweight = typeof isBodyweightMove === "function" && isBodyweightMove(row && row.name);
-    if (bodyweight) return {weight: null, source: "bodyweight"};
+    if (bodyweight) return {weight: null, source: "bodyweight", weightApprox: false};
     const gear = typeof exerciseEquip === "function" ? exerciseEquip(row && row.name) : "";
     const START = {barbell: 40, dumbbell: 8, machine: 20};
-    return {weight: START[gear] || 10, source: "gear"};
+    return {weight: START[gear] || 10, source: "gear", weightApprox: true};
   }
 ```
 
-#### `planItemFromRow` — `70-rest.fragment.js:656–672`（17 行，数据）
+#### `planItemFromRow` — `80-ai-chat.fragment.js:671–687`（17 行，数据）
 
 ```js
   function planItemFromRow(row) {
@@ -3470,7 +3524,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
       reps: Number(row.reps) > 0 ? Math.round(Number(row.reps)) : 0,
       weight: guess.weight,
       weightSource: guess.source,
-      weightApprox: guess.source === "gear" || guess.source === "family" || guess.source === "inferred",
+      weightApprox: guess.weightApprox === true || guess.source === "gear" || guess.source === "family" || guess.source === "inferred",
       distanceKm: Number(row.distanceKm) > 0 ? Number(row.distanceKm) : null,
       durationMin: Number(row.durationMin) > 0 ? Number(row.durationMin) : null,
       reason: String(row.reason || "").slice(0, 60),
@@ -3481,7 +3535,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `partialPlanRows` — `70-rest.fragment.js:674–702`（29 行，规则）
+#### `partialPlanRows` — `80-ai-chat.fragment.js:1023–1051`（29 行，规则）
 
 ```js
   function partialPlanRows(text) {
@@ -3515,7 +3569,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `parseAiPlanReply` — `70-rest.fragment.js:704–728`（25 行，规则）
+#### `parseAiPlanReply` — `80-ai-chat.fragment.js:689–713`（25 行，规则）
 
 ```js
   function parseAiPlanReply(reply) {
@@ -3545,7 +3599,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `compilePlanContext` — `70-rest.fragment.js:733–767`（35 行，计算）
+#### `compilePlanContext` — `80-ai-chat.fragment.js:718–752`（35 行，计算）
 
 ```js
   function compilePlanContext(date) {
@@ -3585,7 +3639,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `validatePlanAgainstContext` — `70-rest.fragment.js:772–793`（22 行，校验）
+#### `validatePlanAgainstContext` — `80-ai-chat.fragment.js:757–778`（22 行，校验）
 
 ```js
   function validatePlanAgainstContext(plan, context) {
@@ -3612,7 +3666,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `askAiPlan` — `70-rest.fragment.js:794–975`（182 行，数据）
+#### `askAiPlan` — `80-ai-chat.fragment.js:779–960`（182 行，数据）
 
 ```js
   async function askAiPlan(button) {
@@ -3799,7 +3853,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `installAiPlan` — `70-rest.fragment.js:976–998`（23 行，绑定）
+#### `installAiPlan` — `80-ai-chat.fragment.js:961–983`（23 行，绑定）
 
 ```js
   function installAiPlan() {
@@ -3827,7 +3881,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `renderAiPlan` — `70-rest.fragment.js:627–629`（3 行，视图）
+#### `renderAiPlan` — `80-ai-chat.fragment.js:639–641`（3 行，视图）
 
 ```js
   function renderAiPlan() {
@@ -3835,7 +3889,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `syncAiPlanControls` — `70-rest.fragment.js:613–625`（13 行，视图）
+#### `syncAiPlanControls` — `80-ai-chat.fragment.js:625–637`（13 行，视图）
 
 ```js
   function syncAiPlanControls() {
@@ -3853,9 +3907,9 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-### 3.15 智能教练 ②：训练建议窗口（问答页第二分段，70-rest）
+### 3.15 智能教练 ②：训练建议窗口（问答页第二分段，80-ai-chat / 25-today-hub）
 
-#### `loadTodayAdvice` — `70-rest.fragment.js:2286–2304`（19 行，数据）
+#### `loadTodayAdvice` — `25-today-hub.fragment.js:107–125`（19 行，数据）
 
 ```js
   async function loadTodayAdvice() {
@@ -3879,7 +3933,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `trainingInsights` — `70-rest.fragment.js:2310–2334`（25 行，计算）
+#### `trainingInsights` — `80-ai-chat.fragment.js:989–1013`（25 行，计算）
 
 ```js
   function trainingInsights() {
@@ -3909,7 +3963,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `renderTrainingInsights` — `70-rest.fragment.js:2336–2342`（7 行，视图）
+#### `renderTrainingInsights` — `80-ai-chat.fragment.js:1015–1021`（7 行，视图）
 
 ```js
   function renderTrainingInsights() {
@@ -3921,7 +3975,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `installTrainingAdvice` — `70-rest.fragment.js:2345–2414`（70 行，绑定）
+#### `installTrainingAdvice` — `80-ai-chat.fragment.js:1054–1123`（70 行，绑定）
 
 ```js
   function installTrainingAdvice() {
@@ -3998,7 +4052,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
 
 ### 3.16 智能教练 ③：训练建议里的可勾选执行清单（60-training-copy）
 
-#### `renderAdviceOrder` — `60-training-copy.fragment.js:792–907`（116 行，视图）
+#### `renderAdviceOrder` — `60-training-copy.fragment.js:529–644`（116 行，视图）
 
 ```js
   function renderAdviceOrder() {
@@ -4121,7 +4175,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
 
 ### 3.17 智能教练 ④：周计划生成后的「教练小结」（1.5.37，60-training-copy）
 
-#### `planDayLabels` — `60-training-copy.fragment.js:1057–1067`（11 行，视图）
+#### `planDayLabels` — `60-training-copy.fragment.js:794–804`（11 行，视图）
 
 ```js
   function planDayLabels(days) {
@@ -4137,7 +4191,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `planQualityLine` — `60-training-copy.fragment.js:1036–1055`（20 行，视图）
+#### `planQualityLine` — `60-training-copy.fragment.js:773–792`（20 行，视图）
 
 ```js
   function planQualityLine(plan) {
@@ -4162,7 +4216,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `planWhyBadgeHtml` — `60-training-copy.fragment.js:1072–1084`（13 行，视图）
+#### `planWhyBadgeHtml` — `60-training-copy.fragment.js:809–821`（13 行，视图）
 
 ```js
   function planWhyBadgeHtml(plan) {
@@ -4180,7 +4234,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `showCoachSummary` — `60-training-copy.fragment.js:1093–1112`（20 行，交互）
+#### `showCoachSummary` — `60-training-copy.fragment.js:830–849`（20 行，交互）
 
 ```js
   function showCoachSummary(prefs, plan) {
@@ -4294,9 +4348,9 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-### 3.19 偏好写回：问答里的一句话变成长期偏好（70-rest）
+### 3.19 偏好写回：问答里的一句话变成长期偏好（90-trends-settings）
 
-#### `偏好编辑器（preferenceMetaText … installPreferences）` — `70-rest.fragment.js:2881–2972`（92 行，绑定）
+#### `偏好编辑器（preferenceMetaText … installPreferences）` — `90-trends-settings.fragment.js:286–382`（97 行，绑定）
 
 ```js
   function preferenceMetaText(row) {
@@ -4304,11 +4358,13 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
     const date = row.updatedAt ? row.updatedAt.slice(0, 10) : '';
     return source + (date ? ' · ' + date : '');
   }
+
   function syncPreferenceEditor() {
     const add = $('#preference-add'), cancel = $('#preference-cancel');
     if (add) add.textContent = editingPreferenceIndex >= 0 ? '保存修改' : '记住这条';
     if (cancel) cancel.hidden = editingPreferenceIndex < 0;
   }
+
   function resetPreferenceEditor() {
     editingPreferenceIndex = -1;
     const input = $('#preference-input'), feedback = $('#preference-feedback');
@@ -4317,6 +4373,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
     if (feedback) feedback.textContent = '';
     syncPreferenceEditor();
   }
+
   function beginPreferenceEdit(index) {
     const rows = readPreferenceRows();
     const row = rows[index];
@@ -4333,6 +4390,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
     setTimeout(() => {if (document.activeElement !== input) input.focus({preventScroll: true}); align();}, 140);
     setTimeout(align, 460);
   }
+
   function renderPreferences() {
     const rows = readPreferenceRows();
     const box = $('#preference-list'), tag = $('#preference-count'), hub = $('#hub-summary-prefs');
@@ -4344,6 +4402,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
       : '<p class="empty-note">还没有偏好。写一句「不吃香菜」或「早餐固定两个鸡蛋加豆浆」，之后的估算与建议都会避开它。</p>';
     syncPreferenceEditor();
   }
+
   function installPreferences() {
     const add = $('#preference-add'), input = $('#preference-input'), feedback = $('#preference-feedback');
     if (!add || !input || add.dataset.bound) return;
@@ -4393,7 +4452,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `addPreferenceFromChat` — `70-rest.fragment.js:2973–2984`（12 行，数据）
+#### `addPreferenceFromChat` — `90-trends-settings.fragment.js:384–395`（12 行，数据）
 
 ```js
   function addPreferenceFromChat(record) {
@@ -5018,6 +5077,17 @@ const chatNativeBody=(body,image)=>({
 问答相关分支：`/api/connection-check`、`/api/key-info`、`/api/usage`、`/api/balance`、`/api/settings`、`/api/estimate`、`/api/estimate/stream`、`/api/advice`、`/api/context-preview`、`/api/chat`、`/api/chat/stream`、`/api/chatlog`(GET/POST/DELETE)、`/api/chatlog/{id}`。
 
 ```java
+        String text = optionalText(habit, "training").trim();
+        if (text.equalsIgnoreCase("true")) return "已训练";
+        if (text.equalsIgnoreCase("false")) return "休息日";
+        return text.isEmpty() ? UNRECORDED : cell(text);
+    }
+
+    private static String habitNumber(JSONObject habit, String key, String unit) {
+        String value = mdNumber(habit.opt(key));
+        return DASH.equals(value) ? UNRECORDED : value + " " + unit;
+    }
+
     private Object route(String path, String method, JSONObject b) throws Exception {
         boolean get = "GET".equals(method), post = "POST".equals(method), del = "DELETE".equals(method);
         if (get && (path.equals("/api/state") || path.equals("/api/export"))) return snapshot();
@@ -5111,20 +5181,9 @@ const chatNativeBody=(body,image)=>({
         if (path.equals("/api/chatlog")) {
             if (get) return new JSONArray(state.getJSONArray("chats").toString());
             if (del) return clearChatLog();
-            if (post) return appendChatLog(b);
-        }
-        if (post && path.equals("/api/notification-test")) return notificationTest();
-        if (path.equals("/api/health-connect/status") && get) return healthConnectStatus();
-        if (path.equals("/api/health-connect/sync") && post) return healthConnectSync(b);
-        if (path.equals("/api/notification-permission")) {
-            if (get) return notificationPermissionState();
-            if (post) return notificationPermissionStateAsync();
-        }
-        if ((post || get) && path.equals("/api/export-markdown")) return markdownExport();
-        throw fail("不支持的 API 路径或方法");
 ```
 
-#### `chatReply(b) —— 缓冲回答入口（重载 1/3）` — `MainActivity.java:2335–2337`（3 行）
+#### `chatReply(b) —— 缓冲回答入口（重载 1/3）` — `MainActivity.java:2369–2371`（3 行）
 
 只有一行：转发到带 sink 的重载。
 
@@ -5134,7 +5193,7 @@ const chatNativeBody=(body,image)=>({
     }
 ```
 
-#### `chatReply(b, sink) —— 流式回答入口（重载 2/3）` — `MainActivity.java:2428–2430`（3 行）
+#### `chatReply(b, sink) —— 流式回答入口（重载 2/3）` — `MainActivity.java:2462–2464`（3 行）
 
 同上，`think` 传 null。
 
@@ -5144,7 +5203,7 @@ const chatNativeBody=(body,image)=>({
     }
 ```
 
-#### `chatReply(b, sink, think) —— 问答服务端实现（重载 3/3，全文）` — `MainActivity.java:2433–2580`（148 行）
+#### `chatReply(b, sink, think) —— 问答服务端实现（重载 3/3，全文）` — `MainActivity.java:2467–2614`（148 行）
 
 入参校验（问题 2000 字、history ≤20 条且只收 user/assistant）→ `consent()` 取模型 → 视觉模型换 model 并组多模态 content → `focus:"plan"` 走 `planSystemPrompt()` 否则 `chatSystemPrompt()` → 快档追加「最多 3 句」并只带 3 天上下文 → 本地库摘要 → `focus:"training"` 换窄指令 → 联网检索（DeepSeek Search 优先，其余走多引擎）→ 相关性过滤 → 流式或缓冲 → 空回答一律拒收。
 
@@ -5304,12 +5363,12 @@ const chatNativeBody=(body,image)=>({
 页面在回答途中重载时，delta 先攒在这里，随下一个事件一起发，避免气泡缺一段。
 
 ```java
-    /** Text that could not be delivered yet, kept per stream so nothing silently disappears. */
-    private final StringBuilder streamPending = new StringBuilder();
-    private String streamPendingId = "";
+    }
+
+    /** Streaming estimate: the page shows the partial JSON (food names) while the model writes. */
 ```
 
-#### `startChatStream —— 起一个 daemon 线程跑 chatReply 并把 delta 推进页面` — `MainActivity.java:2344–2361`（18 行）
+#### `startChatStream —— 起一个 daemon 线程跑 chatReply 并把 delta 推进页面` — `MainActivity.java:2378–2395`（18 行）
 
 立即返回 `{started, streamId}`；WebView 触碰全部回到 UI 线程。
 
@@ -5334,7 +5393,7 @@ const chatNativeBody=(body,image)=>({
     }
 ```
 
-#### `pushChatEvent —— delta/think/done/error 事件推给 window.__qinghengChat` — `MainActivity.java:2400–2425`（26 行）
+#### `pushChatEvent —— delta/think/done/error 事件推给 window.__qinghengChat` — `MainActivity.java:2434–2459`（26 行）
 
 只带 `streamId/kind/text/webSearch`，不带密钥与配置。
 
@@ -5367,7 +5426,7 @@ const chatNativeBody=(body,image)=>({
     }
 ```
 
-#### `startEstimateStream —— 餐食估算是流式版本` — `MainActivity.java:2364–2380`（17 行）
+#### `startEstimateStream —— 餐食估算是流式版本` — `MainActivity.java:2398–2414`（17 行）
 
 同一模式：daemon 线程 + `pushEstimateEvent`，页面先看到食物名。
 
@@ -5391,7 +5450,7 @@ const chatNativeBody=(body,image)=>({
     }
 ```
 
-#### `pushEstimateEvent —— 估算事件推给 window.__qinghengEstimate` — `MainActivity.java:2383–2393`（11 行）
+#### `pushEstimateEvent —— 估算事件推给 window.__qinghengEstimate` — `MainActivity.java:2417–2427`（11 行）
 
 kind = delta / done / error。
 
@@ -5411,7 +5470,7 @@ kind = delta / done / error。
 
 ### 4.2 上下文打包：问答与训练清单的具体字段
 
-#### `chatDataContextCompact —— 快档上下文（最近 3 天餐食 + 7 天训练）` — `MainActivity.java:3081–3102`（22 行）
+#### `chatDataContextCompact —— 快档上下文（最近 3 天餐食 + 7 天训练）` — `MainActivity.java:3115–3136`（22 行）
 
 只给短回答需要的东西：目标区间、`trainedOnSelectedDate`、3 天餐食、每日汇总。
 
@@ -5440,7 +5499,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `chatDataContext —— 深档上下文（近 14 天全量记录 + 身体 + 训练 + 锚点）` — `MainActivity.java:3104–3170`（67 行）
+#### `chatDataContext —— 深档上下文（近 14 天全量记录 + 身体 + 训练 + 锚点）` — `MainActivity.java:3138–3204`（67 行）
 
 目标区间、goal、anchors、身体最新值/BMI/周均体重、近 7 天训练与周容量、今日油勺、近 14 天 meals/measurements/habits，并附 `recordPolicy`（缺数据≠0）。
 
@@ -5514,7 +5573,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `numericWindow —— 按日期窗口取记录（每条 ≤200 条）` — `MainActivity.java:3184–3211`（28 行）
+#### `numericWindow —— 按日期窗口取记录（每条 ≤200 条）` — `MainActivity.java:3218–3245`（28 行）
 
 只保留数字字段；meals 额外带逐食物明细（按 kcal 降序、最多 8 条）。
 
@@ -5549,7 +5608,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `mealItemsForPrompt —— 每条餐食的逐食物行（name/grams/kcal）` — `MainActivity.java:3214–3235`（22 行）
+#### `mealItemsForPrompt —— 每条餐食的逐食物行（name/grams/kcal）` — `MainActivity.java:3248–3269`（22 行）
 
 让回答能点名到具体食物，超出 8 条时补一行「另有 N 项未列出」。
 
@@ -5578,7 +5637,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `analysisDate —— 分析日期校验（缺省取今天）` — `MainActivity.java:3172–3176`（5 行）
+#### `analysisDate —— 分析日期校验（缺省取今天）` — `MainActivity.java:3206–3210`（5 行）
 
 非法日期直接 `fail`，不做猜测。
 
@@ -5590,7 +5649,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `chatSystemPrompt —— 问答系统提示词 = Prompts.chat() + 本地库引用指令` — `MainActivity.java:2756–2758`（3 行）
+#### `chatSystemPrompt —— 问答系统提示词 = Prompts.chat() + 本地库引用指令` — `MainActivity.java:2790–2792`（3 行）
 
 库只在页面传了 `library` 时追加。
 
@@ -5600,7 +5659,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `planSystemPrompt —— 训练清单系统提示词（只出 JSON）` — `MainActivity.java:2763–2774`（12 行）
+#### `planSystemPrompt —— 训练清单系统提示词（只出 JSON）` — `MainActivity.java:2797–2808`（12 行）
 
 与问答人设分开：清单是结构化输出，不能和「先给结论、最多 3 句」共存。
 
@@ -5619,7 +5678,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `trainedOn —— 某天算不算训练日` — `MainActivity.java:2928–2945`（18 行）
+#### `trainedOn —— 某天算不算训练日` — `MainActivity.java:2962–2979`（18 行）
 
 `true` 有名字动作 / `false` 有行无动作 / `null` 没有这一天的行。
 
@@ -5644,7 +5703,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `weeklyWeightMeans —— 按 ISO 周的体重均值` — `MainActivity.java:2953–2975`（23 行）
+#### `weeklyWeightMeans —— 按 ISO 周的体重均值` — `MainActivity.java:2987–3009`（23 行）
 
 深档上下文与周报共用。
 
@@ -5674,7 +5733,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `exerciseVolumeKg —— 单动作容量（逐组优先）` — `MainActivity.java:2980–2997`（18 行）
+#### `exerciseVolumeKg —— 单动作容量（逐组优先）` — `MainActivity.java:3014–3031`（18 行）
 
 训练上下文与周容量共用；旧记录才退回 `sets×reps×weight`。
 
@@ -5699,7 +5758,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `trainingLog —— 最近 N 天训练摘要` — `MainActivity.java:3000–3030`（31 行）
+#### `trainingLog —— 最近 N 天训练摘要` — `MainActivity.java:3034–3064`（31 行）
 
 日期 + 模板 + 动作名 + 容量；前端逐组口径与这里可能不同（见附录 B）。
 
@@ -5737,7 +5796,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `weeklyVolumeByExercise —— 按动作按 ISO 周的容量` — `MainActivity.java:3033–3065`（33 行）
+#### `weeklyVolumeByExercise —— 按动作按 ISO 周的容量` — `MainActivity.java:3067–3099`（33 行）
 
 近 14 天，用于训练建议里的「停滞」判断。
 
@@ -5777,7 +5836,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `oilSpoonsOn —— 当天烹调用油勺数` — `MainActivity.java:3068–3078`（11 行）
+#### `oilSpoonsOn —— 当天烹调用油勺数` — `MainActivity.java:3102–3112`（11 行）
 
 饮食上下文的一部分。
 
@@ -5795,7 +5854,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `mealCount —— 当天餐食条数` — `MainActivity.java:3267–3275`（9 行）
+#### `mealCount —— 当天餐食条数` — `MainActivity.java:3301–3309`（9 行）
 
 「未记录」与「摄入 0」在 Prompt 里必须能区分。
 
@@ -5811,7 +5870,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `dailyNutrition —— 逐日营养汇总（窗口内）` — `MainActivity.java:3277–3291`（15 行）
+#### `dailyNutrition —— 逐日营养汇总（窗口内）` — `MainActivity.java:3311–3325`（15 行）
 
 缺宏量不计 0，缺就缺。
 
@@ -5833,7 +5892,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `storedAnchorsInternal —— 用户自维护的估算锚点` — `MainActivity.java:2884–2888`（5 行）
+#### `storedAnchorsInternal —— 用户自维护的估算锚点` — `MainActivity.java:2918–2922`（5 行）
 
 锚点优先于模型的记忆，问答与建议都带。
 
@@ -5847,7 +5906,7 @@ kind = delta / done / error。
 
 ### 4.3 联网检索（只在 deep 档且开关打开时）
 
-#### `searchQueries —— 用小模型把问题改写成最多 3 条检索词` — `MainActivity.java:2586–2612`（27 行）
+#### `searchQueries —— 用小模型把问题改写成最多 3 条检索词` — `MainActivity.java:2620–2646`（27 行）
 
 失败退回原问题，检索照做。
 
@@ -5881,7 +5940,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `searchAll —— 多引擎并发检索并合并` — `MainActivity.java:2631–2658`（28 行）
+#### `searchAll —— 多引擎并发检索并合并` — `MainActivity.java:2665–2692`（28 行）
 
 返回 `results/tried/via/connected`。
 
@@ -5916,7 +5975,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `searchQuery —— 单引擎检索与解析` — `MainActivity.java:2666–2680`（15 行）
+#### `searchQuery —— 单引擎检索与解析` — `MainActivity.java:2700–2714`（15 行）
 
 限速与超时在这一层。
 
@@ -5938,7 +5997,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `relevantResults —— 本地相关性过滤` — `MainActivity.java:2688–2707`（20 行）
+#### `relevantResults —— 本地相关性过滤` — `MainActivity.java:2722–2741`（20 行）
 
 与问题/检索词无关的条目全部剔除；DeepSeek Search 已重排则跳过。
 
@@ -5965,7 +6024,7 @@ kind = delta / done / error。
     }
 ```
 
-#### `webContext —— 检索结果转成一条系统消息` — `MainActivity.java:2727–2754`（28 行）
+#### `webContext —— 检索结果转成一条系统消息` — `MainActivity.java:2761–2788`（28 行）
 
 带编号，让模型能标注来源；检索为空时明确「不要引用网页」。
 
@@ -6484,7 +6543,7 @@ public final class WebSearch {
 
 ### 4.4 今天页建议：入参、结构化校验与历史
 
-#### `contextPreview —— /api/context-preview：不发请求也能看到「将要发送的内容」` — `MainActivity.java:3993–4002`（10 行）
+#### `contextPreview —— /api/context-preview：不发请求也能看到「将要发送的内容」` — `MainActivity.java:4027–4036`（10 行）
 
 复用真实请求的同一套 builder，所以预览不会漂移。
 
@@ -6501,7 +6560,7 @@ public final class WebSearch {
     }
 ```
 
-#### `preferenceSuffix —— 长期偏好拼进系统提示词` — `MainActivity.java:4005–4017`（13 行）
+#### `preferenceSuffix —— 长期偏好拼进系统提示词` — `MainActivity.java:4039–4051`（13 行）
 
 最多 20 条、每条 60 字、总长封顶 700；要求不复述清单。
 
@@ -6521,7 +6580,7 @@ public final class WebSearch {
     }
 ```
 
-#### `advice —— 今天页建议（本地 or 外发）` — `MainActivity.java:4018–4038`（21 行）
+#### `advice —— 今天页建议（本地 or 外发）` — `MainActivity.java:4052–4072`（21 行）
 
 `useAI:false` 直接让前端走离线；`useAI:true` 走 `adviceInput` → `chat(...)`（显式关思考）→ 解析 → 落 `adviceHistory`。
 
@@ -6549,7 +6608,7 @@ public final class WebSearch {
     }
 ```
 
-#### `adviceInput —— 建议的完整入参` — `MainActivity.java:4187–4216`（30 行）
+#### `adviceInput —— 建议的完整入参` — `MainActivity.java:4201–4230`（30 行）
 
 profile targets + 锚点 + 当日实测总量 + 近 7 天汇总 + 近 25 条餐食 + 当天明细。
 
@@ -6586,7 +6645,7 @@ profile targets + 锚点 + 当日实测总量 + 近 7 天汇总 + 近 25 条餐�
     }
 ```
 
-#### `adviceBody —— 建议用的身体上下文` — `MainActivity.java:4219–4270`（52 行）
+#### `adviceBody —— 建议用的身体上下文` — `MainActivity.java:4233–4284`（52 行）
 
 身高/年龄/最新体重/14 天体重变化 + 今天训练摘要；**不含身份与自由文本**。
 
@@ -6645,39 +6704,19 @@ profile targets + 锚点 + 当日实测总量 + 近 7 天汇总 + 近 25 条餐�
     }
 ```
 
-#### `adviceFromReply —— 建议结构化输出的本地校验` — `MainActivity.java:4092–4116`（25 行）
+#### `adviceFromReply —— 建议结构化输出的本地校验` — `MainActivity.java:4126–4130`（5 行）
 
 `{verdict, actions}`：verdict 截 60 字、actions 最多 2 条各截 40 字；解析失败退回按行拆的散文。
 
 ```java
     private static JSONArray adviceFromReply(String reply) {
-        String text = reply == null ? "" : reply.trim();
-        int start = text.indexOf('{');
-        int end = text.lastIndexOf('}');
-        if (start < 0 || end <= start) return adviceMessages(text);
-        try {
-            JSONObject obj = new JSONObject(text.substring(start, end + 1));
-            String verdict = clipAdvice(obj.optString("verdict", ""), 60);
-            JSONArray raw = obj.optJSONArray("actions");
-            java.util.List<String> actions = new java.util.ArrayList<>();
-            if (raw != null) {
-                for (int i = 0; i < raw.length() && actions.size() < 2; i++) {
-                    String item = clipAdvice(String.valueOf(raw.opt(i) == null ? "" : raw.opt(i)), 40);
-                    if (!item.isEmpty()) actions.add(item);
-                }
-            }
-            if (verdict.isEmpty() && actions.isEmpty()) return adviceMessages(text);
-            JSONArray out = new JSONArray();
-            if (!verdict.isEmpty()) out.put(verdict);
-            for (String action : actions) out.put(action);
-            return out.length() > 0 ? out : adviceMessages(text);
-        } catch (Exception ignored) {
-            return adviceMessages(text);
-        }
+        JSONArray out = new JSONArray();
+        for (String line : AdviceText.messages(reply)) out.put(line);
+        return out;
     }
 ```
 
-#### `adviceActionItemsFromReply —— 建议动作的校验` — `MainActivity.java:4044–4085`（42 行）
+#### `adviceActionItemsFromReply —— 建议动作的校验` — `MainActivity.java:4078–4119`（42 行）
 
 index 必须落在 actions 内、类型白名单、餐次白名单、去重、最多 2 条；只能打开表单，不能写库。
 
@@ -6726,7 +6765,7 @@ index 必须落在 actions 内、类型白名单、餐次白名单、去重、�
     }
 ```
 
-#### `clipAdvice —— 建议文本规整与截断` — `MainActivity.java:4118–4122`（5 行）
+#### `clipAdvice —— 建议文本规整与截断` — `MainActivity.java:4132–4136`（5 行）
 
 压空白、去列表符号后截断。
 
@@ -6738,7 +6777,7 @@ index 必须落在 actions 内、类型白名单、餐次白名单、去重、�
     }
 ```
 
-#### `advicePlainText —— 建议数组转纯文本` — `MainActivity.java:4124–4131`（8 行）
+#### `advicePlainText —— 建议数组转纯文本` — `MainActivity.java:4138–4145`（8 行）
 
 通知与回显共用。
 
@@ -6753,7 +6792,7 @@ index 必须落在 actions 内、类型白名单、餐次白名单、去重、�
     }
 ```
 
-#### `saveAdviceHistory —— 建议写进 adviceHistory` — `MainActivity.java:4134–4166`（33 行）
+#### `saveAdviceHistory —— 建议写进 adviceHistory` — `MainActivity.java:4148–4180`（33 行）
 
 `slot=manual`，同一日期覆盖，最多留 60 条。
 
@@ -6793,7 +6832,7 @@ index 必须落在 actions 内、类型白名单、餐次白名单、去重、�
     }
 ```
 
-#### `adviceSystemPrompt —— 建议卡提示词（评价 + 动作两句）` — `MainActivity.java:4167–4176`（10 行）
+#### `adviceSystemPrompt —— 建议卡提示词（评价 + 动作两句）` — `MainActivity.java:4181–4190`（10 行）
 
 顺序：先看目标执行、再看今日摄入、最后偏好；不点名食材、不复述界面数字。
 
@@ -6810,29 +6849,29 @@ index 必须落在 actions 内、类型白名单、餐次白名单、去重、�
     }
 ```
 
-#### `adviceMessages —— 散文回答按行兜底拆分` — `MainActivity.java:4295–4309`（15 行）
+#### `AdviceText.messages —— 散文回答按行兜底拆分` — `AdviceText.java:22–36`（15 行）
 
-去开场白/编号/标题，最多 12 行。
+按行拆成列表并去掉开场白/编号/标题（最多 12 行）；推送与问答共用同一份。
 
 ```java
-    private static JSONArray adviceMessages(String text) {
-        JSONArray out = new JSONArray();
-        String[] lines = text.replace("\r", "\n").split("\n+");
-        for (String raw : lines) {
-            String line = raw.trim()
-                    .replaceFirst("^(?:以下是|建议如下|给你的一点建议)\\s*[:：]?\\s*", "")
-                    .replaceFirst("^(?:[-*•]|\\d+[.、)])\\s*", "")
-                    .replaceFirst("^#{1,6}\\s*", "")
-                    .trim();
-            if (line.isEmpty()) continue;
-            out.put(line);
-            if (out.length() >= 12) break;
+    public static List<String> messages(String reply) {
+        List<String> out = new ArrayList<>();
+        String text = reply == null ? "" : reply.trim();
+        int start = text.indexOf('{');
+        int end = matchObjectEnd(text, start);
+        if (start >= 0 && end > start) {
+            String body = text.substring(start + 1, end);
+            String verdict = clip(stringValue(body, "verdict"), VERDICT_MAX);
+            List<String> actions = stringArray(body, "actions", 2, ACTION_MAX);
+            if (!verdict.isEmpty()) out.add(verdict);
+            out.addAll(actions);
         }
+        if (out.isEmpty()) out.addAll(prose(text));
         return out;
     }
 ```
 
-#### `cappedWindow —— 按条数截断记录窗口` — `MainActivity.java:4179–4184`（6 行）
+#### `cappedWindow —— 按条数截断记录窗口` — `MainActivity.java:4193–4198`（6 行）
 
 只保留最新 N 条。
 
@@ -6845,7 +6884,7 @@ index 必须落在 actions 内、类型白名单、餐次白名单、去重、�
     }
 ```
 
-#### `completeNutrition —— 当日某项营养是否「完整」` — `MainActivity.java:4277–4293`（17 行）
+#### `completeNutrition —— 当日某项营养是否「完整」` — `MainActivity.java:4291–4307`（17 行）
 
 任一餐缺该项就返回 null（不是 0）。
 
@@ -6876,13 +6915,13 @@ index 必须落在 actions 内、类型白名单、餐次白名单、去重、�
 超出后丢最旧的。
 
 ```java
-    // ---- Chat history: stored locally on request from the web layer, never inside /api/chat ----
-
-    /** Maximum stored chat entries; the oldest are dropped first. */
-    private static final int CHAT_LOG_MAX = 200;
+        boolean analysis = bodyBoolean(b, "analysisEnabled") && enabled;
+        boolean weekly = bodyBoolean(b, "weeklyEnabled") && enabled;
+        int weeklyDay = b.has("weeklyDay") ? b.optInt("weeklyDay", AlarmScheduler.DEFAULT_WEEKLY_DAY) : AlarmScheduler.DEFAULT_WEEKLY_DAY;
+        if (weeklyDay < 1 || weeklyDay > 7) throw fail("周报的星期必须是 1（周一）到 7（周日）");
 ```
 
-#### `appendChatLog —— 写一条问答历史` — `MainActivity.java:2138–2181`（44 行）
+#### `appendChatLog —— 写一条问答历史` — `MainActivity.java:2172–2215`（44 行）
 
 问题 2000 字、回答 8000 字（超长截断而不是拒收）；来源只留 https 且最多 6 条；feedback 只收 helpful/unhelpful。
 
@@ -6933,7 +6972,7 @@ index 必须落在 actions 内、类型白名单、餐次白名单、去重、�
     }
 ```
 
-#### `deleteChatLog —— 按 id 删一条` — `MainActivity.java:2183–2197`（15 行）
+#### `deleteChatLog —— 按 id 删一条` — `MainActivity.java:2217–2231`（15 行）
 
 id 最多 128 字，找不到就报错。
 
@@ -6955,7 +6994,7 @@ id 最多 128 字，找不到就报错。
     }
 ```
 
-#### `clearChatLog —— 清空问答历史` — `MainActivity.java:2198–2203`（6 行）
+#### `clearChatLog —— 清空问答历史` — `MainActivity.java:2232–2237`（6 行）
 
 整份 `chats` 置空并落盘。
 
@@ -6968,7 +7007,7 @@ id 最多 128 字，找不到就报错。
     }
 ```
 
-#### `ensureChatIds —— 给旧记录补稳定 id` — `MainActivity.java:1249–1263`（15 行）
+#### `ensureChatIds —— 给旧记录补稳定 id` — `MainActivity.java:1260–1274`（15 行）
 
 没有 id 的历史补 UUID，保证收藏/删除可定位。
 
@@ -6990,7 +7029,7 @@ id 最多 128 字，找不到就报错。
     }
 ```
 
-#### `repairChatAnswers —— 修复「纯 null」回答` — `MainActivity.java:1077–1091`（15 行）
+#### `repairChatAnswers —— 修复「纯 null」回答` — `MainActivity.java:1078–1092`（15 行）
 
 模型只吐思考过程时 `optString` 会把 NULL 写成 "null"，这里换成一句可读说明并标 `needsRetry`（不删记录）。
 
@@ -7012,7 +7051,7 @@ id 最多 128 字，找不到就报错。
     }
 ```
 
-#### `auditChatAnswers —— 回答形状直方图（只读诊断）` — `MainActivity.java:1098–1111`（14 行）
+#### `auditChatAnswers —— 回答形状直方图（只读诊断）` — `MainActivity.java:1099–1112`（14 行）
 
 统计 text/null/其他各多少条，用于确认修复是否真的生效。
 
@@ -7035,7 +7074,7 @@ id 最多 128 字，找不到就报错。
 
 ### 4.6 模型配置、密钥、授权与用量
 
-#### `isKnownProvider —— 服务商白名单` — `MainActivity.java:3311–3313`（3 行）
+#### `isKnownProvider —— 服务商白名单` — `MainActivity.java:3345–3347`（3 行）
 
 只有 deepseek / bai / siliconflow。
 
@@ -7045,7 +7084,7 @@ id 最多 128 字，找不到就报错。
     }
 ```
 
-#### `defaultBaseUrl —— 三家默认地址` — `MainActivity.java:3314–3318`（5 行）
+#### `defaultBaseUrl —— 三家默认地址` — `MainActivity.java:3348–3352`（5 行）
 
 配置里没写 baseUrl 时的兜底。
 
@@ -7057,7 +7096,7 @@ id 最多 128 字，找不到就报错。
     }
 ```
 
-#### `config —— 读某服务商的模型配置` — `MainActivity.java:3320–3331`（12 行）
+#### `config —— 读某服务商的模型配置` — `MainActivity.java:3354–3365`（12 行）
 
 含 `apiConfigured`（只看有没有密钥，不读密钥内容）。
 
@@ -7076,7 +7115,7 @@ id 最多 128 字，找不到就报错。
     }
 ```
 
-#### `provider —— 当前服务商` — `MainActivity.java:3332–3332`（1 行）
+#### `provider —— 当前服务商` — `MainActivity.java:3366–3366`（1 行）
 
 默认 deepseek。
 
@@ -7084,7 +7123,7 @@ id 最多 128 字，找不到就报错。
     private String provider() { return prefs.getString("provider", "deepseek"); }
 ```
 
-#### `apiKey —— 唯一取密钥的地方` — `MainActivity.java:3335–3337`（3 行）
+#### `apiKey —— 唯一取密钥的地方` — `MainActivity.java:3369–3371`（3 行）
 
 解密后先 `SecretStore.sanitize`，历史脏值在使用时被修正。
 
@@ -7094,7 +7133,7 @@ id 最多 128 字，找不到就报错。
     }
 ```
 
-#### `keyInfo —— 无密钥自检（长度 + 掩码预览）` — `MainActivity.java:3340–3354`（15 行）
+#### `keyInfo —— 无密钥自检（长度 + 掩码预览）` — `MainActivity.java:3374–3388`（15 行）
 
 永远不回传密钥本体。
 
@@ -7116,7 +7155,7 @@ id 最多 128 字，找不到就报错。
     }
 ```
 
-#### `publicSettings —— 回给页面的配置（三家一起）` — `MainActivity.java:3355–3361`（7 行）
+#### `publicSettings —— 回给页面的配置（三家一起）` — `MainActivity.java:3389–3395`（7 行）
 
 不含密钥。
 
@@ -7130,7 +7169,7 @@ id 最多 128 字，找不到就报错。
     }
 ```
 
-#### `saveSettings —— 保存模型配置与密钥` — `MainActivity.java:3362–3397`（36 行）
+#### `saveSettings —— 保存模型配置与密钥` — `MainActivity.java:3396–3431`（36 行）
 
 白名单服务商、字段长度校验、密钥进 Keystore；空密钥保留旧值，`clearApiKey` 才清。
 
@@ -7173,7 +7212,7 @@ id 最多 128 字，找不到就报错。
     }
 ```
 
-#### `endpoint —— baseUrl 校验（只许 https）` — `MainActivity.java:3398–3400`（3 行）
+#### `endpoint —— baseUrl 校验（只许 https）` — `MainActivity.java:3432–3434`（3 行）
 
 所有出网请求共用的地址闸门。
 
@@ -7183,7 +7222,7 @@ id 最多 128 字，找不到就报错。
     }
 ```
 
-#### `consent —— 外发同意的服务端复核` — `MainActivity.java:3401–3409`（9 行）
+#### `consent —— 外发同意的服务端复核` — `MainActivity.java:3435–3443`（9 行）
 
 请求里的 `allowExternal` 与配置里的开关都必须为真，否则拒答；这也保证「预览不发请求」。
 
@@ -7199,7 +7238,7 @@ id 最多 128 字，找不到就报错。
     }
 ```
 
-#### `recordUsage —— 用量账本（只存 token 与模型）` — `MainActivity.java:3435–3449`（15 行）
+#### `recordUsage —— 用量账本（只存 token 与模型）` — `MainActivity.java:3469–3483`（15 行）
 
 不存问题与回答；最多 800 条。
 
@@ -7221,7 +7260,7 @@ id 最多 128 字，找不到就报错。
     }
 ```
 
-#### `usageLog —— 读用量账本` — `MainActivity.java:3450–3457`（8 行）
+#### `usageLog —— 读用量账本` — `MainActivity.java:3484–3491`（8 行）
 
 带上当前服务商。
 
@@ -7236,7 +7275,7 @@ id 最多 128 字，找不到就报错。
     }
 ```
 
-#### `accountBalance —— DeepSeek 余额查询` — `MainActivity.java:3463–3491`（29 行）
+#### `accountBalance —— DeepSeek 余额查询` — `MainActivity.java:3497–3525`（29 行）
 
 其他服务商先明确拒绝，不返回假数字。
 
@@ -7966,7 +8005,7 @@ public final class Prompts {
 
 ### 4.8 后台每日建议（推送）
 
-#### `deliver —— 每日建议推送的主流程` — `AlarmReceiver.java:72–142`（71 行）
+#### `deliver —— 每日建议推送的主流程` — `AlarmReceiver.java:80–152`（73 行）
 
 读状态 → 判有无记录与授权 → 组 messages → `ChatCompletion.complete` → 失败走本地兜底文案 → 写 `adviceHistory`。
 
@@ -8004,7 +8043,9 @@ public final class Prompts {
         }
         String body;
         if (advice != null) {
-            body = advice;
+            // The model answers with {"verdict","actions","actionItems"}; the notification must show
+            // readable lines, never the raw JSON (reported 2026-11-29: the shade showed the object).
+            body = AdviceText.plain(advice);
         } else {
             // Never fabricate numbers and never imply the analysis succeeded.
             String reason = !hasData ? "今天还没有已记录的餐食，" : "未能完成分析，";
@@ -8044,31 +8085,19 @@ public final class Prompts {
     }
 ```
 
-#### `condense —— 通知正文压到一行` — `AlarmReceiver.java:153–169`（17 行）
+#### `condense —— 通知正文压到一行` — `AlarmReceiver.java:163–167`（5 行）
 
 去列表符号、去标题、截到通知可读长度。
 
 ```java
     static String condense(String text) {
-        if (text == null) return "";
-        String flat = text.replace("\r", "\n")
-                .replaceAll("(?m)^\\s*(?:[-*•·]|\\d+[.)、])\\s*", "")
-                .replaceAll("[`#*>_]", "")
-                .replaceAll("\\s+", " ")
-                .trim();
-        if (flat.length() <= NOTIFY_TEXT_LIMIT) return flat;
-        // Prefer a natural sentence ending inside the limit.
-        int cut = -1;
-        for (int i = Math.min(NOTIFY_TEXT_LIMIT, flat.length()) - 1; i >= 12; i--) {
-            char c = flat.charAt(i);
-            if (c == '。' || c == '！' || c == '？' || c == '；') {cut = i + 1; break;}
-        }
-        if (cut < 0) cut = NOTIFY_TEXT_LIMIT;
-        return flat.substring(0, cut).trim() + "…";
+        // The one-line rule lives with the rest of the advice formatting (AdviceText) so the push
+        // path and the in-app path can never disagree about how a sentence is cut.
+        return AdviceText.condensed(text, NOTIFY_TEXT_LIMIT);
     }
 ```
 
-#### `weeklyMessages —— 周报 prompt 组装` — `AlarmReceiver.java:202–216`（15 行）
+#### `weeklyMessages —— 周报 prompt 组装` — `AlarmReceiver.java:200–214`（15 行）
 
 `Prompts.weeklyReview()` + 周均值/达标天数。
 
@@ -8090,7 +8119,7 @@ public final class Prompts {
     }
 ```
 
-#### `analysisMessages —— 日建议 prompt 组装` — `AlarmReceiver.java:218–235`（18 行）
+#### `analysisMessages —— 日建议 prompt 组装` — `AlarmReceiver.java:216–233`（18 行）
 
 `Prompts.dailyAdvice(mealSlot)` + 当天数字；训练缺失不提训练。
 
@@ -8115,7 +8144,7 @@ public final class Prompts {
     }
 ```
 
-#### `buildPrompt —— 拼 messages 并对 user 体量做上限` — `AlarmReceiver.java:241–260`（20 行）
+#### `buildPrompt —— 拼 messages 并对 user 体量做上限` — `AlarmReceiver.java:239–258`（20 行）
 
 超 `PROMPT_LIMIT` 时按「先删餐食 → 丢 body → 丢 note」逐级瘦身并标 `mealsTruncated`；仍超才抛 PublicError，不静默截断。
 
@@ -8142,7 +8171,7 @@ public final class Prompts {
     }
 ```
 
-#### `activeProvider —— 后台读当前服务商` — `AlarmReceiver.java:318–321`（4 行）
+#### `activeProvider —— 后台读当前服务商` — `AlarmReceiver.java:316–319`（4 行）
 
 后台进程没有 Activity，配置从 SharedPreferences 读。
 
@@ -8153,7 +8182,7 @@ public final class Prompts {
     }
 ```
 
-#### `providerConfig —— 后台读服务商配置` — `AlarmReceiver.java:323–333`（11 行）
+#### `providerConfig —— 后台读服务商配置` — `AlarmReceiver.java:321–331`（11 行）
 
 与前台 `config()` 同源同形。
 
@@ -8171,7 +8200,7 @@ public final class Prompts {
     }
 ```
 
-#### `recordSkip —— 记一条「本次跳过」` — `AlarmReceiver.java:172–195`（24 行）
+#### `recordSkip —— 记一条「本次跳过」` — `AlarmReceiver.java:170–193`（24 行）
 
 没有记录或没有授权时不留空白，写进 `adviceHistory` 让页面能解释为什么没推。
 
@@ -8207,8 +8236,6 @@ public final class Prompts {
 从 state 里取当天/近 N 天餐食、训练标记、周均值、达标天数、目标与锚点，全部只出数字。
 
 ```java
-    /** Snapshot of the stored app state, indexed by yyyy-MM-dd. */
-    static final class DatedData {
         private final JSONObject state;
         DatedData(JSONObject state) { this.state = state; }
 
@@ -8424,6 +8451,7 @@ public final class Prompts {
         }
     }
 }
+
 ```
 
 #### `PushService.java（全文）—— 通知渠道与正文落地` — `PushService.java:1–91`（91 行）
@@ -8526,22 +8554,22 @@ public class PushService extends Service {
 
 ## 5. 测试基线
 
-`tests/` 现有 12 个测试文件、合计 2268 个 `check` 调用点（`node tools/test-all.mjs` 全绿才允许提交）。问答与建议集中在 `tests/suite-chat.test.mjs`：12 个分组、301 处 `check` + 31 处裸 `assert`。后者多为「某段代码/某个入口必须已删除或不许再出现」的反向断言，数 0 不代表这组是空的。
+`tests/` 现有 12 个测试文件、合计 2386 个 `check` 调用点（`node tools/test-all.mjs` 全绿才允许提交）。问答与建议集中在 `tests/suite-chat.test.mjs`：12 个分组、303 处 `check` + 31 处裸 `assert`。后者多为「某段代码/某个入口必须已删除或不许再出现」的反向断言，数 0 不代表这组是空的。
 
 | 分组 | 行 | check | assert | 这一组在守什么 |
 |---|---|---|---|---|
 | `advice-actions` | 16–112 | 19 | 0 | 建议的 `actionItems`：白名单 + 去重 + 最多 2 条，只能指向已有表单字段；按钮文案来自本地，不用模型给的字符串 |
-| `advice-contract` | 113–139 | 10 | 0 | 建议输出契约：提示词要求严格 JSON、写清 `verdict`/`actions` 与长度上限，本地再解析并校验 |
-| `advice-targets` | 140–261 | 0 | 9 | 目标口径的静态断言：源码里不得出现写死的 TDEE / 2000 kcal / 医疗免责话术；消息不带列表符号；一日削减不低于性别下限 |
-| `ai-plan-focus` | 262–326 | 28 | 0 | 「AI 排今天」：`focus:"plan"`、不得叠加 fast 档、忙碌层先于任何可能抛错的提示词工作、`finally` 恢复按钮、慢调用要说明在等什么 |
-| `ai-upgrade` | 327–397 | 35 | 0 | 推理模型 thinking 走独立通道（不并入回答）、多查询检索、旧函数签名仍兼容 |
-| `analysis-layer` | 398–552 | 52 | 0 | 本地解析层：训练 / 体重 / 睡眠草稿、评分与饮食审计——把纯函数抽出来在 Node 里直接跑真实输出 |
-| `answer-table` | 553–627 | 9 | 0 | 用模型真实输出的文本跑表格解析器：空格分列表格能渲染、管道表格能渲染、超限退回散文 |
-| `chat-compose` | 628–655 | 9 | 0 | 问答输入区密度：一个提问块、一行横向建议胶囊、输入框比旧的三行块更矮 |
-| `chat-quality` | 656–787 | 77 | 0 | 回答口径：先直接回答、禁止拒答、缺数据跳过而不阻塞、缺数据不当 0；DeepSeek Fetch 拒绝内网与本地地址 |
-| `chat-streaming` | 788–853 | 38 | 0 | 流式契约：SSE 解析、delta/message 两种形状都收、keep-alive 行不报错、流式文本与最终回答一致 |
-| `stream-bubble` | 854–1004 | 24 | 0 | 流式气泡行为：气泡与日期行同生、思考块默认隐藏、thinking 不并入回答、采纳后行结构完整 |
-| `web-search` | 1005–1044 | 0 | 22 | 反向断言：已删除的检索入口不得复活（BraveSearch / search-settings / web_search / search-form），chatlog 删除与推送历史接线仍在 |
+| `advice-contract` | 113–140 | 10 | 0 | 建议输出契约：提示词要求严格 JSON、写清 `verdict`/`actions` 与长度上限，本地再解析并校验 |
+| `advice-targets` | 141–262 | 0 | 9 | 目标口径的静态断言：源码里不得出现写死的 TDEE / 2000 kcal / 医疗免责话术；消息不带列表符号；一日削减不低于性别下限 |
+| `ai-plan-focus` | 263–327 | 28 | 0 | 「AI 排今天」：`focus:"plan"`、不得叠加 fast 档、忙碌层先于任何可能抛错的提示词工作、`finally` 恢复按钮、慢调用要说明在等什么 |
+| `ai-upgrade` | 328–398 | 35 | 0 | 推理模型 thinking 走独立通道（不并入回答）、多查询检索、旧函数签名仍兼容 |
+| `analysis-layer` | 399–557 | 54 | 0 | 本地解析层：训练 / 体重 / 睡眠草稿、评分与饮食审计——把纯函数抽出来在 Node 里直接跑真实输出 |
+| `answer-table` | 558–632 | 9 | 0 | 用模型真实输出的文本跑表格解析器：空格分列表格能渲染、管道表格能渲染、超限退回散文 |
+| `chat-compose` | 633–660 | 9 | 0 | 问答输入区密度：一个提问块、一行横向建议胶囊、输入框比旧的三行块更矮 |
+| `chat-quality` | 661–792 | 77 | 0 | 回答口径：先直接回答、禁止拒答、缺数据跳过而不阻塞、缺数据不当 0；DeepSeek Fetch 拒绝内网与本地地址 |
+| `chat-streaming` | 793–858 | 38 | 0 | 流式契约：SSE 解析、delta/message 两种形状都收、keep-alive 行不报错、流式文本与最终回答一致 |
+| `stream-bubble` | 859–1009 | 24 | 0 | 流式气泡行为：气泡与日期行同生、思考块默认隐藏、thinking 不并入回答、采纳后行结构完整 |
+| `web-search` | 1010–1049 | 0 | 22 | 反向断言：已删除的检索入口不得复活（BraveSearch / search-settings / web_search / search-form），chatlog 删除与推送历史接线仍在 |
 
 ### 5.1 不可破坏的断言（原文摘录，含数字/边界词的那些）
 
@@ -8627,25 +8655,25 @@ public class PushService extends Service {
 
 | DOM id | 谁渲染 | 事件绑定位置 |
 |---|---|---|
-| `#today-action` / `#today-action-more` | `renderTodayAction`（00-head:1295） | `installTodayAction`（00-head:1383） |
-| `#day-brief-sheet` / `#day-brief-*` | `openDayBrief`（00-head:1328） | 同上 |
-| `#advice-content` | `renderAdvice`（10-rich-answer:148）/ `refreshAdvice` 的等待态（60:1375） | `renderAdvice` 内 `dataset.adviceActionWired` 一次性委托 |
+| `#today-action` / `#today-action-more` | `renderTodayAction`（00-head:1230） | `installTodayAction`（00-head:1318） |
+| `#day-brief-sheet` / `#day-brief-*` | `openDayBrief`（00-head:1263） | 同上 |
+| `#advice-content` | `renderAdvice`（10-rich-answer:148）/ `refreshAdvice` 的等待态（60:1150） | `renderAdvice` 内 `dataset.adviceActionWired` 一次性委托 |
 | `#advice-data-preview` | `showContextPreview`（80-ai-chat:44） | `installContextPreview`（80-ai-chat:58） |
-| `#chat-log` | `renderChat`（10-rich-answer:912）/ 流式实时行 | 长按菜单（00-head）、`data-chat-toggle`、`data-chat-more` |
+| `#chat-log` | `renderChat`（80-ai-chat:324）/ 流式实时行 | 长按菜单（00-head）、`data-chat-toggle`、`data-chat-more` |
 | `#chat-chips` | `installChatChips`（80-ai-chat:105） | 同左 |
 | `#chat-question` / `#chat-send` | index.html | `installChatTaskOrder` 之后由页面持有；提交走 `sendChat` |
-| `#chat-image` / `#chat-gallery` / `#chat-image-remove` | index.html | 10-rich-answer:1035–1055 |
-| `#chat-training-draft` | `showTrainingDraft`（70-rest:2777）/ `renderTrainingDraft`（60:9） | 草稿卡按钮（`applyDraft`） |
+| `#chat-image` / `#chat-gallery` / `#chat-image-remove` | index.html | 80-ai-chat:424–443 |
+| `#chat-training-draft` | `showTrainingDraft`（68-training-log:1447）/ `renderTrainingDraft`（60:9） | 草稿卡按钮（`applyDraft`） |
 | `#chat-mode` | `renderChat` 末尾（按 `apiConfigured` 写一句说明） | 无 |
-| `#chat-day-*` | `renderChatDayBar`（10-rich-answer:864） | `installChatDayFilter`（80-ai-chat:77） |
+| `#chat-day-*` | `renderChatDayBar`（80-ai-chat:276） | `installChatDayFilter`（80-ai-chat:77） |
 | `#chat-web` / `#chat-web-toggle` | index.html | 80-ai-chat:119–129（快照行号） |
-| `#training-advice-answer` / `-chips` / `-form` | `installTrainingAdvice`（70-rest:2345） | 同左 |
-| `#training-advice-insights` | `renderTrainingInsights`（70-rest:2336） | 无（只读） |
-| `#last-chat-open` / `-question` / `-preview` | `renderLastChat`（10-rich-answer:991） | 10-rich-answer:1004（展开事件，快照行号） |
-| `#ai-plan-ask` / `#ai-plan-*` | `renderAiPlan`（70-rest:627）/ `syncAiPlanControls`（613） | `installAiPlan`（70-rest:976） |
+| `#training-advice-answer` / `-chips` / `-form` | `installTrainingAdvice`（80-ai-chat:1054） | 同左 |
+| `#training-advice-insights` | `renderTrainingInsights`（80-ai-chat:1015） | 无（只读） |
+| `#last-chat-open` / `-question` / `-preview` | `renderLastChat`（80-ai-chat:403） | 80-ai-chat:416（展开事件，快照行号） |
+| `#ai-plan-ask` / `#ai-plan-*` | `renderAiPlan`（80-ai-chat:639）/ `syncAiPlanControls`（80-ai-chat:625） | `installAiPlan`（80-ai-chat:961） |
 | `#settings-form` / `#subpage-model` | index.html + `showProvider`/`refreshSettings`（00-head:875/887） | 00-head:899（服务商切换）、保存按钮 |
-| `#external-consent-row` | index.html | `installExternalConsent`（00-head:861） |
-| `#estimate-form` / `#scale-photo` | index.html | `installPhotoEntry`（70-rest:264）等 |
+| `#external-consent-row` | index.html | `installExternalConsent`（00-head:808） |
+| `#estimate-form` / `#scale-photo` | index.html | `installPhotoEntry`（45-diet-ui:793）等 |
 
 ## 附录 B. 评审时值得先看的实现事实（只陈述，不评价）
 

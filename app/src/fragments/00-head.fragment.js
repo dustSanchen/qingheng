@@ -917,6 +917,8 @@
           snackFrom: clockPattern.test(saved.snackFrom) ? saved.snackFrom : DEFAULT_MEAL_WINDOW.snackFrom
         }));
       }
+      // 恢复备份后立刻刷新「外观与偏好」的摘要，不等下次重开。
+      if (typeof renderMealWindow === 'function') renderMealWindow();
     if (Array.isArray(prefs.bodyweightMoves)) {
       localStorage.setItem(BODYWEIGHT_MARK_KEY, JSON.stringify(prefs.bodyweightMoves));
       if (typeof loadUserBodyweightMarks === 'function') loadUserBodyweightMarks();

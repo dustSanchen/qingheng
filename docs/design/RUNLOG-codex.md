@@ -2216,3 +2216,19 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 测试：`suite-food` 的 oil-persistence 组新增 5 条行为断言（旧式每项油记录编辑仍标已含油、readItems 带 method/oilIncluded/oilGrams、区间 738–1062 跟随 900 kcal、用油说明 18 g 跟随、行内小字随档位）；12 套件全绿，2,480 条 PASS。
 - 验收：版本 1.5.44 / 544（README 徽章 + 命令同步）；`dev-loop` 全步骤通过（version sync → assemble → tests → build → install + smoke，40s）；装机后编辑已存餐点「多」，合计 579 与区间 475–683 保持不变，smoke 无 JS 报错。
 - 未做：未保存任何编辑，未改写历史记录；展示页/Release 另行刷新。
+
+### r254 · 2026-12-14 21:45 · 1.5.45：11-28 AI 清单真机验收 + 失败项修复；三份模块底稿重跑
+
+- 真机验收（设备 3cba2bdc，真实模型回包）：按 41 号清单完成 A1–A7 / B1–B3 / C1–C4 / D1–D2 / E1–E4 / F1–F3；逐项结果与截图记录在 `docs/design/41-ai-checklist-20261214-results.md`，截图 `build/1128-*.png`。测试后手机记录/偏好已从测试前备份恢复。
+- 修复的失败项：
+  - A3：`parseDraft` 体重支持无单位「体重 72.5」（仍限 20–400 kg）。
+  - A6：流式中断保留已收到片段为历史行并标注「回答中断」；chatlog 保存失败时退化为 DOM 行，不再静默消失。
+  - B2：AI 排今天有同名历史时改用本地渐进值（source=log），无历史模型权重标 `weightApprox`；UI 显示「约」。
+  - E3：校核重建说明时保留 `estimate-interval` / `estimate-oil-note` 节点，区间与用油说明继续随合计刷新；混合菜行内改为「基准已含烹调油，不另加」。
+  - E4：备份导入补传 `prefs`/`foodAnchors`/`temporaryTargets`，并在 `hydratePrefsFromState` 后重绘餐次窗口摘要。
+  - 顺带：AI 计划播种训练日志时保留 `distanceKm`/`durationMin`，有氧行不再空距离/时长导致保存校验失败。
+- 训练交互回归：模板改「其他」保存后 tag=其他；全组勾完收成一行摘要；保存出现「结束训练」弹窗；清空出现 4 秒撤销条，点撤销恢复 5 个动作；「这周这样排」的「看详细说明」打开计划说明抽屉并可关闭；趋势页体重/饮食/训练分段往返后保持选中面板。
+- 箭头方向（收起 v / 展开 ^）与记录页显式「清空此项」按钮按既有结论保留现状：前者等用户拍板，后者已有空/0=未记机制（F1–F3 验收通过）。
+- 底稿：ai-chat-extract 补全全部片段与 AdviceText，sel 支持逐项 file 映射后 snapshot→rebase/build→verify：229 块一致；diet-extract 174/174；training-extract 202/202；三份 verify-blocks mismatched 0。
+- 测试：新增 A3/A6/B2/有氧种子/E3 说明节点/导入偏好等断言；README 测试数 2,467；test-all 12/12 全绿；check-architecture 43 checks / 6 warnings PASS。
+- 发布：版本 1.5.45 / 545；release APK `dist/qingheng-1.5.45.apk`（736,478 B）；三远端推送、gh-pages 刷新按发布脚本执行。

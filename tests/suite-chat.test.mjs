@@ -460,6 +460,8 @@ check('training rows are human readable', run.rows[0].label === '跑步' && /5 k
 const weight = api.parseDraft('今天体重 72.5 公斤', BASE);
 check('weight draft recognised', weight && weight.kind === 'weight' && weight.payload.weight === 72.5, JSON.stringify(weight && weight.payload));
 check('weight draft is dated today', weight.date === BASE);
+const weightPlain = api.parseDraft('体重 72.5', BASE);
+check('unitless weight draft recognised', weightPlain && weightPlain.kind === 'weight' && weightPlain.payload.weight === 72.5, JSON.stringify(weightPlain && weightPlain.payload));
 const sleep = api.parseDraft('昨晚睡了 6.5 小时', BASE);
 check('sleep draft recognised', sleep && sleep.kind === 'sleep' && sleep.payload.sleep === 6.5);
 check('sleep draft uses yesterday', sleep.date === '2026-10-21');
@@ -469,6 +471,7 @@ const water = api.parseDraft('喝了 2 升水', BASE);
 check('water draft recognised in litres', water && water.kind === 'water' && water.payload.water === 2000);
 check('plan talk makes no draft', api.parseDraft('明天打算练推，卧推几组合适？', BASE) === null);
 check('food question makes no draft', api.parseDraft('我这两天蛋白质够吗？', BASE) === null);
+check('a broken stream keeps the partial answer as history', app.includes('streamError.streamBox') && app.includes('回答中断，以上是已收到的部分') && app.includes("id: 'local-' + Date.now()"));
 
 // --- 提问句不能被误判成餐食草稿（2026-11-27）-----------------------------------------------------
 for (const text of ['今天吃了鸡胸肉，还要补多少蛋白？', '今天吃了 200g 鸡胸肉，够不够', '晚饭吃了面条，超没超脂肪', '午餐这样吃行不行', '晚餐能不能吃米饭']) {

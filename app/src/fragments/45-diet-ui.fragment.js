@@ -1045,6 +1045,22 @@
           row.dataset.method = method;
           row.dataset.oil = String(number(next.oilGrams) || 0);
           if (next.oilIncluded === true) row.dataset.oilIncluded = '1'; else delete row.dataset.oilIncluded;
+          // The fine-print oil line must follow what the model recalculation actually did:
+          // a mixed dish keeps its base oil included (no extra grams), never the old "用油 N g".
+          const oilLine = $('.estimate-item-oil', row);
+          if (number(next.oilGrams) > 0) {
+            if (oilLine) oilLine.textContent = `${method || '按克重'} · 用油 ${fmt(next.oilGrams,0)} g，已含在热量与脂肪里。`;
+            else {
+              const line = document.createElement('p');
+              line.className = 'fine-print estimate-item-oil';
+              line.textContent = `${method || '按克重'} · 用油 ${fmt(next.oilGrams,0)} g，已含在热量与脂肪里。`;
+              const grid = $('.form-grid', row);
+              if (grid) row.insertBefore(line, grid);
+            }
+          } else if (oilLine) {
+            if (next.oilIncluded === true) oilLine.textContent = `${method || '按克重'} · 菜品基准已含烹调油，不另加。`;
+            else oilLine.remove();
+          }
           for(const key of nutritionKeys) {
             const input = $('[data-item-field="'+key+'"]', row);
             if (input) input.dataset.baseValue = number(input.value);
@@ -1053,7 +1069,7 @@
         const oilNote = restoredOil > 0
           ? `已按当前用油档位补回烹调用油 ${fmt(restoredOil,0)} g（已含在热量与脂肪里）。`
           : keptMethod > 0 ? '已保留每行的烹饪方式；这些做法不计或已含烹调油。' : '';
-        $('#estimate-notes').innerHTML = (oilNote ? `<li>${esc(oilNote)}</li>` : '') + data.notes.map(note=>`<li>${esc(note)}</li>`).join('');
+        $('#estimate-notes').innerHTML = '<li id="estimate-interval"></li>' + `<li id="estimate-oil-note">${esc(oilNote)}</li>` + data.notes.map(note=>`<li>${esc(note)}</li>`).join('');
         updatePreviewTotals(); feedback($('#preview-feedback'),'已按本地模型校核。菜品配方、油量和图片估计克重仍需人工确认。');
       } catch(error){feedback($('#preview-feedback'),error.message,true);}
     });

@@ -310,12 +310,16 @@ const plan = sandbox.parseAiPlanReply(fixture.reply);
 check('the real reply parses into five moves', plan.length === 5, plan.length);
 check('model-provided weights survive', plan[0].weight === 55 && plan[1].weight === 16 && plan[2].weight === 20, plan.map(item => item.weight).join('/'));
 check('weights are tagged with their source', plan[0].weightSource === 'model', plan[0].weightSource);
+check('unrecorded model weights are marked approximate', plan[1].weightApprox === true, plan[1].name + ' approx=' + plan[1].weightApprox);
 check('bodyweight moves keep no kg', plan[3].weight === null && plan[3].weightSource === 'bodyweight', `${plan[3].weight}/${plan[3].weightSource}`);
 
 // --- 2. 模拟故障：模型整份回复都不给重量（这就是用户报的 bug） ----------------------------------------------
 const stripped = JSON.stringify(JSON.parse(fixture.reply).map(row => ({...row, weight: undefined})));
 sandbox.state.habits = [{date: '2026-11-18', exercises: [{name: '杠铃卧推', sets: 3, reps: 8, weight: 50}]}];
 sandbox.activeDate = '2026-11-19';
+const withHist = sandbox.parseAiPlanReply(fixture.reply);
+check('a model weight backed by exact history is not approximate', withHist[0].weightApprox === false, withHist[0].name + ' approx=' + withHist[0].weightApprox);
+check('a recorded lift takes its progression from history instead of the model number', withHist[0].weightSource === 'log' && withHist[0].weight >= 50 && withHist[0].weight <= 60, withHist[0].name + ' ' + withHist[0].weight + 'kg src=' + withHist[0].weightSource);
 const rescued = sandbox.parseAiPlanReply(stripped);
 check('every loaded move still gets a weight when the model drops them', rescued.slice(0, 3).every(item => item.weight > 0), rescued.slice(0, 3).map(item => item.name + ' ' + item.weight).join(' / '));
 check('a recorded lift progresses from its own history', rescued[0].weight === 55 && rescued[0].weightSource === 'log', `${rescued[0].weight}/${rescued[0].weightSource}`);
@@ -1950,6 +1954,7 @@ check('Java 与前端同口径（抽出共用 helper）', main.includes('private
 check('行上写回 planIndex 与 fromPlan', onboarding.includes('data-plan-index="${Number(item.planIndex)}"') && onboarding.includes('data-from-plan="1"'));
 check('草稿读回 id / planIndex / fromPlan', onboarding.includes('planIndex: Number(row.dataset.planIndex)') && onboarding.includes("row.dataset.fromPlan === '1'") && onboarding.includes('id: row.dataset.exerciseId'));
 check('播种行的 planIndex 指向清单原下标', onboarding.includes('return pending.map(({item, index}) => ({name: item.name, planIndex: index'));
+check('AI plan cardio seeding keeps distance and duration', onboarding.includes('distanceKm: item.distanceKm ?? null, durationMin: item.durationMin ?? null'));
 check('采纳周计划不再截到 24 字', training.includes('name: String(item.name || "").slice(0, 60)'));
 
 // ⑤ 顺延到明天要刷新执行区 ------------------------------------------------------------------------

@@ -2,14 +2,14 @@
 
 > 用途：给外部评审用的**完整代码底稿**。本文档只做提取与索引，不改任何源码。
 >
-> - 仓库：`D:\AI\health-android`（app `cn.qingheng.health`，版本 **1.5.42**）
-> - 快照时间：2026-11-26T17:17:24.684Z（UTC）＝ 2026/11/27 01:17:24（北京时间）
-> - 快照基线：`075929a` 轻衡 1.5.42：架构收口第二节（70-rest 拆分 / 委托收敛 / boot 改名）
+> - 仓库：`D:\AI\health-android`（app `cn.qingheng.health`，版本 **1.5.45**）
+> - 快照时间：2026-12-14T13:37:01.162Z（UTC）＝ 2026/12/14 21:37:01（北京时间）
+> - 快照基线：`de6fec8` 轻衡 1.5.44：真机修复用油编辑回归（保留 method/oilIncluded，已存餐不重算，区间随合计刷新）
 > - 取代：1.5.42 Phase 1 版（7dea19f，饮食仍在 00/60/70）与 1.5.41 / 1.5.30 版。本版按 Phase 2 的 42（领域层，零 DOM）/45（UI 与写库）拆分重排，函数所属片段与行号全部以本次快照为准。
-> - 提取自快照时刻的工作树：与 `075929a` 一致（工作树干净），逐文件 sha256 见附录 C，行号以快照为准。
+> - **提取自工作树快照，不是 HEAD**：提取时刻工作树有未提交改动（见附录 C 的逐文件 sha256），行号以快照为准。
 > - 生成方式：脚本按「函数名 / 常量锚点 + 括号配对」从快照逐字截取，未手改任何一行代码；行号即源文件行号。
 > - 未包含：`assets/app.js`（由 fragments 拼装生成，禁止手改）、`styles.css`（选择器太多，只在与结构相关处引用）。
-> - 规模：**149 段前端代码 + 25 段原生代码**，前端代码共 3223 行；索引表在 §0。
+> - 规模：**149 段前端代码 + 25 段原生代码**，前端代码共 3246 行；索引表在 §0。
 
 体例与 `docs/design/40-training-module-code-extract.md` 一致（同一套提取体例的另一份底稿）。
 
@@ -82,11 +82,11 @@
 | `mealRecordText` | 00-head.fragment.js:682–686 | 5 | 文案 | meal 行 → 多行文本（名称/热量/四项） | 一条餐食的多行文本（名称/日期/时间/热量与三大营养素），用于复制与问答。 |
 | `toggleFavorite` | 00-head.fragment.js:687–694 | 8 | 数据 | kind('meal'\|'chat'), record → Promise<void>（整条回写） | 切换 favorite 并整条回写 /api/meals（餐食与问答共用）。 |
 | `showRowActions` | 00-head.fragment.js:695–738 | 44 | 绑定 | 行 node（data-long-press） → 菜单弹窗 / 动作执行 | 长按行菜单：收藏 / 复制 / 编辑 / 删除，餐食与问答共用一个入口。 |
-| `todayActionItems` | 00-head.fragment.js:1209–1227 | 19 | 消费 | (无；读 todayAgendaState) → [{label,target,tone}] | 今天页行动条数据源：议程主行动在前，「记一餐」等饮食项在后。 |
-| `rangeColor` | 00-head.fragment.js:1335–1340 | 6 | 视图 | (无) → CSS 颜色（区间内） | 在区间内取基准色（热量条的「正常」态）。 |
-| `underColor` | 00-head.fragment.js:1341–1345 | 5 | 视图 | (无) → CSS 颜色（低于下限） | 低于下限时的提示色（欠量）。 |
-| `overColor` | 00-head.fragment.js:1346–1350 | 5 | 视图 | (无) → CSS 颜色（超过上限） | 超过上限时的警示色（超量）。 |
-| `dietBarColor` | 00-head.fragment.js:1351–1355 | 5 | 视图 | (kcal, min, max) → CSS 颜色 | 按摄入与区间关系分派上面三色；饮食条、趋势条共用。 |
+| `todayActionItems` | 00-head.fragment.js:1211–1229 | 19 | 消费 | (无；读 todayAgendaState) → [{label,target,tone}] | 今天页行动条数据源：议程主行动在前，「记一餐」等饮食项在后。 |
+| `rangeColor` | 00-head.fragment.js:1337–1342 | 6 | 视图 | (无) → CSS 颜色（区间内） | 在区间内取基准色（热量条的「正常」态）。 |
+| `underColor` | 00-head.fragment.js:1343–1347 | 5 | 视图 | (无) → CSS 颜色（低于下限） | 低于下限时的提示色（欠量）。 |
+| `overColor` | 00-head.fragment.js:1348–1352 | 5 | 视图 | (无) → CSS 颜色（超过上限） | 超过上限时的警示色（超量）。 |
+| `dietBarColor` | 00-head.fragment.js:1353–1357 | 5 | 视图 | (kcal, min, max) → CSS 颜色 | 按摄入与区间关系分派上面三色；饮食条、趋势条共用。 |
 
 #### 10-rich-answer.fragment.js —— 今天页能量卡（环/宏量/差额）、记录可信度、建议动作白名单
 
@@ -105,8 +105,8 @@
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 输入 → 输出 | 一句话说明 |
 |---|---|---|---|---|---|
-| `QUICK_MEAL_TYPES` | 20-permissions-backup.fragment.js:135–135 | 1 | 数据 | — → 常量（4 组码/中文） | 快速记录的四个餐次选项。 |
-| `setQuickRecordType` | 20-permissions-backup.fragment.js:136–148 | 13 | 规则 | type → 生效 type（非法回落 'snack'） | 设当前快速记录餐次；非法值回落加餐。 |
+| `QUICK_MEAL_TYPES` | 20-permissions-backup.fragment.js:173–173 | 1 | 数据 | — → 常量（4 组码/中文） | 快速记录的四个餐次选项。 |
+| `setQuickRecordType` | 20-permissions-backup.fragment.js:174–186 | 13 | 规则 | type → 生效 type（非法回落 'snack'） | 设当前快速记录餐次；非法值回落加餐。 |
 
 #### 25-today-hub.fragment.js —— 今天页刷新中枢（订阅五事件）与快捷动作
 
@@ -171,10 +171,10 @@
 | `recordIntakeConfidence` | 42-diet-domain.fragment.js:454–466 | 13 | 数据 | (无) → 写 localStorage 缓存 | 把当天可信度写进 localStorage 缓存（供目标校准读取）。 |
 | `intakeConfidenceLevelFor` | 42-diet-domain.fragment.js:467–474 | 8 | 数据 | date → 等级字符串（当天现算，历史读缓存） | 读某日可信度等级；当天直接现算，过去的日子读缓存。 |
 | `validEstimateItem` | 42-diet-domain.fragment.js:475–492 | 18 | 校验 | item → boolean | 逐项校验草稿条目：名称非空、克重与三项营养在范围内。 |
-| `mealEditView` | 42-diet-domain.fragment.js:493–515 | 23 | 数据 | record → 编辑视图 \| null | 已保存餐食 → 编辑视图（含 items 深拷贝与草稿 id）。 |
-| `parseMealDraft` | 42-diet-domain.fragment.js:516–549 | 34 | 解析 | (text, baseDate) → 餐食草稿 \| null（疑问句返回 null） | 一句话餐食 → 草稿（餐次/时间/食物项）。**提问/咨询句一律不当记录**：除问号与「吗/什么/怎么办/该不该/要不要/建议/打算/计划/准备」外，1.5.42 起还挡「还要/多少/够不够/够吗/超没超/行不行/能不能/可以吗」——「今天吃了鸡胸肉，还要补多少蛋白？」不再被误判成餐食草稿。 |
-| `buildWeeklyReview` | 42-diet-domain.fragment.js:550–606 | 57 | 计算 | {currentDays,previousDays,…} → 周复盘对象（均值/达标天数/结论） | 周复盘纯函数：本周与上周的摄入/蛋白/脂肪/体重均值对比与结论。 |
-| `weeklyDaySummary` | 42-diet-domain.fragment.js:607–625 | 19 | 数据 | date → {meals,habit,measurement} 摘要 | 一天的三源摘要（餐食、习惯、测量），供周复盘逐日算。 |
+| `mealEditView` | 42-diet-domain.fragment.js:493–518 | 26 | 数据 | record → 编辑视图 \| null | 已保存餐食 → 编辑视图（含 items 深拷贝与草稿 id）。 |
+| `parseMealDraft` | 42-diet-domain.fragment.js:519–552 | 34 | 解析 | (text, baseDate) → 餐食草稿 \| null（疑问句返回 null） | 一句话餐食 → 草稿（餐次/时间/食物项）。**提问/咨询句一律不当记录**：除问号与「吗/什么/怎么办/该不该/要不要/建议/打算/计划/准备」外，1.5.42 起还挡「还要/多少/够不够/够吗/超没超/行不行/能不能/可以吗」——「今天吃了鸡胸肉，还要补多少蛋白？」不再被误判成餐食草稿。 |
+| `buildWeeklyReview` | 42-diet-domain.fragment.js:553–609 | 57 | 计算 | {currentDays,previousDays,…} → 周复盘对象（均值/达标天数/结论） | 周复盘纯函数：本周与上周的摄入/蛋白/脂肪/体重均值对比与结论。 |
+| `weeklyDaySummary` | 42-diet-domain.fragment.js:610–628 | 19 | 数据 | date → {meals,habit,measurement} 摘要 | 一天的三源摘要（餐食、习惯、测量），供周复盘逐日算。 |
 
 #### 45-diet-ui.fragment.js —— 饮食 UI 与写库：估算预览、草稿与快捷记录、列表与趋势渲染、复制一餐
 
@@ -184,41 +184,41 @@
 | `estimateInputNames` | 45-diet-ui.fragment.js:63–69 | 7 | 解析 | text → 食物名[] | 从描述文本里抽食物名（去掉克重/份量后缀），用于进度骨架。 |
 | `estimateStreamNames` | 45-diet-ui.fragment.js:70–76 | 7 | 解析 | 流式片段 → name[] | 从流式 JSON 片段里抽 name 字段，边生成边显示进度。 |
 | `previewDraft` | 45-diet-ui.fragment.js:77–93 | 17 | 校验 | (data, form) → 预览视图 \| 抛错 | 把模型/本地结果收窄成可预览草稿；不合规直接抛错，不降级写入。 |
-| `renderPreview` | 45-diet-ui.fragment.js:94–139 | 46 | 视图 | (view, restored) → #estimate-preview DOM | 渲染确认预览：日期/餐次/时间/逐项克重与营养/整餐用油/备注。 |
-| `scaleEstimateItem` | 45-diet-ui.fragment.js:140–153 | 14 | 表单编辑 | (row, grams) → 重算该行四项营养并回填 | 改克重时按比例重算该行四项营养（含油标记同步缩放）。 |
-| `setOilLevel` | 45-diet-ui.fragment.js:154–181 | 28 | 表单编辑 | level → 重写预览（含逐行缩放） | 切换整餐用油档位，重写预览并保持明细行（旧草稿已含油时不重复加）。 |
-| `renderOilLevel` | 45-diet-ui.fragment.js:182–186 | 5 | 视图 | (无) → #estimate-oil-level DOM | 渲染整餐用油三档控件与当前倍数。 |
-| `openItemRecalc` | 45-diet-ui.fragment.js:187–205 | 19 | 绑定 | row → 弹窗打开并预填 | 打开「重算这一项」弹窗并预填当前克重与每 100 g 值。 |
-| `closeItemRecalc` | 45-diet-ui.fragment.js:206–213 | 8 | 绑定 | (无) → 关闭并还焦 | 关闭重算弹窗并还焦到触发按钮。 |
-| `confirmDraft` | 45-diet-ui.fragment.js:214–243 | 30 | 表单编辑 | (无；读表单/预览) → POST /api/meals（编辑时整条覆盖） | **唯一写库入口**：校验日期/时间/名称/营养 → /api/meals（编辑时按 id 整条覆盖）。 |
-| `discardDraft` | 45-diet-ui.fragment.js:244–244 | 1 | 绑定 | (无) → 清空预览与表单 | 放弃预览并清空表单（保存中时拒绝）。 |
-| `readItems` | 45-diet-ui.fragment.js:245–248 | 4 | 解析 | validate → items[]（可抛错） | 把预览里的食物行读回成 items 数组（可要求逐项通过校验）。 |
-| `updatePreviewTotals` | 45-diet-ui.fragment.js:249–249 | 1 | 视图 | (无) → 写合计行 | 把总量写回预览底部的合计行。 |
-| `loadDrafts` | 45-diet-ui.fragment.js:250–254 | 5 | 数据 | (无) → GET 草稿列表 | 启动拉取未确认草稿列表（估算中断后不丢）。 |
-| `renderDraftBox` | 45-diet-ui.fragment.js:255–271 | 17 | 视图 | (无) → #draft-box DOM | 渲染草稿盒：未确认的估算草稿可继续或丢弃。 |
-| `saveToDraftBox` | 45-diet-ui.fragment.js:272–276 | 5 | 数据 | view → 存草稿 | 把当前预览存成服务端草稿（换机不丢）。 |
-| `dropDraft` | 45-diet-ui.fragment.js:277–281 | 5 | 数据 | id → 删除草稿 | 删除一份草稿。 |
-| `openMealDraft` | 45-diet-ui.fragment.js:282–299 | 18 | 绑定 | draft → 表单填好（待重新估算） | 从草稿盒恢复一份餐食草稿到表单。 |
-| `installQuickRecordControls` | 45-diet-ui.fragment.js:300–326 | 27 | 绑定 | (无) → void（注入按钮 + 绑定） | 在能量卡标题栏注入「快速记录」按钮并挂弹窗事件。 |
-| `openQuickRecord` | 45-diet-ui.fragment.js:327–403 | 77 | 绑定 | (无) → 弹窗 DOM（来源列表：最近一餐/昨天/秤截图） | 打开快速记录弹窗：可复制最近一餐/昨天的餐食，或从秤截图取数。 |
-| `submitQuickRecord` | 45-diet-ui.fragment.js:404–428 | 25 | 表单编辑 | submit event → POST /api/meals（一条完整餐食） | 快速记录提交：拼一条带 items 与 totals 的餐食写 /api/meals。 |
-| `maybeOfferTargetAdjustment` | 45-diet-ui.fragment.js:429–458 | 30 | 规则 | (无；读当日汇总与体重) → 弹窗提议 / 无动作 | 当日晚间按摄入与体重趋势判断要不要提议「明日临时下调」，一天只提一次。 |
-| `undatedMeals` | 45-diet-ui.fragment.js:459–462 | 4 | 数据 | (无) → 餐食[]（needsDate 或日期非法） | 取出缺日期或 needsDate 的餐食（迁移/照片时间异常留下的）。 |
-| `renderUndatedMeals` | 45-diet-ui.fragment.js:463–471 | 9 | 视图 | (无) → #undated-meals DOM | 渲染「这些记录属于哪一天」补日期提示。 |
-| `applyUndatedDate` | 45-diet-ui.fragment.js:472–484 | 13 | 数据 | (无) → 逐条 POST /api/meals 补日期 | 给一批未标日期的餐食补同一天并逐条回写。 |
-| `mealRowsHtml` | 45-diet-ui.fragment.js:485–508 | 24 | 视图 | (meals[], showDate) → HTML 字符串 | 餐食行 HTML：餐次 + 时间 + 名称 + 用油 + 四项营养 + 操作按钮。 |
-| `renderTodayTimeline` | 45-diet-ui.fragment.js:509–574 | 66 | 视图 | (container, meals) → DOM（时间轴 + 计数） | 今天页「今日记录」时间轴：只列餐食，含空态与计数。 |
-| `renderRecordMeals` | 45-diet-ui.fragment.js:575–595 | 21 | 视图 | rows[] → #record-meals DOM（折叠/展开） | 记录页餐食列表：默认折叠到 5 条，可展开。 |
-| `renderDailyCheck` | 45-diet-ui.fragment.js:596–633 | 38 | 视图 | (无；读当日) → #daily-check DOM + TODAY_SIGNALS | 渲染体检卡片与标签（已评 n/4），并把结论喂给行动条。 |
-| `dietTrendCard` | 45-diet-ui.fragment.js:634–641 | 8 | 视图 | (无) → 插入卡片容器 | 创建趋势页饮食卡容器（只有记录足够时才插）。 |
-| `renderDietTrend` | 45-diet-ui.fragment.js:642–696 | 55 | 视图 | (无；读 state) → #diet-trend-card DOM | 趋势页饮食卡：逐日热量条形、区间带与达标天数。 |
-| `renderWeeklyReview` | 45-diet-ui.fragment.js:697–728 | 32 | 视图 | (无) → #weekly-review-body DOM | 趋势页「上周回看」卡片渲染。 |
-| `renderMealWindow` | 45-diet-ui.fragment.js:729–741 | 13 | 视图 | (无) → #meal-window-card 输入与摘要 | 渲染「我的 → 默认餐次」三个时间输入与摘要。 |
-| `installMealWindow` | 45-diet-ui.fragment.js:742–767 | 26 | 绑定 | (无) → void（绑定保存/复位） | 默认餐次的保存/复位事件。 |
-| `installPhotoEntry` | 45-diet-ui.fragment.js:768–803 | 36 | 绑定 | (无) → void（照片入口绑定） | 照片入口：拍/选 → 压缩 → 附到表单（照片只作证据，不作进餐时间）。 |
-| 记一餐表单的事件块（重试 / 提交 / 流式预览 / 逐项重算 / 删除 / 编辑委托） | 45-diet-ui.fragment.js:808–970 | 163 | 绑定 | DOM 事件 → 估算请求 / 预览 / 写库 / 删除 | 估算请求、离线命中、进度骨架、失败重试、删除与编辑入口全部在这里；这是饮食写入链路的顶层装配。 |
-| `mealWindowSummaryText` | 45-diet-ui.fragment.js:1089–1091 | 3 | 文案 | spec → 一行说明 | 餐次窗口的一句话说明。 |
-| `applyMealTypeDefault` | 45-diet-ui.fragment.js:1093–1099 | 7 | 视图 | (无) → 预选餐次（未手动改过时） | 表单打开时按当前时刻预选餐次（用户改过就不再覆盖）。 |
+| `renderPreview` | 45-diet-ui.fragment.js:94–141 | 48 | 视图 | (view, restored) → #estimate-preview DOM | 渲染确认预览：日期/餐次/时间/逐项克重与营养/整餐用油/备注。 |
+| `scaleEstimateItem` | 45-diet-ui.fragment.js:142–155 | 14 | 表单编辑 | (row, grams) → 重算该行四项营养并回填 | 改克重时按比例重算该行四项营养（含油标记同步缩放）。 |
+| `setOilLevel` | 45-diet-ui.fragment.js:156–185 | 30 | 表单编辑 | level → 重写预览（含逐行缩放） | 切换整餐用油档位，重写预览并保持明细行（旧草稿已含油时不重复加）。 |
+| `renderOilLevel` | 45-diet-ui.fragment.js:186–190 | 5 | 视图 | (无) → #estimate-oil-level DOM | 渲染整餐用油三档控件与当前倍数。 |
+| `openItemRecalc` | 45-diet-ui.fragment.js:191–209 | 19 | 绑定 | row → 弹窗打开并预填 | 打开「重算这一项」弹窗并预填当前克重与每 100 g 值。 |
+| `closeItemRecalc` | 45-diet-ui.fragment.js:210–217 | 8 | 绑定 | (无) → 关闭并还焦 | 关闭重算弹窗并还焦到触发按钮。 |
+| `confirmDraft` | 45-diet-ui.fragment.js:218–247 | 30 | 表单编辑 | (无；读表单/预览) → POST /api/meals（编辑时整条覆盖） | **唯一写库入口**：校验日期/时间/名称/营养 → /api/meals（编辑时按 id 整条覆盖）。 |
+| `discardDraft` | 45-diet-ui.fragment.js:248–248 | 1 | 绑定 | (无) → 清空预览与表单 | 放弃预览并清空表单（保存中时拒绝）。 |
+| `readItems` | 45-diet-ui.fragment.js:249–252 | 4 | 解析 | validate → items[]（可抛错） | 把预览里的食物行读回成 items 数组（可要求逐项通过校验）。 |
+| `updatePreviewTotals` | 45-diet-ui.fragment.js:253–267 | 15 | 视图 | (无) → 写合计行 | 把总量写回预览底部的合计行。 |
+| `loadDrafts` | 45-diet-ui.fragment.js:268–272 | 5 | 数据 | (无) → GET 草稿列表 | 启动拉取未确认草稿列表（估算中断后不丢）。 |
+| `renderDraftBox` | 45-diet-ui.fragment.js:273–289 | 17 | 视图 | (无) → #draft-box DOM | 渲染草稿盒：未确认的估算草稿可继续或丢弃。 |
+| `saveToDraftBox` | 45-diet-ui.fragment.js:290–294 | 5 | 数据 | view → 存草稿 | 把当前预览存成服务端草稿（换机不丢）。 |
+| `dropDraft` | 45-diet-ui.fragment.js:295–299 | 5 | 数据 | id → 删除草稿 | 删除一份草稿。 |
+| `openMealDraft` | 45-diet-ui.fragment.js:300–317 | 18 | 绑定 | draft → 表单填好（待重新估算） | 从草稿盒恢复一份餐食草稿到表单。 |
+| `installQuickRecordControls` | 45-diet-ui.fragment.js:318–344 | 27 | 绑定 | (无) → void（注入按钮 + 绑定） | 在能量卡标题栏注入「快速记录」按钮并挂弹窗事件。 |
+| `openQuickRecord` | 45-diet-ui.fragment.js:345–421 | 77 | 绑定 | (无) → 弹窗 DOM（来源列表：最近一餐/昨天/秤截图） | 打开快速记录弹窗：可复制最近一餐/昨天的餐食，或从秤截图取数。 |
+| `submitQuickRecord` | 45-diet-ui.fragment.js:422–446 | 25 | 表单编辑 | submit event → POST /api/meals（一条完整餐食） | 快速记录提交：拼一条带 items 与 totals 的餐食写 /api/meals。 |
+| `maybeOfferTargetAdjustment` | 45-diet-ui.fragment.js:447–478 | 32 | 规则 | (无；读当日汇总与体重) → 弹窗提议 / 无动作 | 当日晚间按摄入与体重趋势判断要不要提议「明日临时下调」，一天只提一次。 |
+| `undatedMeals` | 45-diet-ui.fragment.js:479–482 | 4 | 数据 | (无) → 餐食[]（needsDate 或日期非法） | 取出缺日期或 needsDate 的餐食（迁移/照片时间异常留下的）。 |
+| `renderUndatedMeals` | 45-diet-ui.fragment.js:483–491 | 9 | 视图 | (无) → #undated-meals DOM | 渲染「这些记录属于哪一天」补日期提示。 |
+| `applyUndatedDate` | 45-diet-ui.fragment.js:492–504 | 13 | 数据 | (无) → 逐条 POST /api/meals 补日期 | 给一批未标日期的餐食补同一天并逐条回写。 |
+| `mealRowsHtml` | 45-diet-ui.fragment.js:505–528 | 24 | 视图 | (meals[], showDate) → HTML 字符串 | 餐食行 HTML：餐次 + 时间 + 名称 + 用油 + 四项营养 + 操作按钮。 |
+| `renderTodayTimeline` | 45-diet-ui.fragment.js:529–594 | 66 | 视图 | (container, meals) → DOM（时间轴 + 计数） | 今天页「今日记录」时间轴：只列餐食，含空态与计数。 |
+| `renderRecordMeals` | 45-diet-ui.fragment.js:595–615 | 21 | 视图 | rows[] → #record-meals DOM（折叠/展开） | 记录页餐食列表：默认折叠到 5 条，可展开。 |
+| `renderDailyCheck` | 45-diet-ui.fragment.js:616–653 | 38 | 视图 | (无；读当日) → #daily-check DOM + TODAY_SIGNALS | 渲染体检卡片与标签（已评 n/4），并把结论喂给行动条。 |
+| `dietTrendCard` | 45-diet-ui.fragment.js:654–661 | 8 | 视图 | (无) → 插入卡片容器 | 创建趋势页饮食卡容器（只有记录足够时才插）。 |
+| `renderDietTrend` | 45-diet-ui.fragment.js:662–716 | 55 | 视图 | (无；读 state) → #diet-trend-card DOM | 趋势页饮食卡：逐日热量条形、区间带与达标天数。 |
+| `renderWeeklyReview` | 45-diet-ui.fragment.js:717–748 | 32 | 视图 | (无) → #weekly-review-body DOM | 趋势页「上周回看」卡片渲染。 |
+| `renderMealWindow` | 45-diet-ui.fragment.js:749–761 | 13 | 视图 | (无) → #meal-window-card 输入与摘要 | 渲染「我的 → 默认餐次」三个时间输入与摘要。 |
+| `installMealWindow` | 45-diet-ui.fragment.js:762–787 | 26 | 绑定 | (无) → void（绑定保存/复位） | 默认餐次的保存/复位事件。 |
+| `installPhotoEntry` | 45-diet-ui.fragment.js:788–823 | 36 | 绑定 | (无) → void（照片入口绑定） | 照片入口：拍/选 → 压缩 → 附到表单（照片只作证据，不作进餐时间）。 |
+| 记一餐表单的事件块（重试 / 提交 / 流式预览 / 逐项重算 / 删除 / 编辑委托） | 45-diet-ui.fragment.js:828–990 | 163 | 绑定 | DOM 事件 → 估算请求 / 预览 / 写库 / 删除 | 估算请求、离线命中、进度骨架、失败重试、删除与编辑入口全部在这里；这是饮食写入链路的顶层装配。 |
+| `mealWindowSummaryText` | 45-diet-ui.fragment.js:1127–1129 | 3 | 文案 | spec → 一行说明 | 餐次窗口的一句话说明。 |
+| `applyMealTypeDefault` | 45-diet-ui.fragment.js:1131–1137 | 7 | 视图 | (无) → 预选餐次（未手动改过时） | 表单打开时按当前时刻预选餐次（用户改过就不再覆盖）。 |
 
 #### 50-onboarding.fragment.js —— 首次引导与今日时间轴脚手架
 
@@ -236,13 +236,13 @@
 |---|---|---|---|---|---|
 | `buildTodayAgenda` | 60-training-copy.fragment.js:386–466 | 81 | 计算 | {meals,aiPlan,habit,plan,goal,…} → {primary,secondary[]} 行动清单 | 今天页议程纯函数：1 主行动 + 2 备选，饮食项按缺口/蛋白判定。 |
 | `todayAgendaState` | 60-training-copy.fragment.js:467–500 | 34 | 计算 | (无) → buildTodayAgenda 的输入（当日状态） | 读当日状态（餐食、训练、体重、睡眠）后调用 buildTodayAgenda。 |
-| `copyCandidates` | 60-training-copy.fragment.js:1042–1062 | 21 | 数据 | (无；读 state.meals) → 最多 5 条候选餐食 | 可复制的餐食候选：昨天优先，去重后取 5 条（**1.5.41 无 UI 容器，运行时不被调用**，见附录 B#14）。 |
-| `renderCopyMeals` | 60-training-copy.fragment.js:1063–1073 | 11 | 视图 | (无) → #copy-meal-buttons DOM | 渲染「复制上一餐」按钮组；容器 `#copy-meal-buttons` 在 1.5.41 的 index.html 里不存在，函数首行即返回。 |
-| `copyMeal` | 60-training-copy.fragment.js:1074–1098 | 25 | 数据 | id → POST /api/meals（复制到当前日） | 复制一条餐食到当前日：新 id、当前时刻、来源标 quick-copy（同上，入口已不渲染）。 |
-| `anchorSummary` | 60-training-copy.fragment.js:1170–1173 | 4 | 数据 | (无；读 window.QinghengAnchors) → 锚点文本 \| 空串 | 把用户自维护的食物锚点表压成一段文本，随估算请求外发。 |
-| `syncAnchors` | 60-training-copy.fragment.js:1174–1183 | 10 | 数据 | (无) → POST /api/anchors | 把锚点写 /api/anchors，供原生提示词复用同一组数字。 |
-| `beginMealEdit` | 60-training-copy.fragment.js:1187–1195 | 9 | 绑定 | record → 进入编辑态（载入表单与预览） | 从记录列表打开一条餐食进入编辑态；无明细则提示先重新估算。 |
-| `metricIcon` | 60-training-copy.fragment.js:1197–1214 | 18 | 视图 | label → SVG 字符串 | 四项营养的内联图标（24 网格、1.7 描边）。 |
+| `copyCandidates` | 60-training-copy.fragment.js:1044–1064 | 21 | 数据 | (无；读 state.meals) → 最多 5 条候选餐食 | 可复制的餐食候选：昨天优先，去重后取 5 条（**1.5.41 无 UI 容器，运行时不被调用**，见附录 B#14）。 |
+| `renderCopyMeals` | 60-training-copy.fragment.js:1065–1075 | 11 | 视图 | (无) → #copy-meal-buttons DOM | 渲染「复制上一餐」按钮组；容器 `#copy-meal-buttons` 在 1.5.41 的 index.html 里不存在，函数首行即返回。 |
+| `copyMeal` | 60-training-copy.fragment.js:1076–1100 | 25 | 数据 | id → POST /api/meals（复制到当前日） | 复制一条餐食到当前日：新 id、当前时刻、来源标 quick-copy（同上，入口已不渲染）。 |
+| `anchorSummary` | 60-training-copy.fragment.js:1191–1194 | 4 | 数据 | (无；读 window.QinghengAnchors) → 锚点文本 \| 空串 | 把用户自维护的食物锚点表压成一段文本，随估算请求外发。 |
+| `syncAnchors` | 60-training-copy.fragment.js:1195–1204 | 10 | 数据 | (无) → POST /api/anchors | 把锚点写 /api/anchors，供原生提示词复用同一组数字。 |
+| `beginMealEdit` | 60-training-copy.fragment.js:1208–1216 | 9 | 绑定 | record → 进入编辑态（载入表单与预览） | 从记录列表打开一条餐食进入编辑态；无明细则提示先重新估算。 |
+| `metricIcon` | 60-training-copy.fragment.js:1218–1235 | 18 | 视图 | label → SVG 字符串 | 四项营养的内联图标（24 网格、1.7 描边）。 |
 
 #### 70-rest.fragment.js —— 组间休息引擎、记录页面板装配、顶层绑定
 
@@ -715,7 +715,7 @@ flowchart TD
 
 ### 逐项重算弹窗 `#item-recalc-dialog`
 
-源文件行：`app/src/main/assets/index.html:135`（整行起始）
+源文件行：`app/src/main/assets/index.html:133`（整行起始）
 
 由 openItemRecalc 打开；提交后按名称与每 100 g 值重算该行。
 
@@ -757,7 +757,7 @@ flowchart TD
 
 ### 照片入口弹窗 `#photo-sheet`
 
-源文件行：`app/src/main/assets/index.html:135`（整行起始）
+源文件行：`app/src/main/assets/index.html:133`（整行起始）
 
 拍/选两个按钮，结果交给 installPhotoEntry 压缩并塞进表单。
 
@@ -786,7 +786,7 @@ flowchart TD
 
 ### 通用确认弹窗 `#app-dialog`（删除餐食、复制餐食、替换预览都复用它）
 
-源文件行：`app/src/main/assets/index.html:136`（整行起始）
+源文件行：`app/src/main/assets/index.html:134`（整行起始）
 
 入口是 askConfirm()；正文由调用方写入。
 
@@ -1229,7 +1229,7 @@ flowchart TD
   }
 ```
 
-#### `todayActionItems` — app/src/fragments/00-head.fragment.js:1209–1227（19 行）
+#### `todayActionItems` — app/src/fragments/00-head.fragment.js:1211–1229（19 行）
 
 ```js
   /**
@@ -1253,7 +1253,7 @@ flowchart TD
   }
 ```
 
-#### `rangeColor` — app/src/fragments/00-head.fragment.js:1335–1340（6 行）
+#### `rangeColor` — app/src/fragments/00-head.fragment.js:1337–1342（6 行）
 
 ```js
   /** Inside the range: clean greens, deeper near the centre. */
@@ -1264,7 +1264,7 @@ flowchart TD
   }
 ```
 
-#### `underColor` — app/src/fragments/00-head.fragment.js:1341–1345（5 行）
+#### `underColor` — app/src/fragments/00-head.fragment.js:1343–1347（5 行）
 
 ```js
   /** Below the floor turns amber, far below turns orange. */
@@ -1274,7 +1274,7 @@ flowchart TD
   }
 ```
 
-#### `overColor` — app/src/fragments/00-head.fragment.js:1346–1350（5 行）
+#### `overColor` — app/src/fragments/00-head.fragment.js:1348–1352（5 行）
 
 ```js
   /** Above the cap turns warm immediately; 8% over is already full red. */
@@ -1284,7 +1284,7 @@ flowchart TD
   }
 ```
 
-#### `dietBarColor` — app/src/fragments/00-head.fragment.js:1351–1355（5 行）
+#### `dietBarColor` — app/src/fragments/00-head.fragment.js:1353–1357（5 行）
 
 ```js
   function dietBarColor(kcal, min, max) {
@@ -1618,13 +1618,13 @@ flowchart TD
 
 ### 3.6 20-permissions-backup.fragment.js —— 权限清单与备份面板
 
-#### `QUICK_MEAL_TYPES` — app/src/fragments/20-permissions-backup.fragment.js:135–135（1 行）
+#### `QUICK_MEAL_TYPES` — app/src/fragments/20-permissions-backup.fragment.js:173–173（1 行）
 
 ```js
   const QUICK_MEAL_TYPES = [['breakfast', '早餐'], ['lunch', '午餐'], ['dinner', '晚餐'], ['snack', '加餐']];
 ```
 
-#### `setQuickRecordType` — app/src/fragments/20-permissions-backup.fragment.js:136–148（13 行）
+#### `setQuickRecordType` — app/src/fragments/20-permissions-backup.fragment.js:174–186（13 行）
 
 ```js
   /** The meal type used to be a native <select>; inside the dialog layer WebView draws its popup
@@ -3015,7 +3015,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `mealEditView` — app/src/fragments/42-diet-domain.fragment.js:493–515（23 行）
+#### `mealEditView` — app/src/fragments/42-diet-domain.fragment.js:493–518（26 行）
 
 ```js
   /** Build the preview view from a saved meal without touching its id or nutrition values. */
@@ -3023,6 +3023,9 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     if (!record || record.id === undefined || record.id === null) return null;
     const items = Array.isArray(record.items) ? record.items.map(item => ({...item})) : [];
     if (!items.length) return null;
+    // 已保存的餐，油要么记在整餐层（旧格式）、要么已并进每项热量与脂肪；没有每项油字段不等于「没油」。
+    // 编辑时一律按已含油处理：油档位不会再加减一遍，也不会拿「其他」默认油量去重算缺 method 的旧记录。
+    for (const item of items) if (item.oilIncluded !== true) item.oilIncluded = true;
     const oil = Number(record.oilGrams);
     const uncertainty = Number(record.uncertaintyPercent);
     return {
@@ -3043,7 +3046,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `parseMealDraft` — app/src/fragments/42-diet-domain.fragment.js:516–549（34 行）
+#### `parseMealDraft` — app/src/fragments/42-diet-domain.fragment.js:519–552（34 行）
 
 ```js
   /**
@@ -3082,7 +3085,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `buildWeeklyReview` — app/src/fragments/42-diet-domain.fragment.js:550–606（57 行）
+#### `buildWeeklyReview` — app/src/fragments/42-diet-domain.fragment.js:553–609（57 行）
 
 ```js
   /**
@@ -3144,7 +3147,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `weeklyDaySummary` — app/src/fragments/42-diet-domain.fragment.js:607–625（19 行）
+#### `weeklyDaySummary` — app/src/fragments/42-diet-domain.fragment.js:610–628（19 行）
 
 ```js
   function weeklyDaySummary(date) {
@@ -3277,7 +3280,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `renderPreview` — app/src/fragments/45-diet-ui.fragment.js:94–139（46 行）
+#### `renderPreview` — app/src/fragments/45-diet-ui.fragment.js:94–141（48 行）
 
 ```js
   /** Renders a stored or fresh estimate preview; a restored draft is labelled as such. */
@@ -3310,7 +3313,9 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     draft.uncertaintyPercent=uncertainty; draft.oilGrams=number(view.oilGrams) ?? 0;
     // 用油按菜归属：模型的每道菜自己带 oilGrams，且已算进那道菜的热量；顶层数只用于展示。
     const itemsOil=(oiledItems||[]).reduce((sum,item)=>sum+(number(item.oilGrams)||0),0);
-    const totalCalories=totalsFor(oiledItems).calories;
+    // 区间与下方「合计」必须同源：旧格式餐的油挂在整餐层，items 相加不含油，
+    // 用 totalsFor(items) 会让同一张卡出现「区间 871 / 合计 1141」两个数。
+    const totalCalories=estimateTotals(oiledItems).calories;
     const interval=`估算区间：约 ${fmt(totalCalories*(1-uncertainty/100),0)}–${fmt(totalCalories*(1+uncertainty/100),0)} kcal（±${fmt(uncertainty,0)}%）`;
     const oilNote=itemsOil>0
       ? `用油按菜式与克重估算：共 ${fmt(itemsOil,0)} g（约 ${fmt(itemsOil*9,0)} kcal），已含在各菜的热量与脂肪里；整餐可调「少 / 一般 / 多」`
@@ -3318,7 +3323,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
         ? `已计入烹调用油 ${fmt(draft.oilGrams,0)} g（约 ${fmt(draft.oilGrams*9,0)} kcal）`
         : '这几道菜按清蒸/白灼/生食这类方式算，不计烹调用油；如果实际有油，把「整餐用油」调到一般或多';
     const lowNote='识别结果可能有偏差，请核对份量与克重；不确定的项按常见份量取中位值即可，不必刻意往高报。';
-    $('#estimate-notes').innerHTML=[interval,oilNote,lowNote].concat(Array.isArray(view.notes)?view.notes:[]).map(note=>`<li>${esc(note)}</li>`).join('');
+    $('#estimate-notes').innerHTML=[interval,oilNote,lowNote].concat(Array.isArray(view.notes)?view.notes:[]).map((note,index)=>`<li${index===0?' id="estimate-interval"':index===1?' id="estimate-oil-note"':''}>${esc(note)}</li>`).join('');
     $('#estimate-name').value=view.name || view.items.map(item=>item.name).join('、').slice(0,120);
     $('#estimate-preview').hidden=false;
     feedback($('#preview-feedback'), view.editingId ? '正在编辑已保存餐食；保存后会更新原记录，不会新增一条。' : restored?'已恢复未确认的估算，请核对日期与克重后确认保存。':'请检查数据后确认保存。');
@@ -3328,7 +3333,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `scaleEstimateItem` — app/src/fragments/45-diet-ui.fragment.js:140–153（14 行）
+#### `scaleEstimateItem` — app/src/fragments/45-diet-ui.fragment.js:142–155（14 行）
 
 ```js
   function scaleEstimateItem(row, grams) {
@@ -3347,7 +3352,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `setOilLevel` — app/src/fragments/45-diet-ui.fragment.js:154–181（28 行）
+#### `setOilLevel` — app/src/fragments/45-diet-ui.fragment.js:156–185（30 行）
 
 ```js
   /** 只调整油量差额，保留用户改过的克重与热量。 */
@@ -3373,6 +3378,8 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       if (cal) cal.value = adjusted.calories;
       if (fat) fat.value = adjusted.fat;
       row.dataset.oil = String(newOil);
+      const oilLabel = $('.estimate-item-oil', row);
+      if (oilLabel) oilLabel.textContent = `${row.dataset.method || '按克重'} · 用油 ${fmt(newOil,0)} g，已含在热量与脂肪里。`;
     });
     estimateOilLevel = level;
     renderOilLevel();
@@ -3380,7 +3387,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `renderOilLevel` — app/src/fragments/45-diet-ui.fragment.js:182–186（5 行）
+#### `renderOilLevel` — app/src/fragments/45-diet-ui.fragment.js:186–190（5 行）
 
 ```js
   function renderOilLevel() {
@@ -3390,7 +3397,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `openItemRecalc` — app/src/fragments/45-diet-ui.fragment.js:187–205（19 行）
+#### `openItemRecalc` — app/src/fragments/45-diet-ui.fragment.js:191–209（19 行）
 
 ```js
   function openItemRecalc(row) {
@@ -3414,7 +3421,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `closeItemRecalc` — app/src/fragments/45-diet-ui.fragment.js:206–213（8 行）
+#### `closeItemRecalc` — app/src/fragments/45-diet-ui.fragment.js:210–217（8 行）
 
 ```js
   function closeItemRecalc() {
@@ -3427,7 +3434,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `confirmDraft` — app/src/fragments/45-diet-ui.fragment.js:214–243（30 行）
+#### `confirmDraft` — app/src/fragments/45-diet-ui.fragment.js:218–247（30 行）
 
 ```js
   async function confirmDraft() {
@@ -3462,28 +3469,42 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `discardDraft` — app/src/fragments/45-diet-ui.fragment.js:244–244（1 行）
+#### `discardDraft` — app/src/fragments/45-diet-ui.fragment.js:248–248（1 行）
 
 ```js
   function discardDraft() {if(savingDraft) return;const id=draft?.id, editing=!!draft?.editingId;draft=null;$('#estimate-preview').hidden=true;$('#estimate-items').replaceChildren();if(!editing)dropDraft(id);}
 ```
 
-#### `readItems` — app/src/fragments/45-diet-ui.fragment.js:245–248（4 行）
+#### `readItems` — app/src/fragments/45-diet-ui.fragment.js:249–252（4 行）
 
 ```js
   function readItems(validate=false) {
     const rows=$$('.estimate-item'); if(!rows.length) {if(validate) throw new Error('请至少保留一项食物。');return [];}
-    return rows.map(row => {const item={};$$('[data-item-field]',row).forEach(input=>{if(validate && !input.reportValidity()) throw new Error('请补全食物名称并填写有效的非负数值。');item[input.dataset.itemField]=input.dataset.itemField==='name'?input.value.trim():number(input.value);});const oil=number(row.dataset.oil);if(oil>0)item.oilGrams=oil;if(validate && !item.name) {markFieldInvalid($('[data-item-field="name"]', row), '请填写食物名称。'); throw new Error('请填写食物名称。');}return item;});
+    return rows.map(row => {const item={};$$('[data-item-field]',row).forEach(input=>{if(validate && !input.reportValidity()) throw new Error('请补全食物名称并填写有效的非负数值。');item[input.dataset.itemField]=input.dataset.itemField==='name'?input.value.trim():number(input.value);});const oil=number(row.dataset.oil);if(oil>0)item.oilGrams=oil;const method=String(row.dataset.method||'').trim().slice(0,8);if(method){item.method=method;item.oilMethod=method;}if(row.dataset.oilIncluded==='1'||oil>0)item.oilIncluded=true;if(validate && !item.name) {markFieldInvalid($('[data-item-field="name"]', row), '请填写食物名称。'); throw new Error('请填写食物名称。');}return item;});
   }
 ```
 
-#### `updatePreviewTotals` — app/src/fragments/45-diet-ui.fragment.js:249–249（1 行）
+#### `updatePreviewTotals` — app/src/fragments/45-diet-ui.fragment.js:253–267（15 行）
 
 ```js
-  function updatePreviewTotals() {const totals=estimateTotals(readItems());$('#estimate-totals').textContent=`合计：${fmt(totals.calories)} kcal · 蛋白质 ${fmt(totals.protein)}g · 脂肪 ${fmt(totals.fat)}g · 碳水 ${fmt(totals.carbs)}g`;}
+  function updatePreviewTotals() {
+    const items=readItems();
+    const totals=estimateTotals(items);
+    $('#estimate-totals').textContent=`合计：${fmt(totals.calories)} kcal · 蛋白质 ${fmt(totals.protein)}g · 脂肪 ${fmt(totals.fat)}g · 碳水 ${fmt(totals.carbs)}g`;
+    const intervalNode=$('#estimate-interval');
+    if(intervalNode){
+      const uncertainty=number(draft?.uncertaintyPercent) ?? 15;
+      intervalNode.textContent=`估算区间：约 ${fmt(totals.calories*(1-uncertainty/100),0)}–${fmt(totals.calories*(1+uncertainty/100),0)} kcal（±${fmt(uncertainty,0)}%）`;
+    }
+    const oilNode=$('#estimate-oil-note');
+    if(oilNode){
+      const oil=items.reduce((sum,item)=>sum+(number(item.oilGrams)||0),0);
+      if(oil>0) oilNode.textContent=`用油按菜式与克重估算：共 ${fmt(oil,0)} g（约 ${fmt(oil*9,0)} kcal），已含在各菜的热量与脂肪里；整餐可调「少 / 一般 / 多」`;
+    }
+  }
 ```
 
-#### `loadDrafts` — app/src/fragments/45-diet-ui.fragment.js:250–254（5 行）
+#### `loadDrafts` — app/src/fragments/45-diet-ui.fragment.js:268–272（5 行）
 
 ```js
   async function loadDrafts() {
@@ -3493,7 +3514,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `renderDraftBox` — app/src/fragments/45-diet-ui.fragment.js:255–271（17 行）
+#### `renderDraftBox` — app/src/fragments/45-diet-ui.fragment.js:273–289（17 行）
 
 ```js
   function renderDraftBox() {
@@ -3515,7 +3536,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `saveToDraftBox` — app/src/fragments/45-diet-ui.fragment.js:272–276（5 行）
+#### `saveToDraftBox` — app/src/fragments/45-diet-ui.fragment.js:290–294（5 行）
 
 ```js
   async function saveToDraftBox(view) {
@@ -3525,7 +3546,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `dropDraft` — app/src/fragments/45-diet-ui.fragment.js:277–281（5 行）
+#### `dropDraft` — app/src/fragments/45-diet-ui.fragment.js:295–299（5 行）
 
 ```js
   async function dropDraft(id) {
@@ -3535,7 +3556,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `openMealDraft` — app/src/fragments/45-diet-ui.fragment.js:282–299（18 行）
+#### `openMealDraft` — app/src/fragments/45-diet-ui.fragment.js:300–317（18 行）
 
 ```js
   /** Meal drafts only hand the sentence to the existing estimate form; no record is written. */
@@ -3558,7 +3579,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `installQuickRecordControls` — app/src/fragments/45-diet-ui.fragment.js:300–326（27 行）
+#### `installQuickRecordControls` — app/src/fragments/45-diet-ui.fragment.js:318–344（27 行）
 
 ```js
   function installQuickRecordControls() {
@@ -3590,7 +3611,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `openQuickRecord` — app/src/fragments/45-diet-ui.fragment.js:327–403（77 行）
+#### `openQuickRecord` — app/src/fragments/45-diet-ui.fragment.js:345–421（77 行）
 
 ```js
   function openQuickRecord() {
@@ -3672,7 +3693,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `submitQuickRecord` — app/src/fragments/45-diet-ui.fragment.js:404–428（25 行）
+#### `submitQuickRecord` — app/src/fragments/45-diet-ui.fragment.js:422–446（25 行）
 
 ```js
   async function submitQuickRecord(event) {
@@ -3702,12 +3723,14 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `maybeOfferTargetAdjustment` — app/src/fragments/45-diet-ui.fragment.js:429–458（30 行）
+#### `maybeOfferTargetAdjustment` — app/src/fragments/45-diet-ui.fragment.js:447–478（32 行）
 
 ```js
   async function maybeOfferTargetAdjustment() {
     if (!loaded || activeDate !== localDate() || state?.temporaryTargets?.status === 'active') return;
-    const meals = state.meals.filter(meal => meal.date === activeDate), totals = totalsFor(meals), p = state.profile || {};
+    const meals = state.meals.filter(meal => meal.date === activeDate), totals = totalsFor(meals);
+    // 以今日生效区间（目标预设算出的上限）为基准：档案里的 calorieTarget 可能还是旧目标。
+    const p = effectiveProfileForDate(activeDate);
     const target = number(p.calorieTarget), fatMin = number(p.fatMin), fatMax = number(p.fatMax);
     if (!meals.length || totals.calories === null || target === null || fatMin === null || fatMax === null) return;
     const threshold = target + Math.max(50, target * .05);
@@ -3737,7 +3760,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `undatedMeals` — app/src/fragments/45-diet-ui.fragment.js:459–462（4 行）
+#### `undatedMeals` — app/src/fragments/45-diet-ui.fragment.js:479–482（4 行）
 
 ```js
   // ---- Meals that carry no usable date ----------------------------------------------------------
@@ -3746,7 +3769,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   function undatedMeals() {return (state.meals || []).filter(row => row && (row.needsDate === true || !validDate(row.date)));}
 ```
 
-#### `renderUndatedMeals` — app/src/fragments/45-diet-ui.fragment.js:463–471（9 行）
+#### `renderUndatedMeals` — app/src/fragments/45-diet-ui.fragment.js:483–491（9 行）
 
 ```js
   function renderUndatedMeals() {
@@ -3760,7 +3783,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `applyUndatedDate` — app/src/fragments/45-diet-ui.fragment.js:472–484（13 行）
+#### `applyUndatedDate` — app/src/fragments/45-diet-ui.fragment.js:492–504（13 行）
 
 ```js
   async function applyUndatedDate() {
@@ -3778,7 +3801,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `mealRowsHtml` — app/src/fragments/45-diet-ui.fragment.js:485–508（24 行）
+#### `mealRowsHtml` — app/src/fragments/45-diet-ui.fragment.js:505–528（24 行）
 
 ```js
   /** Row markup for one meal; split out so day-grouped lists can reuse it. */
@@ -3807,7 +3830,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `renderTodayTimeline` — app/src/fragments/45-diet-ui.fragment.js:509–574（66 行）
+#### `renderTodayTimeline` — app/src/fragments/45-diet-ui.fragment.js:529–594（66 行）
 
 ```js
   /**
@@ -3878,7 +3901,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `renderRecordMeals` — app/src/fragments/45-diet-ui.fragment.js:575–595（21 行）
+#### `renderRecordMeals` — app/src/fragments/45-diet-ui.fragment.js:595–615（21 行）
 
 ```js
   function renderRecordMeals(rows) {
@@ -3904,7 +3927,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `renderDailyCheck` — app/src/fragments/45-diet-ui.fragment.js:596–633（38 行）
+#### `renderDailyCheck` — app/src/fragments/45-diet-ui.fragment.js:616–653（38 行）
 
 ```js
   /** Five-metric check for the selected day, plus the single action to take. */
@@ -3947,7 +3970,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `dietTrendCard` — app/src/fragments/45-diet-ui.fragment.js:634–641（8 行）
+#### `dietTrendCard` — app/src/fragments/45-diet-ui.fragment.js:654–661（8 行）
 
 ```js
   /** The diet trend the page was missing: last 7 days of intake against that day's range. */
@@ -3960,7 +3983,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `renderDietTrend` — app/src/fragments/45-diet-ui.fragment.js:642–696（55 行）
+#### `renderDietTrend` — app/src/fragments/45-diet-ui.fragment.js:662–716（55 行）
 
 ```js
   /**
@@ -4020,7 +4043,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `renderWeeklyReview` — app/src/fragments/45-diet-ui.fragment.js:697–728（32 行）
+#### `renderWeeklyReview` — app/src/fragments/45-diet-ui.fragment.js:717–748（32 行）
 
 ```js
   function renderWeeklyReview() {
@@ -4057,7 +4080,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `renderMealWindow` — app/src/fragments/45-diet-ui.fragment.js:729–741（13 行）
+#### `renderMealWindow` — app/src/fragments/45-diet-ui.fragment.js:749–761（13 行）
 
 ```js
   function renderMealWindow() {
@@ -4075,7 +4098,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `installMealWindow` — app/src/fragments/45-diet-ui.fragment.js:742–767（26 行）
+#### `installMealWindow` — app/src/fragments/45-diet-ui.fragment.js:762–787（26 行）
 
 ```js
   function installMealWindow() {
@@ -4106,7 +4129,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `installPhotoEntry` — app/src/fragments/45-diet-ui.fragment.js:768–803（36 行）
+#### `installPhotoEntry` — app/src/fragments/45-diet-ui.fragment.js:788–823（36 行）
 
 ```js
   /**
@@ -4147,7 +4170,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### 记一餐表单的事件块（重试 / 提交 / 流式预览 / 逐项重算 / 删除 / 编辑委托） — app/src/fragments/45-diet-ui.fragment.js:808–970（163 行）
+#### 记一餐表单的事件块（重试 / 提交 / 流式预览 / 逐项重算 / 删除 / 编辑委托） — app/src/fragments/45-diet-ui.fragment.js:828–990（163 行）
 
 ```js
     const estimateRetry=document.createElement('button');
@@ -4315,7 +4338,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   /** 「按食品模型校核」：只换食材营养，保留烹饪方式与已算用油。1.5.42 Phase 2 从 00-head 迁入。 */
 ```
 
-#### `mealWindowSummaryText` — app/src/fragments/45-diet-ui.fragment.js:1089–1091（3 行）
+#### `mealWindowSummaryText` — app/src/fragments/45-diet-ui.fragment.js:1127–1129（3 行）
 
 ```js
   function mealWindowSummaryText(spec) {
@@ -4323,7 +4346,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `applyMealTypeDefault` — app/src/fragments/45-diet-ui.fragment.js:1093–1099（7 行）
+#### `applyMealTypeDefault` — app/src/fragments/45-diet-ui.fragment.js:1131–1137（7 行）
 
 ```js
   /** The estimate form starts on the slot the clock implies, unless the user already picked one. */
@@ -4542,7 +4565,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `copyCandidates` — app/src/fragments/60-training-copy.fragment.js:1042–1062（21 行）
+#### `copyCandidates` — app/src/fragments/60-training-copy.fragment.js:1044–1064（21 行）
 
 ```js
   /**
@@ -4568,7 +4591,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `renderCopyMeals` — app/src/fragments/60-training-copy.fragment.js:1063–1073（11 行）
+#### `renderCopyMeals` — app/src/fragments/60-training-copy.fragment.js:1065–1075（11 行）
 
 ```js
   function renderCopyMeals() {
@@ -4584,7 +4607,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `copyMeal` — app/src/fragments/60-training-copy.fragment.js:1074–1098（25 行）
+#### `copyMeal` — app/src/fragments/60-training-copy.fragment.js:1076–1100（25 行）
 
 ```js
   /**
@@ -4614,7 +4637,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `anchorSummary` — app/src/fragments/60-training-copy.fragment.js:1170–1173（4 行）
+#### `anchorSummary` — app/src/fragments/60-training-copy.fragment.js:1191–1194（4 行）
 
 ```js
   /** The user's own anchor table, sent along so the model reuses the same numbers (rules.md 第五节). */
@@ -4623,7 +4646,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `syncAnchors` — app/src/fragments/60-training-copy.fragment.js:1174–1183（10 行）
+#### `syncAnchors` — app/src/fragments/60-training-copy.fragment.js:1195–1204（10 行）
 
 ```js
   /** Stores the anchor block natively once per session so push/advice prompts can reuse it too. */
@@ -4638,7 +4661,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `beginMealEdit` — app/src/fragments/60-training-copy.fragment.js:1187–1195（9 行）
+#### `beginMealEdit` — app/src/fragments/60-training-copy.fragment.js:1208–1216（9 行）
 
 ```js
   function beginMealEdit(record) {
@@ -4652,7 +4675,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 ```
 
-#### `metricIcon` — app/src/fragments/60-training-copy.fragment.js:1197–1214（18 行）
+#### `metricIcon` — app/src/fragments/60-training-copy.fragment.js:1218–1235（18 行）
 
 ```js
 /**
@@ -4836,6 +4859,7 @@ function metricIcon(label) {
 源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:1119–1147`
 
 ```java
+     */
     private static void repairMealDates(JSONObject root) throws Exception {
         JSONArray meals = root.optJSONArray("meals");
         if (meals == null) return;
@@ -4864,7 +4888,6 @@ function metricIcon(label) {
         root.put("undatedMeals", undated);
     }
 
-    /** Date evidence already inside the record: capture time first, then creation time. */
 ```
 
 ### 4.2 inferMealDate —— 用照片时刻/创建时刻推断日期
@@ -4874,6 +4897,7 @@ function metricIcon(label) {
 源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:1148–1162`
 
 ```java
+    /** Date evidence already inside the record: capture time first, then creation time. */
     private static String inferMealDate(JSONObject meal) {
         try {
             String photo = optionalText(meal, "photoTakenAt").trim();
@@ -4888,7 +4912,6 @@ function metricIcon(label) {
         return null;
     }
 
-    /** A meal without a real calendar date would be invisible in every day view, so it is refused. */
 ```
 
 ### 4.3 requireMealFields —— 落库前的餐食校验
@@ -4899,6 +4922,7 @@ function metricIcon(label) {
 源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:1163–1172`
 
 ```java
+    /** A meal without a real calendar date would be invisible in every day view, so it is refused. */
     private static void requireMealFields(JSONObject record) throws Exception {
         if (!validDay(recordDate(record))) throw fail("请选择有效的饮食日期（YYYY-MM-DD）后再保存");
         String time = optionalText(record, "mealTime").trim();
@@ -4908,7 +4932,6 @@ function metricIcon(label) {
         // that contributed the calories instead of only seeing one lump sum.
         record.put("items", cleanMealItems(record));
         record.remove("needsDate");
-    }
 ```
 
 ### 4.4 cleanMealItems —— 把任意输入规整成统一的逐项营养结构
@@ -4919,6 +4942,7 @@ function metricIcon(label) {
 源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:1174–1233`
 
 ```java
+
     /** Rounded per-item rows; a single synthetic item when only totals were supplied. */
     private static JSONArray cleanMealItems(JSONObject record) throws Exception {
         JSONArray out = new JSONArray();
@@ -4934,6 +4958,16 @@ function metricIcon(label) {
                     Double value = finite(item, key);
                     clean.put(key, value == null ? 0 : Math.round(value * 10) / 10.0);
                 }
+                // 每项用油与烹饪方式是可选元数据：估算器在 JS 按菜算油，保存时若丢掉，
+                // 「每项相加 ≠ 整餐」就再也解释不了，编辑时还会把油再加一遍。
+                // 旧记录没有这些字段就保持缺失（读时兼容），不做迁移。
+                Double itemOil = finite(item, "oilGrams");
+                if (itemOil != null && itemOil > 0) clean.put("oilGrams", Math.round(Math.min(300, itemOil) * 10) / 10.0);
+                if (item.optBoolean("oilIncluded", false)) clean.put("oilIncluded", true);
+                String method = optionalText(item, "method").trim();
+                if (!method.isEmpty()) clean.put("method", method.length() > 8 ? method.substring(0, 8) : method);
+                String oilMethod = optionalText(item, "oilMethod").trim();
+                if (!oilMethod.isEmpty()) clean.put("oilMethod", oilMethod.length() > 8 ? oilMethod.substring(0, 8) : oilMethod);
                 out.put(clean);
             }
         }
@@ -4968,7 +5002,15 @@ function metricIcon(label) {
             single.put("calories", fixedKcal);
             record.put("calories", fixedKcal);
             if (totals != null) {
-                double previous = totals.optDouble("calories", 0);
+```
+
+### 4.5 validClock / safeMealTime —— 进餐时间的合法性与外发
+
+- `validClock` 只认 24 小时 HH:mm。`safeMealTime` 决定给模型什么：非法值一律当缺失，不编时间。
+
+源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:1235–1248`
+
+```java
                 totals.put("calories", fixedKcal);
                 if (Math.abs(previous - fixedKcal) > 0.5) {
                     record.put("energyReconciled", true);
@@ -4979,29 +5021,10 @@ function metricIcon(label) {
         }
         return out;
     }
-```
 
-### 4.5 validClock / safeMealTime —— 进餐时间的合法性与外发
-
-- `validClock` 只认 24 小时 HH:mm。`safeMealTime` 决定给模型什么：非法值一律当缺失，不编时间。
-
-源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:1235–1248`
-
-```java
     private static boolean validClock(String value) {
         return value != null && value.matches("^([01]\\d|2[0-3]):[0-5]\\d$");
     }
-
-    /** Only a real clock time leaves the device; a missing meal time stays missing. */
-    private static String safeMealTime(JSONObject record) {
-        String time = optionalText(record, "mealTime").trim();
-        return validClock(time) ? time : "";
-    }
-
-    /**
-     * Upgrade migration: chat records saved by older versions have no id, so they could not be
-     * deleted one by one. Only a missing or duplicate id is filled; no other field is touched.
-     */
 ```
 
 ### 4.6 dietSection —— 导出 Markdown 备份里的饮食章节
@@ -5011,6 +5034,17 @@ function metricIcon(label) {
 源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:1491–1530`
 
 ```java
+            md.append("- 最近 7 次平均：数据不足（少于 2 条体重记录）\n\n");
+            return md.toString();
+        }
+        int from = Math.max(0, weighed.size() - 7);
+        double sum = 0;
+        for (int i = from; i < weighed.size(); i++) sum += ((Number) weighed.get(i).opt("weight")).doubleValue();
+        md.append("- 最近 7 次平均：").append(mdNumber(sum / (weighed.size() - from))).append(" kg（按日期取最近 ")
+                .append(weighed.size() - from).append(" 条）\n\n");
+        return md.toString();
+    }
+
     private static String dietSection(JSONArray meals) throws Exception {
         JSONArray sorted = sortedByDate(meals, false);
         StringBuilder md = new StringBuilder();
@@ -5040,17 +5074,6 @@ function metricIcon(label) {
             JSONArray items = meal.optJSONArray("items");
             if (items != null) {
                 for (int j = 0; j < items.length() && j < 12; j++) {
-                    JSONObject item = items.optJSONObject(j);
-                    if (item == null) continue;
-                    md.append("  - ").append(cell(optionalText(item, "name")))
-                            .append("：").append(mdNumber(item.opt("calories"))).append(" kcal\n");
-                }
-            }
-        }
-        md.append('\n');
-        return md.toString();
-    }
-
 ```
 
 ### 4.7 effectiveProfile —— 临时目标覆盖（原生侧同一口径）
@@ -5060,9 +5083,59 @@ function metricIcon(label) {
 源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:2218–2237`
 
 ```java
+        if (id == null || id.isEmpty() || id.length() > 128) throw fail("删除需要有效的问答记录 id");
+        JSONObject updated = new JSONObject(state.toString());
+        JSONArray old = updated.getJSONArray("chats"), next = new JSONArray();
+        boolean found = false;
+        for (int i = 0; i < old.length(); i++) {
+            JSONObject record = old.optJSONObject(i);
+            if (record != null && id.equals(record.optString("id"))) { found = true; continue; }
+            if (record != null) next.put(record);
+        }
+        if (!found) throw fail("未找到要删除的问答记录");
+        updated.put("chats", next);
+        commit(updated);
+        return new JSONObject().put("deleted", true).put("id", id);
+    }
+    private JSONObject clearChatLog() throws Exception {
+        JSONObject updated = new JSONObject(state.toString());
+        updated.put("chats", new JSONArray());
+        commit(updated);
+        return new JSONObject().put("deleted", true);
+    }
+```
+
+### 4.8 temporaryTargetsSnapshot / expireTemporaryTargets —— 临时目标的生命周期
+
+- 过期即从 state 删除；快照给前端带 `active` 标记。
+
+源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:2239–2253`
+
+```java
+    @Override public JSONObject notificationTest() throws Exception {
+        boolean granted = PushNotify.notificationsGranted(this);
+        if (granted) PushNotify.ensureChannel(this);
+        boolean posted = PushNotify.postSelfTest(this);
+        return new JSONObject().put("posted", posted).put("notificationsGranted", granted)
+                .put("channel", PushNotify.CHANNEL_ID);
+    }
+
+    // ---- One-day target adjustment -------------------------------------------------------------
+
+    private static final String TEMP_TARGETS = "temporaryTargets";
+
+    /** Applies an active one-day override without ever changing the saved base targets. */
     private JSONObject effectiveProfile(String day) throws Exception {
         JSONObject profile = state.optJSONObject("profile");
-        JSONObject out = profile == null ? new JSONObject() : new JSONObject(profile.toString());
+```
+
+### 4.9 saveTemporaryTargets —— 写入/清除临时目标
+
+- 支持 adjust/clear；写入前校验数值范围，写后落盘（AtomicFile）。
+
+源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:2255–2307`
+
+```java
         JSONObject temporary = state.optJSONObject(TEMP_TARGETS);
         if (temporary == null || !"active".equals(temporary.optString("status")) || !day.equals(temporary.optString("effectiveDate"))) return out;
         JSONObject values = temporary.optJSONObject("temporary");
@@ -5080,15 +5153,7 @@ function metricIcon(label) {
         }
         return out;
     }
-```
 
-### 4.8 temporaryTargetsSnapshot / expireTemporaryTargets —— 临时目标的生命周期
-
-- 过期即从 state 删除；快照给前端带 `active` 标记。
-
-源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:2239–2253`
-
-```java
     private JSONObject temporaryTargetsSnapshot() throws Exception {
         if (expireTemporaryTargets()) persist();
         JSONObject saved = state.optJSONObject(TEMP_TARGETS);
@@ -5104,15 +5169,7 @@ function metricIcon(label) {
         state.remove(TEMP_TARGETS);
         return true;
     }
-```
 
-### 4.9 saveTemporaryTargets —— 写入/清除临时目标
-
-- 支持 adjust/clear；写入前校验数值范围，写后落盘（AtomicFile）。
-
-源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:2255–2307`
-
-```java
     private JSONObject saveTemporaryTargets(JSONObject body) throws Exception {
         String action = body.optString("action", "adjust");
         if ("clear".equals(action)) {
@@ -5132,6 +5189,15 @@ function metricIcon(label) {
         JSONObject profile = state.optJSONObject("profile");
         if (profile == null) throw fail("请先设置个人目标");
         Double calorieTarget = finite(profile, "calorieTarget");
+```
+
+### 4.10 completeCalories —— 某天热量合计（缺数据返回 null）
+
+- 遍历当天餐食逐条累加；任一条缺 calories 或数量为 0 时返回 null，不用 0 顶替。
+
+源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:2308–2325`
+
+```java
         Double fatMin = finite(profile, "fatMin");
         Double fatMax = finite(profile, "fatMax");
         if (calorieTarget == null || fatMin == null || fatMax == null || fatMin > fatMax)
@@ -5150,49 +5216,6 @@ function metricIcon(label) {
         JSONObject original = new JSONObject()
                 .put("calorieTarget", calorieTarget).put("fatMin", fatMin).put("fatMax", fatMax);
         JSONObject temporary = new JSONObject()
-                .put("calorieTarget", adjustedCalories).put("fatMin", fatMin).put("fatMax", adjustedFatMax);
-        JSONObject saved = new JSONObject()
-                .put("status", "active")
-                .put("triggerDate", dayOffset(0))
-                .put("effectiveDate", tomorrow)
-                .put("createdAt", System.currentTimeMillis())
-                .put("triggerCalories", total)
-                .put("original", original)
-                .put("temporary", temporary);
-        JSONObject next = new JSONObject(state.toString());
-        next.put(TEMP_TARGETS, saved);
-        commit(next);
-        return new JSONObject(saved.toString()).put("active", true);
-    }
-
-    /** Complete calories for one date, or null when there are no meals or any calorie value is missing. */
-```
-
-### 4.10 completeCalories —— 某天热量合计（缺数据返回 null）
-
-- 遍历当天餐食逐条累加；任一条缺 calories 或数量为 0 时返回 null，不用 0 顶替。
-
-源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:2308–2325`
-
-```java
-    private Double completeCalories(String day) {
-        JSONArray meals = state.optJSONArray("meals");
-        if (meals == null) return null;
-        boolean found = false;
-        double total = 0;
-        for (int i = 0; i < meals.length(); i++) {
-            JSONObject meal = meals.optJSONObject(i);
-            if (meal == null || !day.equals(meal.optString("date", meal.optString("day", "")))) continue;
-            Double value = finite(meal, "calories");
-            JSONObject totals = meal.optJSONObject("totals");
-            if (value == null && totals != null) value = finite(totals, "calories");
-            if (value == null) return null;
-            total += value;
-            found = true;
-        }
-        return found ? total : null;
-    }
-
 ```
 
 ### 4.11 oilSpoonsOn —— 当天记录到的用油勺数
@@ -5202,19 +5225,19 @@ function metricIcon(label) {
 源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:3068–3080`
 
 ```java
-    private Double oilSpoonsOn(String day) throws Exception {
+        java.util.Map<String, java.util.Map<String, Double>> byExercise = new java.util.TreeMap<>();
         JSONArray habits = state.optJSONArray("habits");
-        if (habits == null) return null;
+        if (habits == null) return new JSONObject();
+        String from = java.time.LocalDate.parse(day).minusDays(13).toString();
         for (int i = 0; i < habits.length(); i++) {
             JSONObject row = habits.optJSONObject(i);
-            if (row == null || !day.equals(row.optString("date", ""))) continue;
-            Double value = finite(row, "oilSpoons");
-            if (value != null) return value;
-        }
-        return null;
-    }
-
-    /** Only what a short answer needs: today's totals, ranges and the last three days. */
+            if (row == null) continue;
+            String date = row.optString("date", "");
+            JSONArray exercises = row.optJSONArray("exercises");
+            if (!validDay(date) || exercises == null || date.compareTo(from) < 0 || date.compareTo(day) > 0) continue;
+            String week = java.time.LocalDate.parse(date)
+                    .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).toString();
+            for (int j = 0; j < exercises.length(); j++) {
 ```
 
 ### 4.12 mealItemsForPrompt —— 餐食明细进提示词前的收窄
@@ -5224,29 +5247,29 @@ function metricIcon(label) {
 源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:3214–3236`
 
 ```java
-    private static JSONArray mealItemsForPrompt(JSONObject record) throws Exception {
-        JSONArray items = record.optJSONArray("items");
-        if (items == null || items.length() == 0) return new JSONArray();
-        List<JSONObject> rows = new ArrayList<>();
-        for (int i = 0; i < items.length(); i++) {
-            JSONObject item = items.optJSONObject(i);
-            if (item == null) continue;
-            String name = optionalText(item, "name").trim();
-            if (name.isEmpty()) continue;
-            JSONObject row = new JSONObject().put("name", name.length() > 60 ? name.substring(0, 60) : name);
-            Double grams = finite(item, "grams"), kcal = finite(item, "calories");
-            if (grams != null) row.put("grams", Math.round(grams));
-            row.put("kcal", kcal == null ? 0 : Math.round(kcal));
-            rows.add(row);
-        }
-        if (rows.isEmpty()) return new JSONArray();
-        rows.sort((a, b) -> Double.compare(b.optDouble("kcal", 0), a.optDouble("kcal", 0)));
-        JSONArray out = new JSONArray();
-        for (int i = 0; i < rows.size() && i < 8; i++) out.put(rows.get(i));
-        if (rows.size() > 8) out.put(new JSONObject().put("name", "（另有 " + (rows.size() - 8) + " 项未列出）").put("kcal", 0));
-        return out;
+        try { return java.time.LocalDate.parse(date).toString().equals(date); }
+        catch (Exception ignored) { return false; }
     }
 
+    private JSONArray numericWindow(String collection, String from, String to) throws Exception {
+        List<JSONObject> matching = new ArrayList<>();
+        JSONArray records = state.optJSONArray(collection);
+        if (records == null) return new JSONArray();
+        for (int i = 0; i < records.length(); i++) {
+            JSONObject record = records.optJSONObject(i);
+            if (record == null) continue;
+            String date = recordDate(record);
+            if (validDay(date) && date.compareTo(from) >= 0 && date.compareTo(to) <= 0) matching.add(record);
+        }
+        matching.sort((a, b) -> recordDate(b).compareTo(recordDate(a)));
+        JSONArray out = new JSONArray();
+        for (JSONObject record : matching) {
+            if (out.length() >= 200) break;
+            JSONObject row = "meals".equals(collection) ? datedMeal(record) : new JSONObject().put("date", recordDate(record));
+            JSONObject totals = record.optJSONObject("totals");
+            if (totals != null) row.put("totals", numericFields(totals));
+            JSONObject direct = numericFields(record);
+            if (direct.length() > 0) row.put("macros", direct);
 ```
 
 ### 4.13 safeMealType / datedMeal —— 餐次与日期外发口径
@@ -5256,6 +5279,35 @@ function metricIcon(label) {
 源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:3237–3252`
 
 ```java
+            // Per-food rows, biggest contributor first: this is what lets an answer name a food.
+            if ("meals".equals(collection)) {
+                JSONArray itemRows = mealItemsForPrompt(record);
+                if (itemRows.length() > 0) row.put("items", itemRows);
+            }
+            out.put(row); // Date and existence remain meaningful even if every macro is missing.
+        }
+        return out;
+    }
+
+    /** Name + grams + calories per food, capped at eight rows so the payload stays small. */
+    private static JSONArray mealItemsForPrompt(JSONObject record) throws Exception {
+        JSONArray items = record.optJSONArray("items");
+        if (items == null || items.length() == 0) return new JSONArray();
+        List<JSONObject> rows = new ArrayList<>();
+        for (int i = 0; i < items.length(); i++) {
+```
+
+### 4.14 mealCount / dailyNutrition —— 逐日营养汇总
+
+- 逐日给 mealCount + 四项合计 + `nutritionComplete`（四项都齐才算完整），供问答与周报使用。
+
+源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:3267–3293`
+
+```java
+        if (rows.size() > 8) out.put(new JSONObject().put("name", "（另有 " + (rows.size() - 8) + " 项未列出）").put("kcal", 0));
+        return out;
+    }
+
     private static String safeMealType(JSONObject record) {
         String type = record.optString("mealType", "");
         return new HashSet<>(java.util.Arrays.asList("breakfast", "lunch", "dinner", "snack")).contains(type) ? type : "unknown";
@@ -5272,42 +5324,13 @@ function metricIcon(label) {
         return row;
     }
 
-```
-
-### 4.14 mealCount / dailyNutrition —— 逐日营养汇总
-
-- 逐日给 mealCount + 四项合计 + `nutritionComplete`（四项都齐才算完整），供问答与周报使用。
-
-源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:3267–3293`
-
-```java
-    private int mealCount(String day) {
-        JSONArray meals = state.optJSONArray("meals");
-        int count = 0;
-        if (meals != null) for (int i = 0; i < meals.length(); i++) {
-            JSONObject row = meals.optJSONObject(i);
-            if (row != null && day.equals(recordDate(row))) count++;
-        }
-        return count;
-    }
-
-    private JSONArray dailyNutrition(String from, String to) throws Exception {
-        JSONArray out = new JSONArray();
-        for (String day = to; day.compareTo(from) >= 0; day = dayOffsetFrom(day, -1)) {
-            int count = mealCount(day);
-            JSONObject row = new JSONObject().put("date", day).put("mealCount", count);
-            JSONObject totals = new JSONObject();
-            for (String key : new String[]{"calories", "protein", "carbs", "fat"}) {
-                Double value = completeNutrition(day, key);
-                if (value != null) totals.put(key, value);
-            }
-            row.put("totals", totals).put("nutritionComplete", count > 0 && totals.length() == 4);
-            out.put(row);
-        }
-        return out;
-    }
-
-    /** Copies only finite non-negative numbers, so no names, notes or identifiers can travel. */
+    private static JSONObject safePhotoTime(Object raw, String source) throws Exception {
+        if (raw instanceof String && new HashSet<>(java.util.Arrays.asList("camera", "exif", "exif-local")).contains(source)) {
+            try {
+                String text = (String)raw;
+                if (text.length() <= 40) {
+                    java.time.OffsetDateTime date = java.time.OffsetDateTime.parse(text);
+                    if (date.getYear() >= 1900 && date.getYear() <= 9999)
 ```
 
 ### 4.15 numericFields —— 只放行有限非负数
@@ -5317,16 +5340,16 @@ function metricIcon(label) {
 源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:3294–3303`
 
 ```java
-    private static JSONObject numericFields(JSONObject record) throws Exception {
-        JSONObject out = new JSONObject();
-        for (String key : new String[]{"calories", "kcal", "protein", "carbs", "fat", "grams", "weight", "weightKg", "bodyFat"}) {
-            Object raw = record.opt(key);
-            if (raw instanceof Number && Double.isFinite(((Number)raw).doubleValue()) && ((Number)raw).doubleValue() >= 0)
-                out.put(key, raw);
+                        return new JSONObject().put("photoTakenAt", date.toString()).put("photoTimeSource", source);
+                }
+            } catch (Exception ignored) { }
         }
-        return out;
+        return new JSONObject().put("photoTakenAt", JSONObject.NULL).put("photoTimeSource", "unknown");
     }
 
+    private int mealCount(String day) {
+        JSONArray meals = state.optJSONArray("meals");
+        int count = 0;
 ```
 
 ### 4.16 estimate —— AI 营养估算的入口与结构校验
@@ -5338,6 +5361,40 @@ function metricIcon(label) {
 源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:3545–3712`
 
 ```java
+                                .put("image_url", new JSONObject().put("url", image)))));
+        String raw = chat(c, model, messages, 400, false).trim();
+        JSONObject parsed;
+        try { parsed = new JSONObject(raw); }
+        catch (Exception e) { throw fail("模型没有返回严格的 JSON，未回填任何数值"); }
+        JSONObject out = new JSONObject();
+        putMetric(out, parsed, "weight", 20, 300);
+        putMetric(out, parsed, "bodyFat", 1, 70);
+        putMetric(out, parsed, "muscle", 5, 120);
+        putMetric(out, parsed, "visceralFat", 1, 60);
+        putMetric(out, parsed, "bmr", 500, 6000);
+        putMetric(out, parsed, "waist", 20, 250);
+        Object measured = parsed.opt("measuredAt");
+        if (measured instanceof String && ((String) measured).matches("\\d{4}-\\d{2}-\\d{2}"))
+            out.put("measuredAt", measured);
+        if (out.length() == 0) throw fail("没有从这张图里读到可用的身体指标；可换个角度重拍，或手动填写");
+        return out;
+    }
+
+    /** 只收回落在合理区间的数：识别错位（单位混淆、把百分比当公斤）在这里被挡掉。 */
+    private static void putMetric(JSONObject out, JSONObject src, String key, double min, double max) throws Exception {
+        double value = src.optDouble(key, Double.NaN);
+        if (!Double.isFinite(value) || value < min || value > max) return;
+        out.put(key, Math.round(value * 10.0) / 10.0);
+    }
+
+    private JSONObject estimate(JSONObject b) throws Exception {
+        return estimate(b, null, null);
+    }
+
+    private JSONObject estimate(JSONObject b, ChatCompletion.Delta sink) throws Exception {
+        return estimate(b, sink, null);
+    }
+
     private JSONObject estimate(JSONObject b, ChatCompletion.Delta sink, ChatCompletion.Delta think) throws Exception {
         JSONObject c = consent(b);
         String text = b.optString("text", b.optString("description", "")).trim();
@@ -5472,40 +5529,6 @@ function metricIcon(label) {
         double[] derived = cn.qingheng.health.store.NutritionMath.totals(itemValues, oilToAdd);
         String[] keys = {"calories", "protein", "carbs", "fat"};
         boolean mismatch = false;
-        for (int i = 0; i < keys.length; i++) {
-            Double supplied = totals == null ? null : finite(totals, keys[i]);
-            if (supplied != null && cn.qingheng.health.store.NutritionMath.differs(supplied, derived[i])) mismatch = true;
-        }
-        double[] stored = cn.qingheng.health.store.NutritionMath.rounded(derived);
-        JSONObject cleanTotals = new JSONObject();
-        for (int i = 0; i < keys.length; i++) cleanTotals.put(keys[i], stored[i]);
-        double uncertainty = 15;
-        if (parsed.has("uncertaintyPercent") && !parsed.isNull("uncertaintyPercent")) {
-            uncertainty = number(parsed, "uncertaintyPercent");
-            if (uncertainty <= 0 || uncertainty > 60) uncertainty = 15;
-        }
-        String id = UUID.randomUUID().toString();
-        // 单项重算（noDraft）只为拿回数值，不该在草稿队列里留下一条没人确认的预览。
-        if (!b.optBoolean("noDraft", false)) {
-            if (drafts.size() >= 1000) drafts.clear();
-            drafts.add(id);
-        }
-        if (mismatch) notes = notes + "；" + cn.qingheng.health.store.NutritionMath.mismatchNote(oilToAdd);
-        if (carbsInferred) notes = notes + "；有食物没给碳水，已按剩余热量反推";
-        if (energyReconciled) notes = notes + "；有食物的热量与三大营养素对不上，已按 4/4/9 重算";
-        if (energyReconciled && hasFiber) notes = notes + "（膳食纤维按 2 kcal/g）";
-        JSONObject draft = new JSONObject().put("items", items).put("totals", cleanTotals).put("notes", new JSONArray().put(notes))
-                .put("oilGrams", oilGrams).put("oilIncluded", oilGrams > 0).put("uncertaintyPercent", uncertainty)
-                .put("source", "api").put("draftId", id).put("confidence", "low").put("needsConfirmation", true);
-        // Interval bounds are shown in the app; they are not written into the record, so the stored
-        // number is never silently replaced by an estimate range.
-        for (String k : new String[]{"calories", "protein", "carbs", "fat"}) {
-            double value = cleanTotals.getDouble(k);
-            draft.put(k + "Low", Math.max(0, Math.round(value * (1 - uncertainty / 100))));
-            draft.put(k + "High", Math.round(value * (1 + uncertainty / 100)));
-        }
-        return draft;
-    }
 ```
 
 ### 4.17 validateNutritionIfPresent —— items 营养范围校验
@@ -5515,16 +5538,16 @@ function metricIcon(label) {
 源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:3792–3801`
 
 ```java
-    private void validateNutritionIfPresent(JSONObject record) throws Exception {
-        for (String k : new String[]{"calories", "kcal", "protein", "carbs", "fat", "grams", "oilGrams", "oilSpoons", "oilAddedKcal", "oilAddedFat", "uncertaintyPercent"}) if (record.has(k) && !record.isNull(k)) number(record, k);        JSONObject totals = record.optJSONObject("totals");
-        if (totals != null) validateNutritionIfPresent(totals);
-        JSONArray items = record.optJSONArray("items");
-        if (items != null) for (int i = 0; i < items.length(); i++) {
-            if (items.optJSONObject(i) == null) throw fail("餐食明细格式不正确");
-            validateNutritionIfPresent(items.getJSONObject(i));
-        }
-    }
-
+                JSONObject item = exercises.optJSONObject(i);
+                if (item == null) throw fail("动作格式不正确");
+                String name = item.optString("name", "").trim();
+                if (name.isEmpty() || name.length() > 60) throw fail("动作名称不能为空，且不超过 60 字");
+                for (String key : new String[]{"sets", "reps", "weight"}) {
+                    if (!item.has(key) || item.isNull(key)) continue;
+                    double value = number(item, key);
+                    double max = key.equals("sets") ? 30 : key.equals("reps") ? 200 : 500;
+                    if (value > max) throw fail("动作的 " + key + " 超出合理范围（上限 " + trim(max) + "）");
+                }
 ```
 
 ### 4.18 adviceBody —— 每天建议的饮食上下文
@@ -5534,6 +5557,20 @@ function metricIcon(label) {
 源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:4219–4271`
 
 ```java
+        String from = dayOffsetFrom(day, -6);
+        return new JSONObject()
+                .put("date", day).put("selectedDate", day).put("today", dayOffset(0))
+                .put("timezone", java.util.TimeZone.getDefault().getID()).put("mealCount", mealCount(day))
+                .put("recordPolicy", "mealCount=0是未记录而非摄入0。明细最多200条，每日汇总来自全部记录；缺宏量不计为0。今天/明天的动作应以selectedDate为分析日期，不混淆真实today或拍摄时间。每条餐食的 mealTime 是进餐时刻（24小时制本地时间），缺失表示当时没有记录；photoTakenAt 只是照片证据，不等于进餐时间。")
+                .put("body", safeProfile)
+                .put("targets", targets)
+                .put("dayTotals", dailyTotals)
+                .put("recentDailyNutrition", dailyNutrition(from, day))
+                .put("recentMeals", cappedWindow(numericWindow("meals", from, day), 25))
+                .put("meals", minimal);
+    }
+
+    /** Numeric body context for advice: identity and free text are never included. */
     private JSONObject adviceBody(String day) throws Exception {
         JSONObject out = new JSONObject();
         JSONObject profile = effectiveProfile(day);
@@ -5573,20 +5610,6 @@ function metricIcon(label) {
                     JSONObject item = exercises.optJSONObject(j);
                     if (item == null) continue;
                     String name = item.optString("name", "").trim();
-                    if (!name.isEmpty() && names.size() < 4) names.add(name);
-                    volume += exerciseVolumeKg(item);
-                    if (item.has("distanceKm")) training.put("distanceKm", training.optDouble("distanceKm", 0) + item.optDouble("distanceKm", 0));
-                    if (item.has("durationMin")) training.put("durationMin", training.optDouble("durationMin", 0) + item.optDouble("durationMin", 0));
-                }
-                if (volume > 0) training.put("volumeKg", Math.round(volume));
-                if (!names.isEmpty()) training.put("names", android.text.TextUtils.join("、", names));
-                out.put("trainingToday", training);
-                break;
-            }
-        }
-        return out;
-    }
-
 ```
 
 ### 4.19 completeNutrition —— 某天某项营养合计（缺一餐即 null）
@@ -5596,24 +5619,24 @@ function metricIcon(label) {
 源文件行：`app/src/main/java/cn/qingheng/health/MainActivity.java:4277–4294`
 
 ```java
+                if (volume > 0) training.put("volumeKg", Math.round(volume));
+                if (!names.isEmpty()) training.put("names", android.text.TextUtils.join("、", names));
+                out.put("trainingToday", training);
+                break;
+            }
+        }
+        return out;
+    }
+
+    private static String dayOffsetFrom(String day, int days) {
+        java.time.LocalDate date = java.time.LocalDate.parse(day).plusDays(days);
+        return date.toString();
+    }
+
     private Double completeNutrition(String day, String key) {
         JSONArray meals = state.optJSONArray("meals");
         if (meals == null) return null;
         boolean found = false;
-        double total = 0;
-        for (int i = 0; i < meals.length(); i++) {
-            JSONObject meal = meals.optJSONObject(i);
-            if (meal == null || !day.equals(meal.optString("date", meal.optString("day", "")))) continue;
-            Double value = finite(meal, key);
-            JSONObject totals = meal.optJSONObject("totals");
-            if (value == null && totals != null) value = finite(totals, key);
-            if (value == null) return null;
-            total += value;
-            found = true;
-        }
-        return found ? total : null;
-    }
-
 ```
 
 ### 4.20 NutritionMath —— 热量与宏量的换算、合并与取整（整文件）
@@ -5827,8 +5850,6 @@ public final class NutritionMath {
 源文件行：`app/src/main/java/cn/qingheng/health/AlarmReceiver.java:202–300`
 
 ```java
-    private static JSONArray weeklyMessages(Context context, String today, DatedData data) throws Exception {
-        JSONObject user = new JSONObject();
         user.put("date", today);
         user.put("window", "最近 7 天（含今天）");
         if (data != null) {
@@ -5926,6 +5947,8 @@ public final class NutritionMath {
     }
 
     /** Read state.json exactly as the Activity writes it, but read-only and without AtomicFile. */
+    private static DatedData readState(Context context) {
+        File file = new File(context.getFilesDir(), "state.json");
 ```
 
 ### 4.23 RecordsRoutes —— /api/meals 的路由分组（整文件）
@@ -6058,27 +6081,27 @@ public final class RecordsRoutes {
 
 ## 5. 测试基线
 
-`tests/` 下共 11 个 `suite-*` 套件 + 1 个独立的 `food-models.test.mjs`（另有 `validate-profile.mjs`、`verify-web-apk.mjs` 两个工具脚本，不计入断言数）。断言有两种写法：`check(...)` 与 `assert(...)`，本文档两者都计入。11 个套件合计 **2680** 处断言（2313 个 `check` + 367 个 `assert`）。
+`tests/` 下共 11 个 `suite-*` 套件 + 1 个独立的 `food-models.test.mjs`（另有 `validate-profile.mjs`、`verify-web-apk.mjs` 两个工具脚本，不计入断言数）。断言有两种写法：`check(...)` 与 `assert(...)`，本文档两者都计入。11 个套件合计 **2753** 处断言（2386 个 `check` + 367 个 `assert`）。
 
-饮食行为的主体在 `tests/suite-food.test.mjs`：**337 个 `check` + 81 个 `assert`**，17 个分组。`tests/food-models.test.mjs` 用 assert 直接断言本地食物库的查询与换算（119 处）。
+饮食行为的主体在 `tests/suite-food.test.mjs`：**358 个 `check` + 81 个 `assert`**，18 个分组。`tests/food-models.test.mjs` 用 assert 直接断言本地食物库的查询与换算（119 处）。
 
 | 套件 | 分组 | check | assert | 与饮食的关系 |
 |---|---|---|---|---|
 | `suite-architecture.test.mjs` | — | 11 | 0 | 分层边境：片段编号带宽、领域层不许碰 DOM、app.js 与片段逐字节一致 |
-| `suite-chat.test.mjs` | 12 | 301 | 31 | 问答侧：建议动作 record_meal 与数据上下文 |
-| `suite-food.test.mjs` | 17 | 337 | 81 | 主体：本地食物库、用油、估算校验、饭点、编辑、营养算术 |
-| `suite-infra.test.mjs` | 23 | 218 | 147 | 片段拼装、版本号、入口预算（饮食入口计数） |
+| `suite-chat.test.mjs` | 12 | 303 | 31 | 问答侧：建议动作 record_meal 与数据上下文 |
+| `suite-food.test.mjs` | 18 | 358 | 81 | 主体：本地食物库、用油、估算校验、饭点、编辑、营养算术 |
+| `suite-infra.test.mjs` | 26 | 253 | 147 | 片段拼装、版本号、入口预算（饮食入口计数） |
 | `suite-misc.test.mjs` | 5 | 51 | 12 | 行为计算与图片分析 |
 | `suite-modular.test.mjs` | — | 26 | 0 | window.QH 命名空间与模块挂牌（饮食函数是否挂在同一命名空间下） |
-| `suite-profile.test.mjs` | 10 | 131 | 67 | 档案与目标保存、引导页、备份迁移 |
-| `suite-records.test.mjs` | 6 | 138 | 0 | 记录页面板与表单约定（含饮食面板归属） |
+| `suite-profile.test.mjs` | 10 | 134 | 67 | 档案与目标保存、引导页、备份迁移 |
+| `suite-records.test.mjs` | 7 | 146 | 0 | 记录页面板与表单约定（含饮食面板归属） |
 | `suite-today.test.mjs` | 12 | 246 | 0 | 今天页能量卡、行动条、周复盘消费饮食数据 |
-| `suite-training.test.mjs` | 28 | 710 | 0 | 无关（训练），但训练日/蛋白目标与饮食口径同源 |
+| `suite-training.test.mjs` | 28 | 714 | 0 | 无关（训练），但训练日/蛋白目标与饮食口径同源 |
 | `suite-trends.test.mjs` | 8 | 144 | 29 | 目标区间、实测 TDEE 校准、薄肌目标 |
 
 > `suite-architecture` 与 `suite-modular` 的断言写在文件顶层（不走 `__run` 分组），所以「分组」一列是 `—`。
 
-### 5.1 `suite-food` 的 17 个分组
+### 5.1 `suite-food` 的 18 个分组
 
 | 分组 | 行 | check | assert |
 |---|---|---|---|
@@ -6087,18 +6110,19 @@ public final class RecordsRoutes {
 | `auth-food-integration` | 205–255 | 0 | 17 |
 | `food-database` | 256–343 | 0 | 30 |
 | `intake-confidence` | 344–412 | 12 | 0 |
-| `diet-phase1` | 413–556 | 15 | 0 |
-| `local-food-estimate` | 557–636 | 26 | 0 |
-| `malformed-estimate` | 637–679 | 8 | 0 |
-| `meal-date-context` | 680–981 | 0 | 18 |
-| `meal-date-java` | 982–1163 | 125 | 0 |
-| `meal-draft` | 1164–1230 | 18 | 0 |
-| `meal-edit` | 1231–1289 | 13 | 0 |
-| `meal-items` | 1290–1329 | 16 | 0 |
-| `meal-recalc-collapse` | 1330–1396 | 0 | 3 |
-| `nutrition-math` | 1397–1475 | 19 | 0 |
-| `oil-estimation` | 1476–1542 | 20 | 0 |
-| `oil-level` | 1543–1591 | 7 | 0 |
+| `diet-phase1` | 413–559 | 18 | 0 |
+| `local-food-estimate` | 560–639 | 26 | 0 |
+| `malformed-estimate` | 640–682 | 8 | 0 |
+| `meal-date-context` | 683–984 | 0 | 18 |
+| `meal-date-java` | 985–1166 | 125 | 0 |
+| `meal-draft` | 1167–1233 | 18 | 0 |
+| `meal-edit` | 1234–1292 | 13 | 0 |
+| `meal-items` | 1293–1332 | 16 | 0 |
+| `meal-recalc-collapse` | 1333–1399 | 0 | 3 |
+| `nutrition-math` | 1400–1478 | 19 | 0 |
+| `oil-estimation` | 1479–1545 | 20 | 0 |
+| `oil-level` | 1546–1591 | 7 | 0 |
+| `oil-persistence` | 1592–1698 | 18 | 0 |
 
 ### 5.2 不可破坏的边界（自动筛出的含数字/边界词的断言，原文摘录）
 
@@ -6242,44 +6266,63 @@ public final class RecordsRoutes {
 
 流程：① 把饮食涉及的源文件复制成快照（**不做任何改写**）→ ② 用「顶层函数名 + 括号配对可编译」扫描每个 fragment 的函数区间 → ③ 常量/事件段用「正则锚点 + 结束锚点或首次可编译行」定位 → ④ 按清单逐段切出 → ⑤ 拼装并自检（fence 配对、表格列数、每个 JS 块可独立解析、无省略标记、无 BOM/U+FFFD）。代码每改一次都要重跑，否则行号会漂。
 
-快照时刻（2026-11-26T17:17:24.684Z）`app/` 下逐文件 sha256 前 12 位（`tests/` 的哈希在同目录 `MANIFEST.json` 里）：
+快照时刻（2026-12-14T13:37:01.162Z）`app/` 下逐文件 sha256 前 12 位（`tests/` 的哈希在同目录 `MANIFEST.json` 里）：
 
 | 文件 | 行数 | sha256 前缀 |
 |---|---|---|
-| `app/src/fragments/00-head.fragment.js` | 1460 | `af97a858bc7c` |
+| `app/src/fragments/00-head.fragment.js` | 1462 | `22beb352b6d3` |
 | `app/src/fragments/05-core-runtime.fragment.js` | 227 | `3b5e59401a09` |
-| `app/src/fragments/10-rich-answer.fragment.js` | 895 | `59999ede3e53` |
-| `app/src/fragments/20-permissions-backup.fragment.js` | 177 | `d5b14b0762b5` |
+| `app/src/fragments/10-rich-answer.fragment.js` | 895 | `ab987eb7ac77` |
+| `app/src/fragments/20-permissions-backup.fragment.js` | 215 | `5c344ec7d0ca` |
 | `app/src/fragments/25-today-hub.fragment.js` | 126 | `6f7e0d86e52c` |
 | `app/src/fragments/30-voice.fragment.js` | 297 | `a0b8dfe18838` |
 | `app/src/fragments/31-body.fragment.js` | 305 | `71f154d7fca5` |
 | `app/src/fragments/40-targets.fragment.js` | 442 | `68be92cb7bc5` |
-| `app/src/fragments/42-diet-domain.fragment.js` | 626 | `29a375319173` |
-| `app/src/fragments/45-diet-ui.fragment.js` | 1100 | `7557b1a45466` |
+| `app/src/fragments/42-diet-domain.fragment.js` | 629 | `ff40bffd3e47` |
+| `app/src/fragments/45-diet-ui.fragment.js` | 1138 | `994c93f5e8c9` |
 | `app/src/fragments/50-onboarding.fragment.js` | 481 | `5126d018949b` |
 | `app/src/fragments/55-training-domain.fragment.js` | 1173 | `eb70f576b8a5` |
 | `app/src/fragments/55-usage.fragment.js` | 117 | `d45eefe1eb30` |
-| `app/src/fragments/60-training-copy.fragment.js` | 1216 | `5f2e042684b4` |
+| `app/src/fragments/60-training-copy.fragment.js` | 1237 | `dd7d05308378` |
 | `app/src/fragments/65-exercise-guide.fragment.js` | 345 | `bcb245143303` |
-| `app/src/fragments/68-training-log.fragment.js` | 1451 | `8d3253353b16` |
-| `app/src/fragments/70-rest.fragment.js` | 725 | `94fe9eeb624f` |
+| `app/src/fragments/68-training-log.fragment.js` | 1451 | `a3409ad7a362` |
+| `app/src/fragments/70-rest.fragment.js` | 734 | `4e9d717650d2` |
 | `app/src/fragments/75-motion.fragment.js` | 134 | `516959f06516` |
 | `app/src/fragments/76-swipe.fragment.js` | 42 | `87a065ecae85` |
-| `app/src/fragments/80-ai-chat.fragment.js` | 1134 | `ba2df7e31bac` |
-| `app/src/fragments/90-trends-settings.fragment.js` | 424 | `01d86f6a1696` |
+| `app/src/fragments/80-ai-chat.fragment.js` | 1166 | `b493aa38f5f9` |
+| `app/src/fragments/90-trends-settings.fragment.js` | 396 | `5707009d68bf` |
 | `app/src/fragments/99-boot.fragment.js` | 23 | `b5b05f2bcfab` |
-| `app/src/main/assets/index.html` | 140 | `f6d7787812ef` |
+| `app/src/main/assets/index.html` | 138 | `c96448acad9c` |
 | `app/src/main/assets/food-models.js` | 307 | `e716d8f05a17` |
 | `app/src/main/assets/anchors.js` | 495 | `f755b3a9e532` |
 | `app/src/main/assets/calc.js` | 46 | `d215604c2484` |
-| `app/src/main/java/cn/qingheng/health/MainActivity.java` | 4442 | `91e516754e0e` |
-| `app/src/main/java/cn/qingheng/health/AlarmReceiver.java` | 552 | `1b7add495b27` |
+| `app/src/main/java/cn/qingheng/health/MainActivity.java` | 4441 | `c833f08b1b91` |
+| `app/src/main/java/cn/qingheng/health/AlarmReceiver.java` | 550 | `ac5544220639` |
 | `app/src/main/java/cn/qingheng/health/OpenFoodFacts.java` | 151 | `d6ecbcb840f9` |
 | `app/src/main/java/cn/qingheng/health/ai/Prompts.java` | 132 | `471ec93ef325` |
 | `app/src/main/java/cn/qingheng/health/bridge/RecordsRoutes.java` | 42 | `c6800c40c60a` |
 | `app/src/main/java/cn/qingheng/health/store/NutritionMath.java` | 127 | `b4129cc0cc9b` |
 
-> **快照时刻工作树干净**，内容与 `075929a` 完全一致；任何后续提交都会让行号漂移，重跑生成脚本即可更新。
+> **快照时刻工作树不是干净的**：
+
+```
+ M README.md
+ M app/src/fragments/00-head.fragment.js
+ M app/src/fragments/45-diet-ui.fragment.js
+ M app/src/fragments/60-training-copy.fragment.js
+ M app/src/fragments/68-training-log.fragment.js
+ M app/src/fragments/70-rest.fragment.js
+ M app/src/fragments/80-ai-chat.fragment.js
+ M app/src/main/assets/app.js
+ M build.ps1
+ M docs/ai-chat-module-code-extract.md
+ M docs/diet-module-code-extract.md
+ M tests/suite-chat.test.mjs
+ M tests/suite-food.test.mjs
+ M tests/suite-training.test.mjs
+```
+
+行号与内容包括当时正在进行的改动；如果只想看已提交版本，用 `git show de6fec8:<文件>` 对照。
 
 ---
 

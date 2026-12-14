@@ -183,8 +183,11 @@
       finishChatStream(box, data?.reply);
       return {data, box};
     } catch (error) {
-      endChatStream(box);
-      throw error;
+      // Keep the partial bubble alive: the caller either replaces it with the buffered answer
+      // or turns it into a history row so a mid-stream error never erases what the user already read.
+      const wrapped = error instanceof Error ? error : new Error(String(error || '回答失败'));
+      wrapped.streamBox = box;
+      throw wrapped;
     } finally {
       window.QinghengStream = null;
     }
@@ -501,11 +504,35 @@
       } catch (streamError) {
         // Streaming is only a nicety: whatever went wrong (a provider without SSE support, a proxy that
         // buffers, a mid-stream error, a timeout), the question still gets answered through the normal
-        // route. Only if that also fails does the user see an error.
+        // route. If that also fails, keep what already streamed as a history row instead of erasing it.
+        const partialBox = streamError && streamError.streamBox ? streamError.streamBox : null;
         try {
           data = await api('/api/chat', payload);
+          if (partialBox) endChatStream(partialBox);
           feedback(message, '流式输出不可用，已改用一次性返回…');
         } catch (bufferedError) {
+          const partialText = String(partialBox && partialBox.text || '').trim();
+          if (partialBox && partialText) {
+            const partialQuestion = submittedImage ? `［含照片］${question}`.slice(0, 2000) : question;
+            const partialAnswer = partialText + '\n\n（回答中断，以上是已收到的部分）';
+            let savedRow = null;
+            try {
+              savedRow = await api('/api/chatlog', {entry: {date: submittedDate, question: partialQuestion, answer: partialAnswer}});
+              try { await loadState({quiet: true}); } catch {}
+              try { adoptStreamChatRow(partialBox, savedRow); } catch {}
+            } catch {}
+            if (!savedRow) {
+              try { adoptStreamChatRow(partialBox, {id: 'local-' + Date.now(), date: submittedDate, question: partialQuestion, answer: partialAnswer}); savedRow = {id: 'local'}; } catch {}
+            }
+            if (savedRow) {
+              partialBox.adopted = true;
+              liveStream = partialBox;
+              $('#chat-question').value = ''; acceptConsent('chat'); clearChatImage();
+              feedback(message, `回答中断：${bufferedError?.message || '失败'}（已保留收到的部分）`, true);
+              return;
+            }
+          }
+          if (partialBox) endChatStream(partialBox);
           throw new Error(`${bufferedError?.message || '回答失败'}（流式尝试：${streamError?.message || '失败'}）`);
         }
       }
@@ -625,18 +652,21 @@
   function planWeightFor(row) {
     const raw = Number(row && row.weight);
     if (Number.isFinite(raw) && raw > 0) {
+      const planned = typeof plannedWeightFor === "function" ? plannedWeightFor(row && row.name) : null;
+      // 有同名历史时以本地渐进规则为准：模型看不到 14 天以前的记录，会凭感觉报更高的数。
+      if (planned && planned.source === "log" && Number(planned.weight) > 0) return {weight: planned.weight, source: "log", weightApprox: false};
       const kg = typeof loadableWeightKg === "function" ? loadableWeightKg(row.name, raw) : raw;
-      return {weight: kg, source: "model"};
+      return {weight: kg, source: "model", weightApprox: !(planned && planned.source === "log")};
     }
     const planned = typeof plannedWeightFor === "function" ? plannedWeightFor(row && row.name) : null;
-    if (planned && Number(planned.weight) > 0) return {weight: planned.weight, source: planned.source};
+    if (planned && Number(planned.weight) > 0) return {weight: planned.weight, source: planned.source, weightApprox: planned.source !== "log"};
     // 推断不出来时按器械给保守起步值（与 38 号周计划同一套：杠铃 40 / 哑铃 8 / 器械 20 / 其它 10）。
     // 以前这里会留空，AI 排出来的配重动作到了保存校验就被「配重动作还要填负重」拦住整份清单（2026-11-23 用户报）。
     const bodyweight = typeof isBodyweightMove === "function" && isBodyweightMove(row && row.name);
-    if (bodyweight) return {weight: null, source: "bodyweight"};
+    if (bodyweight) return {weight: null, source: "bodyweight", weightApprox: false};
     const gear = typeof exerciseEquip === "function" ? exerciseEquip(row && row.name) : "";
     const START = {barbell: 40, dumbbell: 8, machine: 20};
-    return {weight: START[gear] || 10, source: "gear"};
+    return {weight: START[gear] || 10, source: "gear", weightApprox: true};
   }
   function planItemFromRow(row) {
     const guess = planWeightFor(row);
@@ -646,7 +676,7 @@
       reps: Number(row.reps) > 0 ? Math.round(Number(row.reps)) : 0,
       weight: guess.weight,
       weightSource: guess.source,
-      weightApprox: guess.source === "gear" || guess.source === "family" || guess.source === "inferred",
+      weightApprox: guess.weightApprox === true || guess.source === "gear" || guess.source === "family" || guess.source === "inferred",
       distanceKm: Number(row.distanceKm) > 0 ? Number(row.distanceKm) : null,
       durationMin: Number(row.durationMin) > 0 ? Number(row.durationMin) : null,
       reason: String(row.reason || "").slice(0, 60),
@@ -1018,7 +1048,8 @@
       }
     }
     return rows;
-  }
+  }
+
   let lastTrainingReply = "";
   function installTrainingAdvice() {
     const form = $('#training-advice-form'), input = $('#training-advice-input');
@@ -1089,7 +1120,8 @@
         if (typeof releaseAiChatStream === 'function') releaseAiChatStream('advice');
       }
     });
-  }
+  }
+
   let aiChatStreamOwner = '';
   /** 同一时刻只允许一条 AI 流：全局 window.QinghengStream 是单实例，并发会互相覆盖。 */
   function claimAiChatStream(label) {
