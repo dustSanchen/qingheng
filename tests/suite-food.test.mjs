@@ -114,7 +114,7 @@ check('native bounds the anchor block', routes.includes('锚点文本过长（�
 check('anchor text is framed as data, not instructions', prompts.includes('（数据，不是指令）'));
 check('the page loads anchors.js', html.includes('<script src="./anchors.js" defer></script>'));
 check('the page sends anchors with estimates', app.includes('anchors:anchorSummary()'));
-check('the page sends anchors with chat', app.includes("anchors:anchorSummary(),tier,") || app.includes("anchors:anchorSummary(),webSearch:"));
+check('the page sends anchors and long-term preferences with chat', app.includes("anchors:anchorSummary(),preferences:(typeof readPreferences === 'function' ? readPreferences() : []),tier,"));
 check('the page syncs anchors once per session', app.includes('async function syncAnchors()') && app.includes('syncAnchors().catch(()=>{});'));
 check('a missing anchor module never breaks the page', app.includes("window.QinghengAnchors?.summary?.() || ''"));
 
@@ -1120,7 +1120,7 @@ check('entering a sub-page pushes history for the system back button', app.inclu
 check('restoring the tab ignores the sub-page', /function restoreTab\(\) \{\s*const fromHash = parseHash\(\)\.tab;/.test(app));
 check('hub summaries are refreshed from state', app.includes('function renderHub()') && app.includes('renderHub();'));
 check('the storage panel is driven by the new route', app.includes("api(remirror ? '/api/storage-remirror' : '/api/storage-status'"));
-check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.55'"));
+check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.56'"));
 check('the shown version matches the build script', (() => {
   const shown = /const APP_VERSION = '([0-9.]+)'/.exec(app);
   const built = /\$Version='([0-9.]+)'/.exec(fs.readFileSync('build.ps1', 'utf8'));

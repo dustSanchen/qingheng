@@ -2314,3 +2314,11 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 替换确认弹窗改结构化排班卡：`training-apply-list` 有序列表、序号/加粗动作/组×次/负重状态、预计分钟数、现有动作替换提示；按钮文案「按此排班替换今天」/「按此排班加入今天」，确认后仍替换 exercises + aiPlanStore，取消/失败不写。
 - 测试：`suite-visual-refresh` 增 2 条（自动加粗/prompt、排班卡结构与文案）；13 套件 / 2,597 条 PASS；真机装 1.5.55，smoke 无 JS 错误。未实际调用外部模型/确认替换真实训练。
 - 版本 1.5.55 / 555，APK `dist/qingheng-1.5.55.apk` 761,056 B；仅本地提交/安装，未推远端/未发 Release。
+
+## 2026-12-15 追加（1.5.56 / 556 · 私人健康决策系统路线图阶段 1：共享教练记忆）
+
+- 新增 `docs/design/45-private-health-decision-roadmap-20261215.md`：按「本地数据→可解释判断→下一步行动→结果回流」的六阶段路线图，阶段 1 为共享教练记忆，后续为决策核心/可解释卡、个人餐食记忆、训练自调节、每周 N-of-1、系统层入口与隐私账本。
+- 通用问答此前只带 anchors/library/历史，不带长期偏好；`sendChat` 请求加入 `preferences: readPreferences()`。原生 `chatReply` 在非 plan 的通用上下文快照后追加 `preferenceSuffix(b)`（fast/deep 都带），训练教练系统提示后同样追加；计划 JSON 分支（focus:plan）不注入偏好，空偏好不追加。
+- 不改偏好存储/同步字段（沿用 state.prefs.preferences + 本地 qingheng.preferences），不改外部模型配置和授权范围。
+- 测试：`suite-visual-refresh` +2（通用/训练请求携带 `preferenceSuffix`、空偏好不追加）；更新 `suite-chat`/`suite-food` 旧源码字符串契约；13 套件 / 2,599 条 PASS；真机 3cba2bdc 装 1.5.56，smoke 无 JS 错误。未实际调用外部模型验证回答。
+- 版本 1.5.56 / 556，APK `dist/qingheng-1.5.56.apk` 761,055 B；仅本地提交/安装，未推远端/未发 Release。

@@ -2559,7 +2559,8 @@ import java.util.concurrent.Executors;
                     "本次是快速回答：最多 3 句，先给结论再给一个动作，不要复述数据，不解释推理过程。"));
         }
         // 清单请求的资料全在用户消息里（目标、体重、分化、基线、训练库规则），再塞一份深上下文只是拉长首字延迟。
-        if (!planFocus) messages.put(new JSONObject().put("role", "system").put("content", fastTier ? chatDataContextCompact(selectedDate) : chatDataContext(selectedDate)));
+        if (!planFocus) messages.put(new JSONObject().put("role", "system").put("content",
+                (fastTier ? chatDataContextCompact(selectedDate) : chatDataContext(selectedDate)) + preferenceSuffix(b)));
         // The local knowledge base, if the page sent one: cite it by priority, never let it override the app's rules.
         // 清单请求不加：这份指令要求「引用时说明来自哪一级」，会把模型从纯 JSON 拉回写段落。
         String libraryDigest = planFocus ? "" : b.optString("library", "").trim();
@@ -2574,7 +2575,7 @@ import java.util.concurrent.Executors;
                     "本次只回答训练安排：今天练哪个模板、哪些动作、组次与强度、要不要有氧、时间不够怎么取舍。"
                     + "结合今日训练记录（trainedToday）与目标；按执行顺序给一个能立刻照做的排班，动作名与组次用 Markdown 加粗（如 **哑铃卧推** **3组×8次**），"
                     + "动作之间用顿号或分行隔开，不超过 4 句，数字用区间。"
-                    + "不回答饮食与疾病问题，若被问到就一句话说明这是训练窗口并建议去问答页。"));
+                    + "不回答饮食与疾病问题，若被问到就一句话说明这是训练窗口并建议去问答页。" + preferenceSuffix(b)));
         }
         // Lookup runs before the model call. The note goes right before the user turn so it outranks older history.
         boolean wantWeb = !fastTier && !planFocus && b.optBoolean("webSearch", false) && !question.isEmpty();

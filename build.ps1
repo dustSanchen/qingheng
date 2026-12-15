@@ -1,4 +1,4 @@
-﻿param([switch]$Clean,[string]$Version='1.5.55',[int]$VersionCode=555)
+﻿param([switch]$Clean,[string]$Version='1.5.56',[int]$VersionCode=556)
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
 $jdk=Get-ChildItem "$root\toolchain\jdk" -Directory | Select-Object -First 1

@@ -301,7 +301,7 @@ check('the native side knows the plan focus', main.includes('boolean planFocus =
 check('the plan gets its own JSON-only system prompt', main.includes('planFocus ? planSystemPrompt() : chatSystemPrompt()') && main.includes('private static String planSystemPrompt()'));
 check('the JSON-only prompt forbids prose and fences', main.includes('不要写任何解释、不要加 ``` 代码块标记'));
 check('the fast-tier sentence is skipped for the plan', main.includes('boolean fastTier = !planFocus && "fast".equals('));
-check('the deep context is skipped for the plan', main.includes('if (!planFocus) messages.put(new JSONObject().put("role", "system").put("content", fastTier ?'));
+check('the deep context is skipped for the plan', main.includes('if (!planFocus) messages.put(new JSONObject().put("role", "system").put("content",') && main.includes('(fastTier ? chatDataContextCompact(selectedDate) : chatDataContext(selectedDate)) + preferenceSuffix(b)'));
 check('the library digest instruction is skipped for the plan', main.includes('String libraryDigest = planFocus ? "" :'));
 check('the plan gets a bigger output budget', main.includes('private static final int CAP_PLAN = 1400;') && main.includes('int cap = planFocus ? CAP_PLAN : CAP_CHAT_BUFFERED;'));
 check('an empty reply is retried once at four times the budget', main.includes('private static final String EMPTY_REPLY') && main.includes('reply = chat(c, model, messages, cap * 4).trim();'));
