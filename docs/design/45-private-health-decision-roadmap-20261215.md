@@ -54,3 +54,4 @@
 ## 3. 已实施记录
 
 - **2026-12-15 / 1.5.56**：阶段 1 共享教练记忆——通用问答 payload 增加 `preferences: readPreferences()`；`MainActivity.chatReply` 在非 plan 的通用上下文（fast/deep）与训练教练系统提示后统一追加 `preferenceSuffix(b)`，偏好仍来自本地且空列表不追加。
+- **2026-12-15 / 1.5.57**：阶段 2 首轮——新增纯本地 `16-ui-decision-core` 的 `buildTodayDecision(input)`：按已有阈值合成一个今日优先结论（训练日+睡眠<6h → 训练减量；蛋白缺口→补蛋白；脂肪/热量超→下一餐；计划训练→训练；否则按议程/平稳）、primary 动作、evidence、缺失数据 missing 与 confidence（high/partial/low），不造健康分、不诊断。Today 焦点改用该引擎（今天状态与口径仍合并），AI 洞察卡新增「数据缺口」提示（目标未测算/睡眠未记录，训练卡不重复），训练建议替换今天后提供「撤销」恢复原 exercises 与原 aiPlanStore 缓存。下一步：更多跨域规则（体重/睡眠趋势）、决策卡统一展示 confidence、可撤销动作覆盖其他 AI 草稿。

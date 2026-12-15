@@ -1275,17 +1275,33 @@
     if (!text) return;
     const items = todayActionItems();
     let trained = false, hasFood = false, proteinNow = null, proteinMin = null;
+    let caloriesNow = null, calorieRange = null, fatNow = null, fatMax = null, sleepHours = null, plannedToday = false, load = null;
     try {
       const meals = (state.meals || []).filter(meal => meal && meal.date === activeDate);
       hasFood = meals.length > 0;
       const totals = typeof totalsFor === "function" ? totalsFor(meals) : null;
       proteinNow = totals ? number(totals.protein) : null;
+      caloriesNow = totals ? number(totals.calories) : null;
+      fatNow = totals ? number(totals.fat) : null;
       const profile = typeof effectiveProfileForDate === "function" ? effectiveProfileForDate(activeDate) : null;
       proteinMin = profile ? number(profile.proteinMin) : null;
+      fatMax = profile ? number(profile.fatMax) : null;
+      calorieRange = profile && profile.intakeRange && !profile.intakeRange.unset && number(profile.intakeRange.max) !== null ? profile.intakeRange : null;
       const habit = (state.habits || []).find(row => row && row.date === activeDate);
       trained = !!(habit && Array.isArray(habit.exercises) && habit.exercises.length);
+      sleepHours = habit ? number(habit.sleep) : null;
+      try {plannedToday = typeof lastWeekPlan !== "undefined" && !!(lastWeekPlan && Array.isArray(lastWeekPlan.days) && lastWeekPlan.days.some(day => day && day.date === activeDate));} catch {}
+      try {
+        const stats = typeof acwrFromDailyLoads === "function" && typeof dailyLoads === "function" ? acwrFromDailyLoads(dailyLoads(28), activeDate) : null;
+        if (stats && Number.isFinite(Number(stats.ratio))) load = {flag: stats.flag, ratio: stats.ratio};
+      } catch {}
     } catch {}
-    const model = todayFocusModel({
+    const decision = typeof buildTodayDecision === "function" ? buildTodayDecision({
+      agenda: items, trained, hasFood, proteinNow, proteinMin, caloriesNow, calorieRange, fatNow, fatMax, sleepHours, plannedToday, load,
+      trainingEnabled: typeof trainingEnabled === "function" ? trainingEnabled() : false,
+      today: activeDate === localDate()
+    }) : null;
+    const model = decision || todayFocusModel({
       agenda: items,
       trained,
       hasFood,
@@ -1296,7 +1312,7 @@
       reasons: todayStatusList().map(item => item.text)
     });
     text.textContent = model.conclusion;
-    const basisLines = [...model.reasons];
+    const basisLines = [...new Set([...(model.reasons || []), ...todayStatusList().map(item => item.text)].filter(Boolean))];
     for (const id of ["#calorie-caption", "#calorie-basis"]) {
       const line = $(id)?.textContent?.trim();
       if (line && !basisLines.includes(line)) basisLines.push(line);

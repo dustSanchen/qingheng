@@ -2322,3 +2322,11 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 不改偏好存储/同步字段（沿用 state.prefs.preferences + 本地 qingheng.preferences），不改外部模型配置和授权范围。
 - 测试：`suite-visual-refresh` +2（通用/训练请求携带 `preferenceSuffix`、空偏好不追加）；更新 `suite-chat`/`suite-food` 旧源码字符串契约；13 套件 / 2,599 条 PASS；真机 3cba2bdc 装 1.5.56，smoke 无 JS 错误。未实际调用外部模型验证回答。
 - 版本 1.5.56 / 556，APK `dist/qingheng-1.5.56.apk` 761,055 B；仅本地提交/安装，未推远端/未发 Release。
+
+## 2026-12-15 追加（1.5.57 / 557 · 私人健康决策系统阶段 2 首轮：确定性决策核心与可撤销动作）
+
+- 新增第 24 个片段 `16-ui-decision-core`：`buildTodayDecision` 纯本地综合蛋白缺口、热量/脂肪超量、计划训练、睡眠<6h、训练负荷比与议程，输出单结论 + primaryKey + evidence + missing + confidence；不新增健康分/诊断。Today 焦点改由该引擎生成，依据合并 todayStatusList。
+- 洞察卡增加 `insightGapSnapshot`：通用卡显示「数据缺口：蛋白目标未测算/睡眠未记录」，训练卡不重复；仅本地事实，无新外发字段。
+- 训练建议「按此排班替换今天」成功后全局提示带「撤销」动作：恢复替换前 exercises 与原 aiPlanStore 缓存并刷新；失败/取消不写。
+- 测试：`suite-visual-refresh` +7（决策核心四态、Today 接线、洞察缺口、替换撤销）；13 套件 / 2,606 条 PASS；真机 3cba2bdc 装 1.5.57，smoke 无 JS 错误，首屏仍为蛋白缺口主行动。未实际点撤销恢复真实训练。
+- 版本 1.5.57 / 557，APK `dist/qingheng-1.5.57.apk` 765,151 B；仅本地提交/安装，未推远端/未发 Release。

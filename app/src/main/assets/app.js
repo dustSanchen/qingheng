@@ -1275,17 +1275,33 @@
     if (!text) return;
     const items = todayActionItems();
     let trained = false, hasFood = false, proteinNow = null, proteinMin = null;
+    let caloriesNow = null, calorieRange = null, fatNow = null, fatMax = null, sleepHours = null, plannedToday = false, load = null;
     try {
       const meals = (state.meals || []).filter(meal => meal && meal.date === activeDate);
       hasFood = meals.length > 0;
       const totals = typeof totalsFor === "function" ? totalsFor(meals) : null;
       proteinNow = totals ? number(totals.protein) : null;
+      caloriesNow = totals ? number(totals.calories) : null;
+      fatNow = totals ? number(totals.fat) : null;
       const profile = typeof effectiveProfileForDate === "function" ? effectiveProfileForDate(activeDate) : null;
       proteinMin = profile ? number(profile.proteinMin) : null;
+      fatMax = profile ? number(profile.fatMax) : null;
+      calorieRange = profile && profile.intakeRange && !profile.intakeRange.unset && number(profile.intakeRange.max) !== null ? profile.intakeRange : null;
       const habit = (state.habits || []).find(row => row && row.date === activeDate);
       trained = !!(habit && Array.isArray(habit.exercises) && habit.exercises.length);
+      sleepHours = habit ? number(habit.sleep) : null;
+      try {plannedToday = typeof lastWeekPlan !== "undefined" && !!(lastWeekPlan && Array.isArray(lastWeekPlan.days) && lastWeekPlan.days.some(day => day && day.date === activeDate));} catch {}
+      try {
+        const stats = typeof acwrFromDailyLoads === "function" && typeof dailyLoads === "function" ? acwrFromDailyLoads(dailyLoads(28), activeDate) : null;
+        if (stats && Number.isFinite(Number(stats.ratio))) load = {flag: stats.flag, ratio: stats.ratio};
+      } catch {}
     } catch {}
-    const model = todayFocusModel({
+    const decision = typeof buildTodayDecision === "function" ? buildTodayDecision({
+      agenda: items, trained, hasFood, proteinNow, proteinMin, caloriesNow, calorieRange, fatNow, fatMax, sleepHours, plannedToday, load,
+      trainingEnabled: typeof trainingEnabled === "function" ? trainingEnabled() : false,
+      today: activeDate === localDate()
+    }) : null;
+    const model = decision || todayFocusModel({
       agenda: items,
       trained,
       hasFood,
@@ -1296,7 +1312,7 @@
       reasons: todayStatusList().map(item => item.text)
     });
     text.textContent = model.conclusion;
-    const basisLines = [...model.reasons];
+    const basisLines = [...new Set([...(model.reasons || []), ...todayStatusList().map(item => item.text)].filter(Boolean))];
     for (const id of ["#calorie-caption", "#calorie-basis"]) {
       const line = $(id)?.textContent?.trim();
       if (line && !basisLines.includes(line)) basisLines.push(line);
@@ -2756,6 +2772,87 @@ function applyTrainingVisibility() {
     if (src.kind === 'water' && Number.isFinite(Number(src.water))) return {tag: '首次洞察', text: `已记录饮水 ${Math.round(Number(src.water))} ml`};
     if (src.kind === 'training') return {tag: '首次洞察', text: '已记录今天的训练，负荷趋势开始积累'};
     return {tag: '首次洞察', text: '第一笔记录已保存，今天的画面会跟着数据变化'};
+  }
+/* Fragment 16-ui-decision-core -- deterministic, local-only daily decision synthesis.
+ * No DOM, no network, no diagnosis: facts are compared by the app's existing thresholds and
+ * returned as one prioritized next action plus evidence / data gaps for explainable cards. */
+  function buildTodayDecision(input) {
+    const src = input || {};
+    const agenda = Array.isArray(src.agenda) ? src.agenda.filter(item => item && item.label) : [];
+    const trainingAllowed = src.trainingEnabled !== false;
+    const today = src.today !== false;
+    const num = value => (value === null || value === undefined || !Number.isFinite(Number(value))) ? null : Number(value);
+    const proteinNow = num(src.proteinNow), proteinMin = num(src.proteinMin);
+    const caloriesNow = num(src.caloriesNow);
+    const range = src.calorieRange && Number.isFinite(Number(src.calorieRange.max)) ? {min:num(src.calorieRange.min), max:num(src.calorieRange.max)} : null;
+    const fatNow = num(src.fatNow), fatMax = num(src.fatMax);
+    const sleep = num(src.sleepHours);
+    const hasFood = src.hasFood !== false && (proteinNow !== null || caloriesNow !== null);
+    const trained = src.trained === true;
+    const plannedToday = src.plannedToday === true;
+    const load = src.load && Number.isFinite(Number(src.load.ratio)) ? {flag:String(src.load.flag || 'ok'), ratio:Number(src.load.ratio)} : null;
+    const reasons = [], missing = [], evidence = [];
+    if (sleep !== null) {
+      evidence.push(`睡眠 ${fmt(sleep, 1)} 小时`);
+      if (sleep < 6) reasons.push(`昨夜睡眠 ${fmt(sleep, 1)} 小时`);
+    } else missing.push('睡眠未记录');
+    if (plannedToday) evidence.push(trained ? '今日训练已记录' : '今日按计划训练');
+    else if (trained) evidence.push('今天已训练');
+    if (proteinNow !== null) evidence.push(proteinMin !== null ? `蛋白 ${fmt(proteinNow, proteinNow % 1 ? 1 : 0)}/${fmt(proteinMin, 0)} g` : `蛋白 ${fmt(proteinNow, proteinNow % 1 ? 1 : 0)} g`);
+    if (caloriesNow !== null) {
+      evidence.push(range ? `热量 ${fmt(caloriesNow, 0)}/${fmt(range.min, 0)}–${fmt(range.max, 0)} kcal` : `热量 ${fmt(caloriesNow, 0)} kcal`);
+      if (!range) missing.push('热量目标未测算');
+    }
+    if (fatNow !== null && fatMax !== null) evidence.push(`脂肪 ${fmt(fatNow, 1)}/${fmt(fatMax, 0)} g`);
+    if (load && load.flag === 'high') reasons.push(`近 7 天训练负荷比 ${load.ratio.toFixed(2)}，偏高`);
+    else if (load && load.flag === 'low') reasons.push(`近 7 天训练负荷比 ${load.ratio.toFixed(2)}，偏低`);
+
+    let conclusion = '', primaryKey = 'meal', tone = 'info';
+    const proteinGap = proteinNow !== null && proteinMin !== null ? Math.round(proteinMin - proteinNow) : 0;
+    if (proteinGap > 0) reasons.push(`蛋白还差 ${proteinGap} g`);
+    const fatOver = fatNow !== null && fatMax !== null ? fatNow - fatMax : 0;
+    const calorieOver = caloriesNow !== null && range && range.max !== null ? caloriesNow - range.max : 0;
+    const lowSleep = sleep !== null && sleep < 6;
+    const todayTrainingDue = today && trainingAllowed && plannedToday && !trained;
+    const target = String((agenda[0] && agenda[0].target) || '');
+    if (!hasFood && caloriesNow === null) {
+      conclusion = today ? '今天还没有记录 · 先记一餐，再谈缺口' : '查看这一天的记录与建议。';
+      primaryKey = 'meal';
+    } else if (todayTrainingDue && lowSleep) {
+      conclusion = `昨夜睡眠 ${fmt(sleep, 1)} 小时 · 今天训练建议减量`;
+      primaryKey = 'training'; tone = 'warn';
+      reasons.unshift('睡眠不足叠加训练日，优先降低强度或缩短时长');
+    } else if (proteinGap > 0) {
+      conclusion = `${trained ? '训练日 · ' : ''}蛋白还差 ${proteinGap} g`;
+      primaryKey = 'meal'; tone = 'warn';
+    } else if (fatOver > 0) {
+      conclusion = `脂肪已超 ${fmt(fatOver, 0)} g · 下一餐清淡些`;
+      primaryKey = 'meal'; tone = 'warn';
+    } else if (calorieOver > 0) {
+      conclusion = `热量已超上限 ${fmt(calorieOver, 0)} kcal · 下一餐减量`;
+      primaryKey = 'meal'; tone = 'warn';
+    } else if (todayTrainingDue) {
+      conclusion = agenda[0] && agenda[0].label || '今天按计划训练';
+      primaryKey = 'training';
+    } else if (agenda[0]) {
+      conclusion = String(agenda[0].label);
+      primaryKey = target === 'training-form' || target === 'ai-plan' ? 'training'
+        : (/measurement|body|weight|habit-sleep/.test(target) ? 'body' : 'meal');
+    } else if (trained) conclusion = '今天已训练 · 按计划补齐记录';
+    else conclusion = '今天整体到位 · 按计划走就好';
+    if (!trainingAllowed && primaryKey === 'training') primaryKey = 'meal';
+    if (trained) reasons.unshift('今天已记录训练');
+    const actions = ['meal', trainingAllowed ? 'training' : '', 'body'].filter(Boolean).map(key => ({
+      key, label: key === 'meal' ? '记一餐' : key === 'training' ? '训练' : '身体',
+      target: key === 'meal' ? 'meal-text' : key === 'training' ? 'training-form' : 'measurement-weight'
+    }));
+    return {
+      conclusion, primaryKey, tone, actions,
+      reasons: [...new Set(reasons.filter(Boolean))],
+      evidence: [...new Set(evidence.filter(Boolean))],
+      missing: [...new Set(missing.filter(Boolean))],
+      confidence: missing.length >= 2 ? 'low' : missing.length === 1 ? 'partial' : 'high'
+    };
   }
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
@@ -10533,6 +10630,8 @@ function metricIcon(label) {
     if (!wanted.length) { notice("没有可加入的动作。"); return; }
     const existing = habitRowFor(activeDate) || {};
     const replace = options.replace === true;
+    const previousExercises = Array.isArray(existing.exercises) ? existing.exercises.map(item => ({...item})) : [];
+    const previousPlan = typeof aiPlanStore === "function" ? aiPlanStore(activeDate) : null;
     const current = replace ? [] : (Array.isArray(existing.exercises) ? existing.exercises.map(item => ({...item})) : []);
     const names = new Set(current.map(item => String(item && item.name || "").trim()));
     const added = [];
@@ -10574,7 +10673,23 @@ function metricIcon(label) {
           if (typeof renderAiPlan === "function") renderAiPlan();
           if (typeof renderAdviceOrder === "function") renderAdviceOrder();
         }
-        notice("已用建议替换今天的训练：" + added.join("、") + "。");
+        notice("已用建议替换今天的训练：" + added.join("、") + "。", false, {
+          label: "撤销",
+          run: async () => {
+            try {
+              await api("/api/habits", {...existing, date: activeDate, exercises: previousExercises});
+              await loadState({quiet: true});
+              if (typeof aiPlanStore === "function") {
+                aiPlanStore(activeDate, Array.isArray(previousPlan) ? previousPlan : []);
+                if (typeof renderAiPlan === "function") renderAiPlan();
+                if (typeof renderAdviceOrder === "function") renderAdviceOrder();
+              }
+              notice("已撤销替换，恢复替换前的训练。");
+            } catch (error) {
+              notice("撤销失败：" + (error && error.message ? error.message : "未知错误"), true);
+            }
+          }
+        });
         return;
       }
       if (options.keepInPlan === true) {
@@ -10885,7 +11000,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.56';
+  const APP_VERSION = '1.5.57';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -12051,6 +12166,17 @@ feedback(message,'数据已导入。'+report);
     for (const name of names) out = out.split(name).join(`**${name}**`);
     return out;
   }
+  function insightGapSnapshot(training) {
+    if (training) return [];
+    try {
+      const missing = [];
+      const profile = typeof effectiveProfileForDate === 'function' ? effectiveProfileForDate(activeDate) : null;
+      if (!profile || number(profile.proteinMin) === null) missing.push('蛋白目标未测算');
+      const habit = (state.habits || []).find(row => row && row.date === activeDate);
+      if (!habit || number(habit.sleep) === null) missing.push('睡眠未记录');
+      return missing.slice(0, 2);
+    } catch { return []; }
+  }
   function insightLabelFor(answer) {
     const text = String(answer || '');
     if (/建议|可以|不妨|试试/.test(text)) return '建议';
@@ -12079,6 +12205,7 @@ feedback(message,'数据已导入。'+report);
     const model = answerInsightModel(raw, label);
     const displayRaw = options.training ? emphasizeTrainingText(raw) : raw;
     const evidence = Array.isArray(options.evidence) ? options.evidence : (options.training ? trainingEvidenceSnapshot() : insightEvidenceSnapshot());
+    const gaps = insightGapSnapshot(options.training === true);
     const action = options.action || insightTodayAction();
     const actionHtml = options.hideAction ? '' : (action ? `<button type="button" class="insight-action" data-insight-target="${esc(action.target)}">${uiIcon(action.icon)}<span>${esc(action.label)}</span></button>` : '');
     const long = options.long === true;
@@ -12094,7 +12221,7 @@ feedback(message,'数据已导入。'+report);
       + (fullByDefault ? '' : `<p class="insight-conclusion">${esc(model.conclusion)}</p>`)
       + `${evidence.length ? `<div class="insight-evidence" aria-label="依据">${evidence.map(item => `<span class="insight-evidence-tag">${esc(item)}</span>`).join('')}</div>` : ''}`
       + full
-      + `<footer class="insight-foot">${actionHtml}${options.extraFoot || ''}<span class="insight-source">${uiIcon('evidence')}外部模型生成 · 依据以上本机记录</span></footer>`
+      + `<footer class="insight-foot">${actionHtml}${options.extraFoot || ''}${gaps.length ? `<span class="insight-gap">数据缺口：${esc(gaps.join('、'))}</span>` : ''}<span class="insight-source">${uiIcon('evidence')}外部模型生成 · 依据以上本机记录</span></footer>`
       + `</article>${options.after || ''}`;
   }
   /** Rows the user marked as unhelpful; mirrored into /api/prefs so a new phone keeps them. */

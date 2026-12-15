@@ -1141,6 +1141,8 @@
     if (!wanted.length) { notice("没有可加入的动作。"); return; }
     const existing = habitRowFor(activeDate) || {};
     const replace = options.replace === true;
+    const previousExercises = Array.isArray(existing.exercises) ? existing.exercises.map(item => ({...item})) : [];
+    const previousPlan = typeof aiPlanStore === "function" ? aiPlanStore(activeDate) : null;
     const current = replace ? [] : (Array.isArray(existing.exercises) ? existing.exercises.map(item => ({...item})) : []);
     const names = new Set(current.map(item => String(item && item.name || "").trim()));
     const added = [];
@@ -1182,7 +1184,23 @@
           if (typeof renderAiPlan === "function") renderAiPlan();
           if (typeof renderAdviceOrder === "function") renderAdviceOrder();
         }
-        notice("已用建议替换今天的训练：" + added.join("、") + "。");
+        notice("已用建议替换今天的训练：" + added.join("、") + "。", false, {
+          label: "撤销",
+          run: async () => {
+            try {
+              await api("/api/habits", {...existing, date: activeDate, exercises: previousExercises});
+              await loadState({quiet: true});
+              if (typeof aiPlanStore === "function") {
+                aiPlanStore(activeDate, Array.isArray(previousPlan) ? previousPlan : []);
+                if (typeof renderAiPlan === "function") renderAiPlan();
+                if (typeof renderAdviceOrder === "function") renderAdviceOrder();
+              }
+              notice("已撤销替换，恢复替换前的训练。");
+            } catch (error) {
+              notice("撤销失败：" + (error && error.message ? error.message : "未知错误"), true);
+            }
+          }
+        });
         return;
       }
       if (options.keepInPlan === true) {

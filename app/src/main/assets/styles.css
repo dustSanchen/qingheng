@@ -2594,6 +2594,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .insight-action:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .insight-source{display:inline-flex;align-items:center;gap:4px;font-size:var(--text-xs);color:var(--muted)}
 .insight-source .ui-icon{width:15px;height:15px}
+.insight-gap{flex:1 1 100%;font-size:11px;line-height:1.5;color:var(--muted);font-variant-numeric:tabular-nums}
 .insight-card .button-row{margin-top:0}
 .stream-row.is-streaming .stream-answer{position:relative}
 .stream-row.is-streaming .stream-answer::before{content:"";position:absolute;inset:-12px -14px;border-radius:var(--radius-ai);background:var(--glow-ai);opacity:.55;pointer-events:none;animation:aiBreath 2.4s ease-in-out infinite;z-index:-1}
