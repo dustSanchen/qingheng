@@ -238,6 +238,13 @@
     } catch {}
     return [...new Set(out)].slice(0, 3);
   }
+  function trainingEvidenceSnapshot() {
+    try {
+      const rows = (state.habits || []).find(row => row && row.date === activeDate);
+      const exercises = rows && Array.isArray(rows.exercises) ? rows.exercises.filter(item => item && item.name) : [];
+      return [activeDate === localDate() ? '今天' : activeDate, exercises.length ? `已记录 ${exercises.length} 个动作` : '尚未记录训练'];
+    } catch { return []; }
+  }
   function insightLabelFor(answer) {
     const text = String(answer || '');
     if (/建议|可以|不妨|试试/.test(text)) return '建议';
@@ -264,17 +271,20 @@
     const raw = String(options.answer || '');
     const label = options.label || insightLabelFor(raw);
     const model = answerInsightModel(raw, label);
-    const evidence = insightEvidenceSnapshot();
+    const evidence = Array.isArray(options.evidence) ? options.evidence : (options.training ? trainingEvidenceSnapshot() : insightEvidenceSnapshot());
     const action = options.action || insightTodayAction();
     const actionHtml = options.hideAction ? '' : (action ? `<button type="button" class="insight-action" data-insight-target="${esc(action.target)}">${uiIcon(action.icon)}<span>${esc(action.label)}</span></button>` : '');
     const long = options.long === true;
     const expanded = options.expanded === true;
     const remaining = raw.trim() !== model.conclusion && raw.trim().replace(/\s+/g, ' ') !== model.conclusion;
-    const full = long
+    const fullByDefault = options.fullByDefault === true;
+    const full = fullByDefault
+      ? `<div class="answer insight-full-answer">${answerHtml(raw)}</div>`
+      : long
       ? `<div class="answer insight-full-answer${expanded ? '' : ' is-clamped'}">${answerHtml(raw)}</div><button type="button" class="row-toggle-inline" data-chat-toggle="${esc(options.id || '')}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? '收起' : '展开全文'}</button>`
       : remaining ? `<details class="insight-more"><summary>查看完整回答</summary><div class="answer insight-full-answer">${answerHtml(raw)}</div></details>` : '';
     return `<article class="insight-card" data-insight-card><header class="insight-head"><span class="insight-label">${uiIcon('insight')}${esc(label)}</span><span class="insight-snapshot">本机快照 · ${esc(activeDate)}</span></header>`
-      + `<p class="insight-conclusion">${esc(model.conclusion)}</p>`
+      + (fullByDefault ? '' : `<p class="insight-conclusion">${esc(model.conclusion)}</p>`)
       + `${evidence.length ? `<div class="insight-evidence" aria-label="依据">${evidence.map(item => `<span class="insight-evidence-tag">${esc(item)}</span>`).join('')}</div>` : ''}`
       + full
       + `<footer class="insight-foot">${actionHtml}${options.extraFoot || ''}<span class="insight-source">${uiIcon('evidence')}外部模型生成 · 依据以上本机记录</span></footer>`
@@ -445,7 +455,7 @@
         + `${row.favorite === true ? `<span class="fav-badge" aria-label="已收藏"><span class="inline-icon" aria-hidden="true">${SVG_ICONS['icon-bookmark.svg']}</span></span>` : ''}`
         + `${tags ? `<span class="row-tag">${esc(tags)}</span>` : ''}`
         + `</div>`
-        + insightCardHtml({id, answer, expanded, long, label: row.focus === 'training' ? '训练教练' : undefined, after: citationBlock(row)})
+        + insightCardHtml({id, answer, expanded, long, label: row.focus === 'training' ? '训练教练' : undefined, training: row.focus === 'training', fullByDefault: row.focus === 'training', after: citationBlock(row)})
         + `</div></div>`;
     }).join("")).join("") + moreButton : empty(chatQuery ? "没有匹配「" + chatQuery + "」的记录。" : (favoriteOnlyChats ? "还没有收藏的问答记录。长按一条记录即可收藏。" : (chatDayFilter ? chatDayFilter + " 没有问答记录。" : "还没有问答记录。有疑问时，问一句。")));
     if (log && streamExpandedAnswer?.row) {
@@ -1215,10 +1225,12 @@
           answerBox.hidden = false;
           answerBox.innerHTML = insightCardHtml({
             answer: reply,
-            label: '训练建议',
+            label: '训练教练',
+            training: true,
+            fullByDefault: true,
             long: false,
             hideAction: true,
-            extraFoot: '<div class="button-row" id="training-advice-addrow"><button type="button" class="button subtle" id="training-advice-add">把回答里的动作加入今天的训练</button></div>'
+            extraFoot: '<div class="button-row" id="training-advice-addrow"><button type="button" class="button subtle" id="training-advice-add">用建议替换今天的训练</button></div>'
           });
           lastTrainingReply = reply;
           if (typeof saveLastTrainingAdvice === 'function') saveLastTrainingAdvice(question, reply);
@@ -1232,17 +1244,20 @@
           const addButton = $("#training-advice-add");
           if (addButton) addButton.addEventListener("click", async () => {
             const parsed = parseExercisesFromText(lastTrainingReply);
-            if (!parsed.length) { notice("这段回答里没有识别到「动作 + 组×次 + 重量」的写法，可以在下面的训练日志里手动记。", true); return; }
+            if (!parsed.length) { notice("这段回答里没有识别到带组次的动作写法，可以在训练日志里手动记。", true); return; }
             // 从散文里猜出来的动作要先给人看一眼，确认后再写库——猜错比不做更糟。
             const lines = parsed.map(item => "· " + item.name
               + (item.sets ? " " + item.sets + "组" : "")
               + (item.reps ? " × " + item.reps + "次" : "")
-              + (item.weight ? " " + item.weight + " kg" : "")).join("\n");
-            const go = await askConfirm("识别到 " + parsed.length + " 个动作：\n" + lines
-              + "\n\n要把它们加入今天的训练记录吗？",
-              {title: "加入训练记录", ok: "加入", cancel: "先不加"});
+              + (item.weight ? " " + item.weight + " kg" : " · 负重待填")).join("\n");
+            const current = exercisesFor(activeDate).filter(item => item && item.name);
+            const currentLine = current.length ? "今天现有 " + current.length + " 个动作（" + current.map(item => item.name).slice(0, 4).join("、") + (current.length > 4 ? " 等" : "") + "）。\n\n确认后会替换今天的训练动作与组次，原组次记录会被替换。" : "今天还没有训练动作，确认后会直接写入今天的训练。";
+            const go = await askConfirm("识别到 " + parsed.length + " 个动作（组次区间取起始值，没有写 kg 的负重留空待填）：\n" + lines
+              + "\n\n" + currentLine,
+              {title: current.length ? "替换今天的训练" : "加入今天的训练", ok: current.length ? "替换并加入" : "加入", cancel: "先不替换"});
             if (!go) return;
-            addExercisesToToday(parsed).catch(() => {});
+            addButton.disabled = true;
+            try { await addExercisesToToday(parsed, {replace: true}); } finally { addButton.disabled = false; }
           });
         }
         feedback(feedbackBox, '');

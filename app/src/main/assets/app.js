@@ -10532,7 +10532,8 @@ function metricIcon(label) {
     const wanted = (items || []).filter(item => item && String(item.name || "").trim());
     if (!wanted.length) { notice("没有可加入的动作。"); return; }
     const existing = habitRowFor(activeDate) || {};
-    const current = Array.isArray(existing.exercises) ? existing.exercises.map(item => ({...item})) : [];
+    const replace = options.replace === true;
+    const current = replace ? [] : (Array.isArray(existing.exercises) ? existing.exercises.map(item => ({...item})) : []);
     const names = new Set(current.map(item => String(item && item.name || "").trim()));
     const added = [];
     for (const item of wanted) {
@@ -10561,6 +10562,21 @@ function metricIcon(label) {
     try {
       await api("/api/habits", {...existing, date: activeDate, exercises: current});
       await loadState({quiet: true});
+      if (replace) {
+        if (typeof aiPlanStore === "function") {
+          aiPlanStore(activeDate, wanted.map(item => ({
+            name: String(item.name).trim().slice(0, 60),
+            sets: number(item.sets) === null ? null : number(item.sets),
+            reps: number(item.reps) === null ? null : number(item.reps),
+            weight: number(item.weight) === null ? null : number(item.weight),
+            done: false
+          })));
+          if (typeof renderAiPlan === "function") renderAiPlan();
+          if (typeof renderAdviceOrder === "function") renderAdviceOrder();
+        }
+        notice("已用建议替换今天的训练：" + added.join("、") + "。");
+        return;
+      }
       if (options.keepInPlan === true) {
         // 勾选路径：清单项要留着显示「已做完」，不能像批量导入那样从清单里消失。
         notice("已记入今天的训练：" + added.join("、") + "。");
@@ -10659,19 +10675,33 @@ function metricIcon(label) {
 
   /** 从 AI 回答的纯文本里挑出「动作名 3组×8次 60kg」这类片段；认不出就返回空。 */
   function parseExercisesFromText(text) {
-    const cleaned = String(text || "").replace(/<[^>]+>/g, "\n");
-    const pattern = /([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9·\- ]{1,19}?)\s*[:：]?\s*(\d{1,2})\s*组?\s*[×xX*]\s*(\d{1,3})\s*次?\s*(?:[×xX*]\s*)?(\d{1,3}(?:\.\d)?)?\s*(?:kg|公斤)?/g;
-    const out = [];
-    let hit;
-    while ((hit = pattern.exec(cleaned))) {
-      const name = hit[1].trim().replace(/[：:，,。]$/, "");
-      if (!name || name.length < 2) continue;
+    const cleaned = String(text || "").replace(/<[^>]+>/g, "\n").replace(/[|*_`]/g, " ");
+    const pieces = cleaned.split(/[\n\r、；;。，,]+/);
+    const out = [], seen = new Set();
+    for (let piece of pieces) {
+      piece = piece.trim().replace(/^[\s\d.、)）]+/, "");
+      if (!piece) continue;
+      const lastColon = Math.max(piece.lastIndexOf("："), piece.lastIndexOf(":"));
+      const clause = (lastColon >= 0 ? piece.slice(lastColon + 1) : piece).trim();
+      const hit = clause.match(/(\d{1,2})\s*(?:[~～\-–—至]\s*(\d{1,2}))?\s*(?:组\s*)?[×xX*]\s*(\d{1,3})\s*(?:[~～\-–—至]\s*(\d{1,3}))?\s*次?(?:\s*[×xX*]?\s*(\d{1,3}(?:\.\d+)?)\s*(?:kg|公斤|千克))?/);
+      if (!hit) continue;
+      let name = clause.slice(0, hit.index).trim()
+        .replace(/^[-•·\s]+/, "")
+        .replace(/^(?:动作|做|练)\s*/, "")
+        .replace(/[（(]\s*(?:或|或者|可用|也可)[^）)]*[）)]/g, "")
+        .split(/\s*(?:或者|或|\/|／)\s*/)[0]
+        .replace(/^[“”"'《》\s]+|[“”"'《》\s]+$/g, "")
+        .replace(/[：:，,。]+$/, "")
+        .trim();
+      if (name.length < 2 || seen.has(name)) continue;
+      seen.add(name);
       out.push({
         name: name.slice(0, 24),
-        sets: Number(hit[2]) || null,
+        sets: Number(hit[1]) || null,
         reps: Number(hit[3]) || null,
-        weight: hit[4] ? Number(hit[4]) : null
+        weight: hit[5] ? Number(hit[5]) : null
       });
+      if (out.length >= 20) break;
     }
     return out;
   }
@@ -10855,7 +10885,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.53';
+  const APP_VERSION = '1.5.54';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -12006,6 +12036,13 @@ feedback(message,'数据已导入。'+report);
     } catch {}
     return [...new Set(out)].slice(0, 3);
   }
+  function trainingEvidenceSnapshot() {
+    try {
+      const rows = (state.habits || []).find(row => row && row.date === activeDate);
+      const exercises = rows && Array.isArray(rows.exercises) ? rows.exercises.filter(item => item && item.name) : [];
+      return [activeDate === localDate() ? '今天' : activeDate, exercises.length ? `已记录 ${exercises.length} 个动作` : '尚未记录训练'];
+    } catch { return []; }
+  }
   function insightLabelFor(answer) {
     const text = String(answer || '');
     if (/建议|可以|不妨|试试/.test(text)) return '建议';
@@ -12032,17 +12069,20 @@ feedback(message,'数据已导入。'+report);
     const raw = String(options.answer || '');
     const label = options.label || insightLabelFor(raw);
     const model = answerInsightModel(raw, label);
-    const evidence = insightEvidenceSnapshot();
+    const evidence = Array.isArray(options.evidence) ? options.evidence : (options.training ? trainingEvidenceSnapshot() : insightEvidenceSnapshot());
     const action = options.action || insightTodayAction();
     const actionHtml = options.hideAction ? '' : (action ? `<button type="button" class="insight-action" data-insight-target="${esc(action.target)}">${uiIcon(action.icon)}<span>${esc(action.label)}</span></button>` : '');
     const long = options.long === true;
     const expanded = options.expanded === true;
     const remaining = raw.trim() !== model.conclusion && raw.trim().replace(/\s+/g, ' ') !== model.conclusion;
-    const full = long
+    const fullByDefault = options.fullByDefault === true;
+    const full = fullByDefault
+      ? `<div class="answer insight-full-answer">${answerHtml(raw)}</div>`
+      : long
       ? `<div class="answer insight-full-answer${expanded ? '' : ' is-clamped'}">${answerHtml(raw)}</div><button type="button" class="row-toggle-inline" data-chat-toggle="${esc(options.id || '')}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? '收起' : '展开全文'}</button>`
       : remaining ? `<details class="insight-more"><summary>查看完整回答</summary><div class="answer insight-full-answer">${answerHtml(raw)}</div></details>` : '';
     return `<article class="insight-card" data-insight-card><header class="insight-head"><span class="insight-label">${uiIcon('insight')}${esc(label)}</span><span class="insight-snapshot">本机快照 · ${esc(activeDate)}</span></header>`
-      + `<p class="insight-conclusion">${esc(model.conclusion)}</p>`
+      + (fullByDefault ? '' : `<p class="insight-conclusion">${esc(model.conclusion)}</p>`)
       + `${evidence.length ? `<div class="insight-evidence" aria-label="依据">${evidence.map(item => `<span class="insight-evidence-tag">${esc(item)}</span>`).join('')}</div>` : ''}`
       + full
       + `<footer class="insight-foot">${actionHtml}${options.extraFoot || ''}<span class="insight-source">${uiIcon('evidence')}外部模型生成 · 依据以上本机记录</span></footer>`
@@ -12213,7 +12253,7 @@ feedback(message,'数据已导入。'+report);
         + `${row.favorite === true ? `<span class="fav-badge" aria-label="已收藏"><span class="inline-icon" aria-hidden="true">${SVG_ICONS['icon-bookmark.svg']}</span></span>` : ''}`
         + `${tags ? `<span class="row-tag">${esc(tags)}</span>` : ''}`
         + `</div>`
-        + insightCardHtml({id, answer, expanded, long, label: row.focus === 'training' ? '训练教练' : undefined, after: citationBlock(row)})
+        + insightCardHtml({id, answer, expanded, long, label: row.focus === 'training' ? '训练教练' : undefined, training: row.focus === 'training', fullByDefault: row.focus === 'training', after: citationBlock(row)})
         + `</div></div>`;
     }).join("")).join("") + moreButton : empty(chatQuery ? "没有匹配「" + chatQuery + "」的记录。" : (favoriteOnlyChats ? "还没有收藏的问答记录。长按一条记录即可收藏。" : (chatDayFilter ? chatDayFilter + " 没有问答记录。" : "还没有问答记录。有疑问时，问一句。")));
     if (log && streamExpandedAnswer?.row) {
@@ -12983,10 +13023,12 @@ feedback(message,'数据已导入。'+report);
           answerBox.hidden = false;
           answerBox.innerHTML = insightCardHtml({
             answer: reply,
-            label: '训练建议',
+            label: '训练教练',
+            training: true,
+            fullByDefault: true,
             long: false,
             hideAction: true,
-            extraFoot: '<div class="button-row" id="training-advice-addrow"><button type="button" class="button subtle" id="training-advice-add">把回答里的动作加入今天的训练</button></div>'
+            extraFoot: '<div class="button-row" id="training-advice-addrow"><button type="button" class="button subtle" id="training-advice-add">用建议替换今天的训练</button></div>'
           });
           lastTrainingReply = reply;
           if (typeof saveLastTrainingAdvice === 'function') saveLastTrainingAdvice(question, reply);
@@ -13000,17 +13042,20 @@ feedback(message,'数据已导入。'+report);
           const addButton = $("#training-advice-add");
           if (addButton) addButton.addEventListener("click", async () => {
             const parsed = parseExercisesFromText(lastTrainingReply);
-            if (!parsed.length) { notice("这段回答里没有识别到「动作 + 组×次 + 重量」的写法，可以在下面的训练日志里手动记。", true); return; }
+            if (!parsed.length) { notice("这段回答里没有识别到带组次的动作写法，可以在训练日志里手动记。", true); return; }
             // 从散文里猜出来的动作要先给人看一眼，确认后再写库——猜错比不做更糟。
             const lines = parsed.map(item => "· " + item.name
               + (item.sets ? " " + item.sets + "组" : "")
               + (item.reps ? " × " + item.reps + "次" : "")
-              + (item.weight ? " " + item.weight + " kg" : "")).join("\n");
-            const go = await askConfirm("识别到 " + parsed.length + " 个动作：\n" + lines
-              + "\n\n要把它们加入今天的训练记录吗？",
-              {title: "加入训练记录", ok: "加入", cancel: "先不加"});
+              + (item.weight ? " " + item.weight + " kg" : " · 负重待填")).join("\n");
+            const current = exercisesFor(activeDate).filter(item => item && item.name);
+            const currentLine = current.length ? "今天现有 " + current.length + " 个动作（" + current.map(item => item.name).slice(0, 4).join("、") + (current.length > 4 ? " 等" : "") + "）。\n\n确认后会替换今天的训练动作与组次，原组次记录会被替换。" : "今天还没有训练动作，确认后会直接写入今天的训练。";
+            const go = await askConfirm("识别到 " + parsed.length + " 个动作（组次区间取起始值，没有写 kg 的负重留空待填）：\n" + lines
+              + "\n\n" + currentLine,
+              {title: current.length ? "替换今天的训练" : "加入今天的训练", ok: current.length ? "替换并加入" : "加入", cancel: "先不替换"});
             if (!go) return;
-            addExercisesToToday(parsed).catch(() => {});
+            addButton.disabled = true;
+            try { await addExercisesToToday(parsed, {replace: true}); } finally { addButton.disabled = false; }
           });
         }
         feedback(feedbackBox, '');

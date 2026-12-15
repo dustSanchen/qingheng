@@ -1140,7 +1140,8 @@
     const wanted = (items || []).filter(item => item && String(item.name || "").trim());
     if (!wanted.length) { notice("没有可加入的动作。"); return; }
     const existing = habitRowFor(activeDate) || {};
-    const current = Array.isArray(existing.exercises) ? existing.exercises.map(item => ({...item})) : [];
+    const replace = options.replace === true;
+    const current = replace ? [] : (Array.isArray(existing.exercises) ? existing.exercises.map(item => ({...item})) : []);
     const names = new Set(current.map(item => String(item && item.name || "").trim()));
     const added = [];
     for (const item of wanted) {
@@ -1169,6 +1170,21 @@
     try {
       await api("/api/habits", {...existing, date: activeDate, exercises: current});
       await loadState({quiet: true});
+      if (replace) {
+        if (typeof aiPlanStore === "function") {
+          aiPlanStore(activeDate, wanted.map(item => ({
+            name: String(item.name).trim().slice(0, 60),
+            sets: number(item.sets) === null ? null : number(item.sets),
+            reps: number(item.reps) === null ? null : number(item.reps),
+            weight: number(item.weight) === null ? null : number(item.weight),
+            done: false
+          })));
+          if (typeof renderAiPlan === "function") renderAiPlan();
+          if (typeof renderAdviceOrder === "function") renderAdviceOrder();
+        }
+        notice("已用建议替换今天的训练：" + added.join("、") + "。");
+        return;
+      }
       if (options.keepInPlan === true) {
         // 勾选路径：清单项要留着显示「已做完」，不能像批量导入那样从清单里消失。
         notice("已记入今天的训练：" + added.join("、") + "。");
@@ -1267,19 +1283,33 @@
 
   /** 从 AI 回答的纯文本里挑出「动作名 3组×8次 60kg」这类片段；认不出就返回空。 */
   function parseExercisesFromText(text) {
-    const cleaned = String(text || "").replace(/<[^>]+>/g, "\n");
-    const pattern = /([\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z0-9·\- ]{1,19}?)\s*[:：]?\s*(\d{1,2})\s*组?\s*[×xX*]\s*(\d{1,3})\s*次?\s*(?:[×xX*]\s*)?(\d{1,3}(?:\.\d)?)?\s*(?:kg|公斤)?/g;
-    const out = [];
-    let hit;
-    while ((hit = pattern.exec(cleaned))) {
-      const name = hit[1].trim().replace(/[：:，,。]$/, "");
-      if (!name || name.length < 2) continue;
+    const cleaned = String(text || "").replace(/<[^>]+>/g, "\n").replace(/[|*_`]/g, " ");
+    const pieces = cleaned.split(/[\n\r、；;。，,]+/);
+    const out = [], seen = new Set();
+    for (let piece of pieces) {
+      piece = piece.trim().replace(/^[\s\d.、)）]+/, "");
+      if (!piece) continue;
+      const lastColon = Math.max(piece.lastIndexOf("："), piece.lastIndexOf(":"));
+      const clause = (lastColon >= 0 ? piece.slice(lastColon + 1) : piece).trim();
+      const hit = clause.match(/(\d{1,2})\s*(?:[~～\-–—至]\s*(\d{1,2}))?\s*(?:组\s*)?[×xX*]\s*(\d{1,3})\s*(?:[~～\-–—至]\s*(\d{1,3}))?\s*次?(?:\s*[×xX*]?\s*(\d{1,3}(?:\.\d+)?)\s*(?:kg|公斤|千克))?/);
+      if (!hit) continue;
+      let name = clause.slice(0, hit.index).trim()
+        .replace(/^[-•·\s]+/, "")
+        .replace(/^(?:动作|做|练)\s*/, "")
+        .replace(/[（(]\s*(?:或|或者|可用|也可)[^）)]*[）)]/g, "")
+        .split(/\s*(?:或者|或|\/|／)\s*/)[0]
+        .replace(/^[“”"'《》\s]+|[“”"'《》\s]+$/g, "")
+        .replace(/[：:，,。]+$/, "")
+        .trim();
+      if (name.length < 2 || seen.has(name)) continue;
+      seen.add(name);
       out.push({
         name: name.slice(0, 24),
-        sets: Number(hit[2]) || null,
+        sets: Number(hit[1]) || null,
         reps: Number(hit[3]) || null,
-        weight: hit[4] ? Number(hit[4]) : null
+        weight: hit[5] ? Number(hit[5]) : null
       });
+      if (out.length >= 20) break;
     }
     return out;
   }
