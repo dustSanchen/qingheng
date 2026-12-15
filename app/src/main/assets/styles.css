@@ -2929,3 +2929,17 @@ input[type=number]{font-variant-numeric:tabular-nums}
   #training-exercises .training-row,.plan-prefs .pref-chip{transition:none}
   .plan-prefs .pref-chip:active{transform:none}
 }
+
+/* ── 2026-12-15 · 1.5.51 今日体检退场 + 问答/训练建议模式合并（doc 44 阶段一） ─────────────── */
+/* 今日体检：dailyCheck 仍作为判断来源驱动焦点与「今天的状况」，但不再在能量区下重复画第二套进度条与分数。 */
+#view-today #energy-check{display:none!important}
+
+/* 问答页：原来顶部的「问答 / 训练建议」下划线分段改成 composer 上方的模式胶囊；一次只显示一个 composer。 */
+#view-chat #chat-tabs{display:flex;gap:6px;padding:4px;margin:2px 0 8px;border:1px solid var(--line);border-radius:var(--radius-chip);background:var(--surface-soft)}
+#view-chat #chat-tabs .segment{flex:1 1 0;min-height:40px;padding:0 12px;border-radius:var(--radius-chip);color:var(--muted);font-size:var(--text-sm);font-weight:500}
+#view-chat #chat-tabs .segment[aria-selected="true"]{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:0 1px 3px color-mix(in srgb,var(--ink) 10%,transparent)}
+[data-skin="ledger"] #view-chat #chat-tabs{border-radius:var(--radius-ai)}
+[data-skin="ledger"] #view-chat #chat-tabs .segment,[data-skin="ledger"] #view-chat #chat-tabs .segment[aria-selected="true"]{border-radius:var(--radius-ai);box-shadow:none}
+.chat-mode-hint{margin:0 0 12px;padding:0 2px;font-size:var(--text-sm);line-height:1.6;color:var(--muted)}
+#view-chat .record-panel[data-chat-panel="training"] .card-heading h2{font-size:var(--text-heading)}
+#view-chat .record-panel[data-chat-panel="training"] .chat-composer{margin-top:4px}

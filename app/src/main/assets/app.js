@@ -10855,7 +10855,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.50';
+  const APP_VERSION = '1.5.51';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -11780,9 +11780,15 @@ feedback(message,'数据已导入。'+report);
     const KEY = 'qingheng.chatPanel';
     const panels = () => [...document.querySelectorAll('#view-chat [data-chat-panel].record-panel')];
     const buttons = () => [...document.querySelectorAll('#chat-tabs [data-chat-panel]')];
+    const HINTS = {
+      chat: '问今天吃了什么、蛋白够不够；也可以拍照或让 AI 把一句话整理成待确认草稿。',
+      training: '训练教练会结合今天的训练与本周计划回答；建议动作要经你确认才会加入今天，不会自动写入记录。'
+    };
     function apply(panel) {
       const want = panel === 'training' ? 'training' : 'chat';
       for (const node of panels()) node.hidden = node.dataset.chatPanel !== want;
+      const hint = document.querySelector('#chat-mode-hint');
+      if (hint) hint.textContent = HINTS[want];
       for (const button of buttons()) {
         const on = button.dataset.chatPanel === want;
         button.setAttribute('aria-selected', on ? 'true' : 'false');

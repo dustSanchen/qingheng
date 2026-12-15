@@ -2276,3 +2276,10 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 新增 `docs/design/44-qa-training-merge-proposal-20261215.md`：问答与训练建议合并建议稿，结论是「一个问答页 + 一个 composer + 两种可见模式（问记录·饮食 / 练什么）」，保留各自上下文、历史与确认写入边界，不做无模式大聊天或静默路由；本轮只给方案未改问答结构。
 - 测试：`suite-visual-refresh` 增加 2 条（依据不含动作标签、放松日横条不归零）；13 套件 / 2,584 条 PASS；真机 3cba2bdc 装 1.5.50，smoke 无 JS 错误，实拍 `build/feedback-1549/final-why.png`、`final-check.png`。
 - 版本 1.5.50 / 550，APK `dist/qingheng-1.5.50.apk` 761,055 B；仅本地提交/安装，未推远端/未发 Release。
+
+## 2026-12-15 追加（1.5.51 / 551 · 今日体检退场 + 问答/训练建议模式合并阶段一）
+
+- 今日页：`#view-today #energy-check{display:none!important}` 让独立「今日体检」标题/分数/四根横条退场；`dailyCheck` 仍计算并写入 `TODAY_SIGNALS.check` 驱动今日焦点、依据与「今天的状况」，不再与能量环/宏量条重复可视化。真机 1.5.51 验证能量区下直接进入今日记录。
+- 问答页（doc 44 阶段一）：顶部旧下划线分段改双模式胶囊 `问记录 · 饮食` / `练什么 · 训练教练`，下方一行说明当前模式边界；复用 `#chat-tabs` 控制器、默认通用、本地记忆上次选择，同一时刻只显示一个面板/一个 composer，切换不清空草稿。训练建议保持不写问答历史、加入今天需确认；统一时间线/模式标签留待阶段二。
+- 测试：`suite-visual-refresh` 增加 2 条（体检退场但 dailyCheck 仍驱动焦点；双模式胶囊+单一可见 composer+说明）；13 套件 / 2,587 条 PASS；真机 3cba2bdc 装 1.5.51，smoke 无 JS 错误，实拍 `build/feedback-1551/today-no-check.png`、`qa-mode.png`。
+- 版本 1.5.51 / 551，APK `dist/qingheng-1.5.51.apk` 761,055 B；仅本地提交/安装，未推远端/未发 Release。
