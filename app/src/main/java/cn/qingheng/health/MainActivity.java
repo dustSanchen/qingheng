@@ -167,6 +167,29 @@ import java.util.concurrent.Executors;
         } catch (Exception ignored) { }
     }
 
+    /** Stage 6: notification content/action routes (chat or quick meal record); local navigation only. */
+    private void handleNativeRoute(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        String route = intent.getStringExtra("route");
+        if (PushNotify.ACTION_OPEN_CHAT.equals(action) || "chat".equals(route)) route = "chat";
+        else if (PushNotify.ACTION_QUICK_MEAL.equals(action) || "record-food".equals(route)) route = "record-food";
+        if (!"chat".equals(route) && !"record-food".equals(route)) return;
+        prefs.edit().putString("pending_native_route", route).apply();
+    }
+
+    private void deliverPendingRoute() {
+        if (!alive || web == null || !pageReady) return;
+        String route = prefs.getString("pending_native_route", "");
+        if (route == null || route.isEmpty()) return;
+        try {
+            String script = "Boolean(window.__qinghengNativeRoute && window.__qinghengNativeRoute(" + JSONObject.quote(route) + "))";
+            web.evaluateJavascript(script, result -> {
+                if ("true".equals(result)) prefs.edit().remove("pending_native_route").apply();
+            });
+        } catch (Exception ignored) { }
+    }
+
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
@@ -174,6 +197,10 @@ import java.util.concurrent.Executors;
             handleShareIntent(intent);
             deliverPendingShare();
             deliverPendingImage();
+        }
+        if (intent != null) {
+            handleNativeRoute(intent);
+            deliverPendingRoute();
         }
     }
 
@@ -245,6 +272,7 @@ import java.util.concurrent.Executors;
         reconcilePendingCapture();
         maybeShowHealthRationale(getIntent());
         handleShareIntent(getIntent());
+        handleNativeRoute(getIntent());
         disk = new AtomicFile(new File(getFilesDir(), "state.json"));
         web = new WebView(this);
         WebView.setWebContentsDebuggingEnabled(false);
@@ -276,6 +304,7 @@ import java.util.concurrent.Executors;
                 }
                 deliverPendingImage();
                 deliverPendingShare();
+                deliverPendingRoute();
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest r) {
                 if (!local(r.getUrl()) || !"GET".equals(r.getMethod())) return blocked();

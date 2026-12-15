@@ -21,6 +21,7 @@ public final class PushNotify {
     /** Stable per-slot ids so a repeated run replaces its own notification instead of stacking. */
     public static final int ID_MORNING = 7301, ID_EVENING = 7302, ID_TEST = 7303, ID_MEAL = 7304;
     public static final String ACTION_OPEN_CHAT = "cn.qingheng.health.OPEN_CHAT";
+    public static final String ACTION_QUICK_MEAL = "cn.qingheng.health.QUICK_MEAL";
 
     private PushNotify() { }
 
@@ -106,12 +107,20 @@ public final class PushNotify {
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
         PendingIntent contentIntent = PendingIntent.getActivity(context, slotId(slot), open, flags);
+        Intent quickMeal = new Intent(context, MainActivity.class);
+        quickMeal.setAction(ACTION_QUICK_MEAL);
+        quickMeal.putExtra("route", "record-food");
+        quickMeal.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent quickMealIntent = PendingIntent.getActivity(context, slotId(slot) + 10000, quickMeal, flags);
+        Notification.Action mealAction = new Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(context, R.drawable.ic_launcher), "记一餐", quickMealIntent).build();
         Notification.Builder builder = new Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_launcher)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(expanded))
                 .setContentIntent(contentIntent)
+                .addAction(mealAction)
                 .setAutoCancel(true)
                 .setCategory(Notification.CATEGORY_REMINDER);
         manager.notify(slotId(slot), builder.build());
@@ -123,7 +132,7 @@ public final class PushNotify {
         String verdict = "通知渠道正常，到点会给你一条简短建议。";
         List<String> actions = Arrays.asList(
                 "到点会结合当天已记录的餐食生成简短分析。",
-                "点开通知可进入问答查看完整内容。");
+                "点开通知可进入问答查看完整内容；通知下方可点「记一餐」直接进入记录。");
         String fullBody = verdict + "\n" + actions.get(0) + "\n" + actions.get(1);
         return postStructured(context, "test", verdict, actions, fullBody);
     }

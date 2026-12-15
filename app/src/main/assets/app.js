@@ -11544,7 +11544,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.64';
+  const APP_VERSION = '1.5.65';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -13094,6 +13094,27 @@ feedback(message,'数据已导入。'+report);
     notice('已把分享的文字放进「记一餐」描述；确认后再生成估算，不会自动保存。');
     return true;
   };
+  // 阶段 6：通知的正文/「记一餐」动作经原生送达这里，只做本地导航，不写数据、不触发外发。
+  window.__qinghengNativeRoute = route => {
+    if (route === 'chat') {
+      switchTab('chat', true);
+      const box = $('#chat-question');
+      if (box) {activeDate = localDate(); box.focus({preventScroll: true});}
+      return true;
+    }
+    if (route === 'record-food') {
+      switchTab('records', false);
+      if (typeof switchRecordPanel === 'function') switchRecordPanel('food');
+      setTimeout(() => {
+        const field = $('#meal-text');
+        if (!field || !field.isConnected) return;
+        field.scrollIntoView({block: 'center', behavior: 'smooth'});
+        if (document.activeElement !== field && typeof field.focus === 'function') field.focus({preventScroll: true});
+      }, 80);
+      return true;
+    }
+    return false;
+  };
   async function sendChat() {
     const button = $('#chat-send'), message = $('#chat-feedback'), question = $('#chat-question').value.trim();
     if (button.disabled) return;
@@ -14344,7 +14365,7 @@ feedback(message,'数据已导入。'+report);
       + `<section class="privacy-block"><div class="privacy-head"><strong>AI 外发状态</strong><span class="privacy-pill${enabled ? ' is-on' : ''}">${configured ? (enabled ? '外发已允许' : '外发已关闭') : '未配置外部 AI'}</span></div>`
       + (configured ? `<p class="privacy-model">${esc(provider)} · ${esc(model)}${settings.visionEnabled === true ? ' · 含图片模型' : ''} · 密钥只在本机密钥库保存且不在页面回显</p>` : '')
       + '<p class="privacy-note">不配置 API Key 也能手动记录、使用本地估算、查看训练排班、趋势与每周小实验。只有你主动使用 AI 问答、训练教练、AI 排课、饮食估算或 AI 建议，并且外发开关允许时，才会把该功能所需的最小上下文发给所选外部模型；不会上传完整数据库。</p>'
-      + '<ul class="privacy-list"><li><b>问答 / 训练教练</b>：问题文本、所选日期的健康摘要、长期偏好；附带照片时才发送照片。</li><li><b>饮食估算 / AI 排课 / AI 建议</b>：食物文字或照片、目标与训练摘要、份量锚点、长期偏好。</li><li><b>分享到轻衡</b>：从系统分享送来的文字或照片先只落到本机草稿，仍需你确认估算/保存；不会自动外发。</li><li><b>不做的事</b>：后台自动外发、出售数据、第三方广告追踪。关闭外发开关后仅使用本地功能。</li></ul></section>'
+      + '<ul class="privacy-list"><li><b>问答 / 训练教练</b>：问题文本、所选日期的健康摘要、长期偏好；附带照片时才发送照片。</li><li><b>饮食估算 / AI 排课 / AI 建议</b>：食物文字或照片、目标与训练摘要、份量锚点、长期偏好。</li><li><b>分享到轻衡 / 通知快捷动作</b>：系统分享的文字或照片先只落到本机草稿；通知里的「记一餐」只打开记录页，不自动写入或外发，仍需你确认估算/保存。</li><li><b>不做的事</b>：后台自动外发、出售数据、第三方广告追踪。关闭外发开关后仅使用本地功能。</li></ul></section>'
       + '<section class="privacy-block"><div class="privacy-head"><strong>最近发起的 AI 请求</strong><small>只记类别与时间，不含健康原文</small></div>'
       + (log.length
         ? `<ul class="privacy-log">${log.slice(0, 5).map(row => `<li><span class="privacy-log-kind">${esc(row.kind)}</span><span class="privacy-log-time">${esc(String(row.at).replace('T', ' ').slice(0, 16))}</span><small>${esc(row.contents)}${row.model ? ' · ' + esc(row.model) : ''}</small></li>`).join('')}</ul>`

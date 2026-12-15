@@ -2382,3 +2382,11 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - `renderVolumeTable`（68-training-log）：有训练记录时在原有按动作两周对比表上方渲染 `.capacity-chart`：8 列等对齐柱状图，仅所选周与最大值柱顶标数值（≥10000 缩写 k），所选周深绿高亮、无训练周虚线槽；点击/键盘选择周更新下方 `.capacity-detail`：周起始日/N 天训练、总容量 kg、总组数/自重次数、比上周差额与百分比（上周无记录/持平单独说明）；推/拉/腿三条细条带语义色（暖棕/深绿/金）显示组数；无训练时保持原空态，不造数据。
 - 测试：`suite-visual-refresh` +3（周对齐/部位/未来忽略、空周、T10 渲染 source/CSS 契约）；13 套件 / 2,634 条 PASS；真机 3cba2bdc 装 1.5.64，smoke 无 JS 错误。当前真机无训练记录，图表按空态隐藏，未写入真实训练数据。
 - 版本 1.5.64 / 564，APK `dist/qingheng-1.5.64.apk` 781,534 B；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-15 追加（1.5.65 / 565 · 路线图阶段 6 三轮：通知「记一餐」快捷动作）
+
+- 原生：`PushNotify` 新增 `ACTION_QUICK_MEAL`，每日分析通知（含早/晚/餐后/自测）通过 `Notification.Action.Builder(Icon.createWithResource(...), "记一餐", quickMealIntent)` 增加动作按钮，PendingIntent 用 slotId+10000 独立 requestCode；正文点击仍走 ACTION_OPEN_CHAT；自测说明更新。
+- 原生路由：`MainActivity.handleNativeRoute` 在 onCreate/onNewIntent 读取 ACTION_OPEN_CHAT / ACTION_QUICK_MEAL（或 extra route）→ prefs `pending_native_route`；`deliverPendingRoute` 在 onPageFinished / onNewIntent 调 `window.__qinghengNativeRoute(route)`，JS 返回 true 后清除。
+- 前端：`window.__qinghengNativeRoute` 只本地导航——`chat`→switchTab('chat', true) + activeDate=localDate + 聚焦 #chat-question；`record-food`→switchTab('records', false) + switchRecordPanel('food') + 延时滚动/聚焦 #meal-text；不写库、不自动外发。隐私中心补充通知快捷动作只打开记录页说明。
+- 真机实测：`adb shell am start -n cn.qingheng.health/.MainActivity -a cn.qingheng.health.QUICK_MEAL --es route record-food` → 记录·饮食，描述框为空（未写入任何数据）；`... -a cn.qingheng.health.OPEN_CHAT --es route chat` → 问答页。未在通知栏实际点击动作按钮，通知构建已通过 Java 编译与通知源码断言。
+- 测试：`suite-visual-refresh` +2（通知 Action/路由、JS 只导航不写库）；13 套件 / 2,636 条 PASS；真机 3cba2bdc 装 1.5.65，smoke 无 JS 错误。
+- 版本 1.5.65 / 565，APK `dist/qingheng-1.5.65.apk` 781,535 B；仅本地提交/安装，未推远端/未发 Release。

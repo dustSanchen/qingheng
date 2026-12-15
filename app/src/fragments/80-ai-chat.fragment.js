@@ -637,6 +637,27 @@
     notice('已把分享的文字放进「记一餐」描述；确认后再生成估算，不会自动保存。');
     return true;
   };
+  // 阶段 6：通知的正文/「记一餐」动作经原生送达这里，只做本地导航，不写数据、不触发外发。
+  window.__qinghengNativeRoute = route => {
+    if (route === 'chat') {
+      switchTab('chat', true);
+      const box = $('#chat-question');
+      if (box) {activeDate = localDate(); box.focus({preventScroll: true});}
+      return true;
+    }
+    if (route === 'record-food') {
+      switchTab('records', false);
+      if (typeof switchRecordPanel === 'function') switchRecordPanel('food');
+      setTimeout(() => {
+        const field = $('#meal-text');
+        if (!field || !field.isConnected) return;
+        field.scrollIntoView({block: 'center', behavior: 'smooth'});
+        if (document.activeElement !== field && typeof field.focus === 'function') field.focus({preventScroll: true});
+      }, 80);
+      return true;
+    }
+    return false;
+  };
   async function sendChat() {
     const button = $('#chat-send'), message = $('#chat-feedback'), question = $('#chat-question').value.trim();
     if (button.disabled) return;
