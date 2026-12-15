@@ -2976,3 +2976,11 @@ input[type=number]{font-variant-numeric:tabular-nums}
 @media(prefers-reduced-motion:reduce){
   .training-context-fold>summary{transition:none}
 }
+
+/* 1.5.53 · doc 44 阶段三：训练建议进入同一问答时间线，用可选 focus 标记区分模式。 */
+.chat-mode-tag{flex:0 0 auto;padding:1px 7px;border:1px solid var(--line);border-radius:var(--radius-chip);background:transparent;color:var(--muted);font-size:11px;font-weight:500;line-height:1.6;white-space:nowrap}
+.chat-mode-tag.is-training{border-color:transparent;background:var(--accent-soft);color:var(--accent-deep)}
+[data-skin="ledger"] .chat-mode-tag{border-radius:var(--radius-ai)}
+#view-chat .row-head{align-items:center}
+#view-chat #last-chat-open{background:var(--surface-soft);border:0;border-radius:var(--radius-field);padding:10px 12px}
+[data-skin="ledger"] #view-chat #last-chat-open{border-radius:var(--radius-ai)}

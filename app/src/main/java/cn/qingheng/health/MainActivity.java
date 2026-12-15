@@ -2221,6 +2221,9 @@ import java.util.concurrent.Executors;
         if (answer.length() > 8000) answer = answer.substring(0, 7990) + "…（已截断）";
         JSONObject saved = new JSONObject().put("id", UUID.randomUUID().toString())
                 .put("date", date).put("question", question).put("answer", answer);
+        // Optional mode marker for the unified QA timeline. Old rows have no field and stay general.
+        String focus = entry.optString("focus", "").trim();
+        if ("training".equals(focus)) saved.put("focus", focus);
         // Citations are saved with the answer: after a reload the row must still be able to show them.
         JSONArray incoming = entry.optJSONArray("sources");
         if (incoming != null) {

@@ -2291,3 +2291,11 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 美术：模式胶囊统一胶囊底/选中白片、卡内标题去重、聊天行距和日期分组收紧、免责声明降为辅助小字；未改后端与存储。
 - 测试：`suite-visual-refresh` 增 2 条（问答去长说明/短上下文/折叠上下文）；13 套件 / 2,589 条 PASS；真机 3cba2bdc 装 1.5.52，smoke 无 JS 错误，实拍 `build/feedback-1552/general.png`、`training.png`。
 - 版本 1.5.52 / 552，APK `dist/qingheng-1.5.52.apk` 761,055 B；仅本地提交/安装，未推远端/未发 Release。
+
+## 2026-12-15 追加（1.5.53 / 553 · 问答与训练建议统一历史）
+
+- 原生 `MainActivity.appendChatLog` 支持可选 `focus` 字段：仅当 `focus=='training'` 时保存，旧记录默认通用，不迁移；其余结构、长度限制、来源/引用校验不变。
+- 训练建议成功回答后显式保存 `/api/chatlog`（date/question/answer/focus:'training'）并 `loadState({quiet:true})`，流式请求本身仍 `logToHistory:false`；本地 `lastTrainingAdvice` 快捷行保留。
+- `renderChat` 统一时间线显示全部记录，头部新增模式标签（问记录·饮食 / 训练教练），训练回答用洞察卡并标「训练教练」；搜索、按天、收藏、长按删除、清空共用同一 chats 数据。训练回答以后可跨会话回看。
+- 测试：`suite-visual-refresh` +2（原生 focus 持久化与训练保存/统一标签）；13 套件 / 2,591 条 PASS；真机装 1.5.53，smoke 无 JS 错误。未实际调用外部模型生成新训练回答，避免消耗额度；保存/回读流程由源码断言与既有桥接测试覆盖。
+- 版本 1.5.53 / 553，APK `dist/qingheng-1.5.53.apk` 761,054 B；仅本地提交/安装，未推远端/未发 Release。

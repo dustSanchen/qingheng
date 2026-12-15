@@ -436,12 +436,16 @@
         .join('');
       // 日期只在分组标题出现一次；行内不再重复。操作收进长按菜单，行里只留「展开全文」这个
       // 读的动作，所以一屏能多看一条记录。
+        const modeTag = row.focus === 'training'
+          ? '<span class="row-tag chat-mode-tag is-training">训练教练</span>'
+          : '<span class="row-tag chat-mode-tag">问记录 · 饮食</span>';
       return `<div class="meal-row list-row" role="listitem" data-long-press="chat:${esc(id)}"><div class="row-body">`
         + `<div class="row-head"><strong>${esc(row.question || '')}</strong>`
+        + modeTag
         + `${row.favorite === true ? `<span class="fav-badge" aria-label="已收藏"><span class="inline-icon" aria-hidden="true">${SVG_ICONS['icon-bookmark.svg']}</span></span>` : ''}`
         + `${tags ? `<span class="row-tag">${esc(tags)}</span>` : ''}`
         + `</div>`
-        + insightCardHtml({id, answer, expanded, long, after: citationBlock(row)})
+        + insightCardHtml({id, answer, expanded, long, label: row.focus === 'training' ? '训练教练' : undefined, after: citationBlock(row)})
         + `</div></div>`;
     }).join("")).join("") + moreButton : empty(chatQuery ? "没有匹配「" + chatQuery + "」的记录。" : (favoriteOnlyChats ? "还没有收藏的问答记录。长按一条记录即可收藏。" : (chatDayFilter ? chatDayFilter + " 没有问答记录。" : "还没有问答记录。有疑问时，问一句。")));
     if (log && streamExpandedAnswer?.row) {
@@ -1218,6 +1222,10 @@
           });
           lastTrainingReply = reply;
           if (typeof saveLastTrainingAdvice === 'function') saveLastTrainingAdvice(question, reply);
+          try {
+            await api('/api/chatlog', {entry: {date: localDate(), question, answer: reply, focus: 'training'}});
+            await loadState({quiet: true});
+          } catch {}
           if (typeof renderLastChat === 'function') renderLastChat();
           clearAdviceImage();
           nextFrame(() => {if (answerBox.isConnected) uiScrollIntoView(answerBox, {block: 'start'});});
