@@ -487,8 +487,9 @@
   }
 
   /**
-   * 把建议重量落到健身房里装得出来的数：杠铃按 20 kg 空杆 + 每侧 2.5 kg 的整数倍，
-   * 哑铃按 2 kg、器械按 5 kg 递增。装不出的数字（如 62.5 kg）比偏轻更伤执行。
+   * 把建议重量落到健身房里装得出来的数（默认档位仅作基准，实际配重片以所在健身房为准）：
+   * 杠铃 = 20 kg 空杆 + 两边对称加片（总重按 5 kg 递增）；哑铃按 2 kg；器械/绳索按 5 kg。
+   * 所有训练建议重量都必须经过这里或 reduceLoadableWeightKg，不能直接做 0.1/0.5 kg 四舍五入。
    */
   function loadableWeightKg(name, desired) {
     const kg = Number(desired);
@@ -810,13 +811,15 @@
       if (Number.isFinite(Number(row.durationMin)) || Number.isFinite(Number(row.distanceKm))) continue;
       const bodyweight = typeof isBodyweightMove === 'function' && isBodyweightMove(name);
       const weight = Number(row.weight);
-      let next = !bodyweight && Number.isFinite(weight) && weight > 0
-        ? Math.round((deload ? weight * 0.9 : weight * 1.025) * 2) / 2
-        : null;
-      if (next !== null && typeof loadableWeightKg === 'function') {
-        next = loadableWeightKg(name, next);
-        // +2.5% 对轻重量可能落回同一档，这时至少进一档，不能原地不动。
-        if (!deload && next !== null && next <= weight) next = loadableWeightKg(name, weight + 2.5);
+      let next = null;
+      if (!bodyweight && Number.isFinite(weight) && weight > 0) {
+        if (deload && typeof reduceLoadableWeightKg === 'function') {
+          next = reduceLoadableWeightKg(name, weight * 0.9, weight);
+        } else if (typeof loadableWeightKg === 'function') {
+          next = loadableWeightKg(name, deload ? weight * 0.9 : weight * 1.025);
+          // +2.5% 对轻重量可能落回同一档，这时至少进一档，不能原地不动。
+          if (!deload && next !== null && next <= weight) next = loadableWeightKg(name, weight + 2.5);
+        }
       }
       history.set(name, {sets: Number(row.sets), reps: Number(row.reps) || null, weight: next, bodyweight});
     }
@@ -889,7 +892,9 @@
         const {weight, bodyweight, approx} = weightFor(picked.name);
         // 推算不出来时按器械给一个保守起步值（空杆 40 / 哑铃 8 / 器械 20），同样是「约」。
         const GEAR_START = {barbell: 40, dumbbell: 8, machine: 20};
-        const gearStart = bodyweight || Number(weight) > 0 ? null : (GEAR_START[picked.gear] || 10);
+        const rawStart = bodyweight || Number(weight) > 0 ? null : (GEAR_START[picked.gear] || 10);
+        const gearStart = rawStart !== null && typeof loadableWeightKg === 'function'
+          ? loadableWeightKg(picked.name, rawStart) : rawStart;
         exercises.push({
           name: picked.name,
           sets: setsFor(picked.role),

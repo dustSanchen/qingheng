@@ -3021,6 +3021,20 @@ function applyTrainingVisibility() {
     if (!Array.isArray(items)) return [];
     const mode = action === 'deload' ? 'deload' : action === 'push' ? 'push' : '';
     let pushed = false;
+    // 减载同样落到健身房可装的档位：优先向下取一档，绝不因四舍五入把重量抬回原值。
+    const lighterLoad = (name, kg) => {
+      const value = Number(kg);
+      if (!Number.isFinite(value) || value <= 0) return kg;
+      if (typeof reduceLoadableWeightKg === 'function') {
+        const reduced = reduceLoadableWeightKg(name, value * 0.9, value);
+        return reduced && reduced > 0 ? reduced : kg;
+      }
+      if (typeof loadableWeightKg === 'function') {
+        const loaded = loadableWeightKg(name, value * 0.9);
+        return loaded && loaded > 0 ? loaded : kg;
+      }
+      return Math.round(value * 0.9 * 2) / 2;
+    };
     return items.map(item => {
       if (!item || !item.name) return {...(item || {})};
       const copy = {...item};
@@ -3033,7 +3047,7 @@ function applyTrainingVisibility() {
           details = details.slice(0, Math.max(1, details.length - 1));
           details = details.map(set => {
             const kg = Number(set.weight);
-            return {...set, weight: Number.isFinite(kg) && kg > 0 ? Math.round(kg * 0.9 * 2) / 2 : set.weight, done: false};
+            return {...set, weight: Number.isFinite(kg) && kg > 0 ? lighterLoad(name, kg) : set.weight, done: false};
           });
         } else if (!pushed) {
           const last = details[details.length - 1] || {reps: null, weight: null};
@@ -3048,7 +3062,7 @@ function applyTrainingVisibility() {
         if (mode === 'deload') {
           copy.sets = Math.max(1, sets - 1);
           const kg = Number(item.weight);
-          if (Number.isFinite(kg) && kg > 0) copy.weight = Math.round(kg * 0.9 * 2) / 2;
+          if (Number.isFinite(kg) && kg > 0) copy.weight = lighterLoad(name, kg);
         } else if (!pushed) {
           copy.sets = sets + 1;
           pushed = true;
@@ -7484,8 +7498,9 @@ const values = points.length<=7 ? points.map((item,i) => {
   }
 
   /**
-   * 把建议重量落到健身房里装得出来的数：杠铃按 20 kg 空杆 + 每侧 2.5 kg 的整数倍，
-   * 哑铃按 2 kg、器械按 5 kg 递增。装不出的数字（如 62.5 kg）比偏轻更伤执行。
+   * 把建议重量落到健身房里装得出来的数（默认档位仅作基准，实际配重片以所在健身房为准）：
+   * 杠铃 = 20 kg 空杆 + 两边对称加片（总重按 5 kg 递增）；哑铃按 2 kg；器械/绳索按 5 kg。
+   * 所有训练建议重量都必须经过这里或 reduceLoadableWeightKg，不能直接做 0.1/0.5 kg 四舍五入。
    */
   function loadableWeightKg(name, desired) {
     const kg = Number(desired);
@@ -7807,13 +7822,15 @@ const values = points.length<=7 ? points.map((item,i) => {
       if (Number.isFinite(Number(row.durationMin)) || Number.isFinite(Number(row.distanceKm))) continue;
       const bodyweight = typeof isBodyweightMove === 'function' && isBodyweightMove(name);
       const weight = Number(row.weight);
-      let next = !bodyweight && Number.isFinite(weight) && weight > 0
-        ? Math.round((deload ? weight * 0.9 : weight * 1.025) * 2) / 2
-        : null;
-      if (next !== null && typeof loadableWeightKg === 'function') {
-        next = loadableWeightKg(name, next);
-        // +2.5% 对轻重量可能落回同一档，这时至少进一档，不能原地不动。
-        if (!deload && next !== null && next <= weight) next = loadableWeightKg(name, weight + 2.5);
+      let next = null;
+      if (!bodyweight && Number.isFinite(weight) && weight > 0) {
+        if (deload && typeof reduceLoadableWeightKg === 'function') {
+          next = reduceLoadableWeightKg(name, weight * 0.9, weight);
+        } else if (typeof loadableWeightKg === 'function') {
+          next = loadableWeightKg(name, deload ? weight * 0.9 : weight * 1.025);
+          // +2.5% 对轻重量可能落回同一档，这时至少进一档，不能原地不动。
+          if (!deload && next !== null && next <= weight) next = loadableWeightKg(name, weight + 2.5);
+        }
       }
       history.set(name, {sets: Number(row.sets), reps: Number(row.reps) || null, weight: next, bodyweight});
     }
@@ -7886,7 +7903,9 @@ const values = points.length<=7 ? points.map((item,i) => {
         const {weight, bodyweight, approx} = weightFor(picked.name);
         // 推算不出来时按器械给一个保守起步值（空杆 40 / 哑铃 8 / 器械 20），同样是「约」。
         const GEAR_START = {barbell: 40, dumbbell: 8, machine: 20};
-        const gearStart = bodyweight || Number(weight) > 0 ? null : (GEAR_START[picked.gear] || 10);
+        const rawStart = bodyweight || Number(weight) > 0 ? null : (GEAR_START[picked.gear] || 10);
+        const gearStart = rawStart !== null && typeof loadableWeightKg === 'function'
+          ? loadableWeightKg(picked.name, rawStart) : rawStart;
         exercises.push({
           name: picked.name,
           sets: setsFor(picked.role),
@@ -11589,7 +11608,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.67';
+  const APP_VERSION = '1.5.68';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -13369,7 +13388,9 @@ feedback(message,'数据已导入。'+report);
     if (bodyweight) return {weight: null, source: "bodyweight", weightApprox: false};
     const gear = typeof exerciseEquip === "function" ? exerciseEquip(row && row.name) : "";
     const START = {barbell: 40, dumbbell: 8, machine: 20};
-    return {weight: START[gear] || 10, source: "gear", weightApprox: true};
+    const start = START[gear] || 10;
+    const snapped = typeof loadableWeightKg === "function" ? loadableWeightKg(row && row.name, start) : start;
+    return {weight: snapped || start, source: "gear", weightApprox: true};
   }
   function planItemFromRow(row) {
     const guess = planWeightFor(row);
@@ -13551,7 +13572,7 @@ feedback(message,'数据已导入。'+report);
         requestText ? "判断原则：先保目标口径（部位轮换、每周组数、时长预算）与安全。要求合理就照办；会挤爆时长、违背轮换或增加受伤风险就不照办，改成更合适的安排，并把一句不超过 40 字的原因写进第一个动作的 note 字段。没有上述情况时不要输出 note。" : "",
         "每个动作的 reason 只写一句、不超过 8 个字，写为什么排它；动作总数按上面的时长装，宁少勿多。",
         "负重（每个配重动作都必须给 weight，不要留空）：①上面有同名记录就按渐进给——上次做到 8 次以上进一档（上肢 +2.5 kg、下肢 +5 kg），6~7 次持平，5 次以下退一档；②只有同族动作的记录就按它的 85% 估；③完全没记录就按体重起步：杠铃卧推 0.5 倍体重、深蹲 0.6、硬拉 0.7、划船 0.45、肩推 0.3，哑铃按单手减半，器械取杠铃的 0.8 倍。",
-        "重量要装得出来：杠铃 = 20 kg 空杆 + 每侧 2.5 kg 的整数倍（如 60、65、70），不要给 62.5 这种装不出的数；哑铃按 2 kg、器械按 5 kg 递增。",
+      "重量要按实际健身房配重装得出来：通常杠铃 = 20 kg 空杆 + 两边对称加片（如总重 60、65、70，不给 62.5 这种装不出的数）；哑铃与器械按实际配重档位，宁可给常见整档也不要给无法装载的零数。",
         "自重动作（引体向上、俯卧撑、双杠臂屈伸、平板支撑、卷腹）weight 留空，用次数表达进步。",
         "只输出 JSON 数组，第一个字符是 [，不要解释、不要代码块标记。"
       ].filter(Boolean).join("\n");

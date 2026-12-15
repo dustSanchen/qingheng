@@ -2409,3 +2409,9 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 今天页去重与对齐：清除页眉重复的餐数摘要与顶部「今天还没练」行（本周训练只在概况卡出现）；建议卡数据提示简化为「基于今天已保存的记录」；宏量蛋白质缺口已在「今日焦点」出现时不再复述「还差 14 g」，但用空占位保留行高，使三列目标与进度条对齐。真机实拍 Today/记录·饮食/记录·训练/问答确认。
 - 测试：更新旧契约（Q&A 折叠、记录页页眉文案、训练概览在日志后、休息药丸空转隐藏、建议数据提示），新增 5 条（表单不溢出不裁切、问答上下文同一行、记录摘要按分段、今天去重、休药丸+宏量行高对齐）；13 套件 / 2,644 条 PASS；真机 3cba2bdc 装 1.5.67，smoke 无 JS 错误。
 - 版本 1.5.67 / 567，APK `dist/qingheng-1.5.67.apk` 781,536 B；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-15 追加（1.5.68 / 568 · 建议重量可装档位收口 + 今天页两段右缩对齐）
+
+- 重量：`loadableWeightKg` 作为唯一建议落档口（默认杠铃 20kg 空杆+两边对称加片、总重按 5kg 递增；哑铃 2kg、器械/绳索 5kg；用户澄清 2.5/5kg 配重片只是参考，实际以健身房为准，故不做 2.5kg 硬编码）。周计划历史 → 处方：deload 改用 `reduceLoadableWeightKg(name, weight*0.9, weight)` 确保向下到可装档且不抬回原值；渐进仍向上取到可装档；周计划无历史 `GEAR_START` 与 `planWeightFor` 兜底 `START` 也统一过 `loadableWeightKg`（哑铃 8→8、器械 20→20 等）；AI 提示词改「按实际健身房配重装得出来」；`adjustExercisesForAutoreg` 的减载不再 `round(kg*0.9*2)/2` 到 0.5kg，而用 `reduceLoadableWeightKg` 得 35（原 40→36）等可装档，setDetails 同样处理；push 仅加组不变。
+- 对齐：纸感下 `#today-fold-card`（今日记录）与 `.advice-card`（给今天的一点建议）原继承 `.card` 的左右 16px 内边距导致比焦点/能量/小习惯靠右；CSS 针对 `[data-skin="paper"] #view-today` 将二者改为 `padding:12px 0;background:transparent;box-shadow:none;border-radius:0`，左边缘与「小习惯」等对齐（真机实拍确认），同时收紧空白。账本皮肤保留自身卡片内边距。
+- 测试：更新 2 条旧契约（周计划重量、AI 提示词措辞），新增 4 条（可装档与向下取档、自调节哑铃减载、周计划/兜底/AI 全过落档口、Today 两段对齐 CSS）；13 套件 / 2,648 条 PASS；真机 3cba2bdc 装 1.5.68，smoke 无 JS 错误，Today 实拍见 `build/ui-final-today-lower.png`。
+- 版本 1.5.68 / 568，APK `dist/qingheng-1.5.68.apk` 785,632 B；仅本地提交/安装，未推远端/未发 Release。

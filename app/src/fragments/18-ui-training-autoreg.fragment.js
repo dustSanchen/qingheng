@@ -77,6 +77,20 @@
     if (!Array.isArray(items)) return [];
     const mode = action === 'deload' ? 'deload' : action === 'push' ? 'push' : '';
     let pushed = false;
+    // 减载同样落到健身房可装的档位：优先向下取一档，绝不因四舍五入把重量抬回原值。
+    const lighterLoad = (name, kg) => {
+      const value = Number(kg);
+      if (!Number.isFinite(value) || value <= 0) return kg;
+      if (typeof reduceLoadableWeightKg === 'function') {
+        const reduced = reduceLoadableWeightKg(name, value * 0.9, value);
+        return reduced && reduced > 0 ? reduced : kg;
+      }
+      if (typeof loadableWeightKg === 'function') {
+        const loaded = loadableWeightKg(name, value * 0.9);
+        return loaded && loaded > 0 ? loaded : kg;
+      }
+      return Math.round(value * 0.9 * 2) / 2;
+    };
     return items.map(item => {
       if (!item || !item.name) return {...(item || {})};
       const copy = {...item};
@@ -89,7 +103,7 @@
           details = details.slice(0, Math.max(1, details.length - 1));
           details = details.map(set => {
             const kg = Number(set.weight);
-            return {...set, weight: Number.isFinite(kg) && kg > 0 ? Math.round(kg * 0.9 * 2) / 2 : set.weight, done: false};
+            return {...set, weight: Number.isFinite(kg) && kg > 0 ? lighterLoad(name, kg) : set.weight, done: false};
           });
         } else if (!pushed) {
           const last = details[details.length - 1] || {reps: null, weight: null};
@@ -104,7 +118,7 @@
         if (mode === 'deload') {
           copy.sets = Math.max(1, sets - 1);
           const kg = Number(item.weight);
-          if (Number.isFinite(kg) && kg > 0) copy.weight = Math.round(kg * 0.9 * 2) / 2;
+          if (Number.isFinite(kg) && kg > 0) copy.weight = lighterLoad(name, kg);
         } else if (!pushed) {
           copy.sets = sets + 1;
           pushed = true;

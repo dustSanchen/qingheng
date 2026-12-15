@@ -188,9 +188,19 @@ check('missed planned days resume instead of doubling up', auto.action === 'resu
 auto = buildTrainingAutoregulation({refDate: '2026-12-15', habits: [], planned: []});
 check('autoreg hides itself when there is no training signal', auto.hasSignal === false && auto.action === 'keep');
 check('training plan renders the autoregulation block after the cover only when signals exist', app.includes('buildTrainingAutoregulation({planned: plan.days || [], habits: state.habits || [], refDate: activeDate})') && app.includes('coverHtml + autoHtml + thisWeekHtml + generatedHtml') && app.includes('autoreg && autoreg.hasSignal') && css.includes('.training-autoreg{'));
-const adjustExercisesForAutoreg = new Function(autoregSource + '\nreturn adjustExercisesForAutoreg;')();
+const weightDomainSource = fs.readFileSync('app/src/fragments/55-training-domain.fragment.js', 'utf8');
+const loadStart = weightDomainSource.indexOf('function loadableWeightKg(');
+const reduceStart = weightDomainSource.indexOf('function reduceLoadableWeightKg(');
+const weightRoundCode = 'const number = v => {if (v === null || v === undefined || v === "") return null; const n = Number(v); return Number.isFinite(n) ? n : null;};\n'
+  + 'const isBodyweightMove = n => /引体|俯卧撑|平板/.test(String(n || ""));\n'
+  + weightDomainSource.slice(loadStart, weightDomainSource.indexOf('/**', loadStart)) + '\n'
+  + weightDomainSource.slice(reduceStart, weightDomainSource.indexOf('/**', reduceStart));
+const weightRound = new Function(weightRoundCode + '\nreturn {loadableWeightKg, reduceLoadableWeightKg};')();
+const adjustExercisesForAutoreg = new Function(weightRoundCode + '\n' + autoregSource + '\nreturn adjustExercisesForAutoreg;')();
 let adjusted = adjustExercisesForAutoreg([{name: '卧推', sets: 3, reps: 8, weight: 40}, {name: '跑步', distanceKm: 3, durationMin: 20}], 'deload');
-check('autoreg apply preview deloads loadable sets and leaves cardio alone', adjusted[0].sets === 2 && adjusted[0].weight === 36 && adjusted[1].distanceKm === 3 && adjusted[1].durationMin === 20, JSON.stringify(adjusted));
+check('autoreg apply preview deloads loadable sets and leaves cardio alone', adjusted[0].sets === 2 && adjusted[0].weight === 35 && adjusted[1].distanceKm === 3 && adjusted[1].durationMin === 20, JSON.stringify(adjusted));
+check('suggested loads snap to gym-achievable steps and deload never rounds back up', weightRound.loadableWeightKg('杠铃卧推', 63) === 65 && weightRound.loadableWeightKg('杠铃卧推', 62.5) === 65 && weightRound.loadableWeightKg('杠铃卧推', 40) === 40 && weightRound.loadableWeightKg('哑铃卧推', 8) === 8 && weightRound.loadableWeightKg('哑铃卧推', 9) === 10 && weightRound.loadableWeightKg('高位下拉', 62) === 60 && weightRound.reduceLoadableWeightKg('杠铃卧推', 36, 40) === 35 && weightRound.reduceLoadableWeightKg('哑铃卧推', 7.2, 8) === 6 && weightRound.reduceLoadableWeightKg('高位下拉', 54, 60) === 55);
+check('autoreg deload uses the same gym-load engine for dumbbell weights', adjustExercisesForAutoreg([{name: '哑铃卧推', sets: 3, reps: 10, weight: 8}], 'deload')[0].weight === 6);
 adjusted = adjustExercisesForAutoreg([{name: '卧推', setDetails: [{reps: 8, weight: 40, done: true}, {reps: 8, weight: 40, done: true}]}, {name: '划船', sets: 3, weight: 30}], 'push');
 check('autoreg push adds one unfinished set to the first weighted move only', adjusted[0].sets === 3 && adjusted[0].setDetails.length === 3 && adjusted[0].setDetails[2].done === false && adjusted[1].sets === 3, JSON.stringify(adjusted));
 check('autoreg adjust is confirmed, writes saved rows with undo, and only edits plan cache before save', app.includes('async function applyTrainingAutoregulation(action)') && app.includes('将按你的实际训练反馈调整今天的排班：') && app.includes('if (saved.length) {') && app.includes('adjustExercisesForAutoreg(source, mode)') && app.includes('已按建议调整今天的排班，保存训练后写入记录。') && app.includes('data-autoreg-apply="${esc(autoreg.action)}"') && app.includes('已恢复调整前的训练排班。'));
@@ -274,6 +284,8 @@ check('Q&A context and record link share one aligned row without stacked duplica
 check('Records masthead follows the active segment instead of repeating meals everywhere', app.includes('function renderRecordsMeta()') && app.includes("const activePanel = ['training', 'body', 'food'].find") && app.includes('今天 ${rows.length} 个动作 · 容量 ${fmt(volume, 0)} kg') && app.includes('本周 ${stats.sessions} 次训练 · 容量 ${fmt(stats.totalVolume, 0)} kg') && app.includes('体重 ${fmt(weight.weight, 1)} kg') && app.includes('renderRecordsMeta();'));
 check('Today removes repeated training/count/gap hints while keeping one focus and one record count', app.includes('trainingLine.hidden = true;') && app.includes("trainingLine.textContent = '';") && app.includes("if (mastheadMeta) mastheadMeta.textContent='';") && app.includes("'基于今天已保存的记录'") && app.includes("focusConclusion.includes('蛋白还差') ? ''") && app.includes('TODAY_SIGNALS.focusConclusion = model.conclusion'));
 check('idle rest pill stays out of the training record and macro row heights remain aligned', app.includes("dock.classList.toggle('is-in', !!restTick && !inline);") && css.includes('.macro-remain:empty::before{content:"\\00a0"}'));
+check('Today record and advice sections align to the same page edge instead of extra card indentation', css.includes('[data-skin="paper"] #view-today #today-fold-card,') && css.includes('[data-skin="paper"] #view-today .advice-card{padding:12px 0;background:transparent;box-shadow:none;border-radius:0}'));
+check('plan fallbacks, deloads and AI weights all pass through the loadable-weight engine', app.includes('const gearStart = rawStart !== null && typeof loadableWeightKg === \'function\'') && app.includes('return {weight: snapped || start, source: "gear", weightApprox: true};') && app.includes('if (deload && typeof reduceLoadableWeightKg === \'function\')') && app.includes('const lighterLoad = (name, kg) => {'));
 
 const total = fail;
 console.log('FAIL total: ' + total);

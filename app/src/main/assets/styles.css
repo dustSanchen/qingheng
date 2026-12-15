@@ -3108,3 +3108,6 @@ input[type=number]{font-variant-numeric:tabular-nums}
 #view-chat .training-context-fold>summary span{flex:1 1 auto}
 /* 蛋白缺口已在今日焦点里出现时不再复述，但保留行高让三列目标与进度条继续对齐。 */
 .macro-remain:empty::before{content:"\00a0"}
+/* 今日记录与给今天的一点建议在纸感下也按页边距通栏对齐，不再额外内缩 16px 或带独立卡影。 */
+[data-skin="paper"] #view-today #today-fold-card,
+[data-skin="paper"] #view-today .advice-card{padding:12px 0;background:transparent;box-shadow:none;border-radius:0}
