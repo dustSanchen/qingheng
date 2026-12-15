@@ -2397,3 +2397,6 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - `80-ai-chat` 用 `insightConfidenceSnapshot(training)` 统一通用与训练洞察卡的证据边界：缺失项（通用 餐食未记录/蛋白目标未测算/睡眠未记录；训练 睡眠未记录），>=2 项 low、1 项 partial、无 high；article 与缺口标签加 `data-confidence`，仍不显示伪精确评分；`insightGapSnapshot` 保留为兼容包装。
 - 测试：`suite-visual-refresh` 更新 1 条 + 新增 3 条（周均睡眠规则、高负荷规则、Today 输入、统一置信边界）；13 套件 / 2,639 条 PASS；真机 3cba2bdc 装 1.5.66，smoke 无 JS 错误。当前真机记录未触发新规则，未写真实睡眠/训练数据测试。
 - 版本 1.5.66 / 566，APK `dist/qingheng-1.5.66.apk` 781,534 B；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-15 结项（1.5.66 / 566 · 长期目标整体验收审计）
+- 新增 `docs/design/46-decision-system-acceptance-20261215.md`：逐项对照 doc45 阶段1–6、1.5.66 深化与 T10，记录版本/提交/关键实现/验证证据与未验证边界；doc45 顶部标注验收状态。
+- 审计证据：git log 1.5.56→1.5.66 共 10 次本地提交；README/RUNLOG/设计文档同步；最终 APK 781,534 B；真机 `3cba2bdc` versionName=1.5.66/versionCode=566；13 套件 / 2,639 条断言全绿（验收后重跑）。未推远端/未发 Release；未实际调用外部模型或以真实健康数据执行写入类验收。
