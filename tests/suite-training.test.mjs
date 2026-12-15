@@ -308,7 +308,7 @@ const plan = sandbox.parseAiPlanReply(fixture.reply);
 
 // --- 1. 真机样本原样通过 -----------------------------------------------------------------------------------
 check('the real reply parses into five moves', plan.length === 5, plan.length);
-check('model-provided weights survive', plan[0].weight === 55 && plan[1].weight === 16 && plan[2].weight === 20, plan.map(item => item.weight).join('/'));
+check('model-provided weights survive in gym-achievable steps', plan[0].weight === 55 && plan[1].weight === 15 && plan[2].weight === 20, plan.map(item => item.weight).join('/'));
 check('weights are tagged with their source', plan[0].weightSource === 'model', plan[0].weightSource);
 check('unrecorded model weights are marked approximate', plan[1].weightApprox === true, plan[1].name + ' approx=' + plan[1].weightApprox);
 check('bodyweight moves keep no kg', plan[3].weight === null && plan[3].weightSource === 'bodyweight', `${plan[3].weight}/${plan[3].weightSource}`);
@@ -349,7 +349,7 @@ const deloadSignal = sandbox.effortSignal();
 check('one "tooMuch" is enough to call a deload', deloadSignal.level === 'deload', deloadSignal.level);
 const deloaded = sandbox.applyEffortSignalToPlan(JSON.parse(JSON.stringify(plan)));
 check('deload trims a set but never below one', deloaded[0].sets === 2 && deloaded[4].sets === 1 && deloaded[1].sets === 1, deloaded.map(item => item.sets).join('/'));
-check('deload backs the weight off and actually lands lower', deloaded[0].weight === 50 && deloaded[1].weight === 14, `${deloaded[0].weight}/${deloaded[1].weight}`);
+check('deload backs the weight off and actually lands lower', deloaded[0].weight === 50 && deloaded[1].weight === 12.5, `${deloaded[0].weight}/${deloaded[1].weight}`);
 
 sandbox.state.habits = [
   {date: '2026-11-18', exercises: [{name: '杠铃卧推', sets: 3, reps: 8, weight: 50}], effort: 'tooLight'},
@@ -1574,9 +1574,10 @@ for (const template of ['push', 'pull', 'legs']) {
 {
   const ppl4 = run({split: 'ppl', gear: 'mixed', minutes: 45});
   const lightDays = ppl4.days.filter(day => day.light);
-  check('ppl 4 练只有第 2 轮那一天是轻量日', lightDays.length === 1 && ppl4.days.findIndex(day => day.light) === 3,
+  const ppl4Strength = ppl4.days.filter(day => day.template !== 'cardio');
+  check('ppl 4 练只有第 2 轮那一天是轻量日', lightDays.length === 1 && ppl4Strength.findIndex(day => day.light) === 3,
     String(lightDays.length));
-  const heavy = ppl4.days.filter(day => !day.light);
+  const heavy = ppl4.days.filter(day => !day.light && day.template !== 'cardio');
   const lightSets = lightDays[0] ? lightDays[0].exercises.reduce((n, item) => n + item.sets, 0) : 0;
   const heavySets = heavy.length ? Math.min(...heavy.map(day => day.exercises.reduce((n, item) => n + item.sets, 0))) : 0;
   check('轻量日的组数明显小于常规日', lightSets > 0 && lightSets < heavySets, `${lightSets} vs ${heavySets}`);
@@ -1596,11 +1597,12 @@ check('§7-1 器械偏好为杠铃时主复合是杠铃动作', pushDay && pushD
 const mixed = run({split: 'ppl', gear: 'mixed', minutes: 45});
 const allExercises = mixed.days.flatMap(day => day.exercises);
 const bodyweightMoves = allExercises.filter(item => item.bodyweight);
-const weighted = allExercises.filter(item => !item.bodyweight);
+const weighted = allExercises.filter(item => !item.bodyweight && item.role !== 'cardio');
 check('§7-2 非自重动作都带重量', weighted.length > 0 && weighted.every(item => Number(item.weight) > 0), JSON.stringify(weighted.map(item => item.name + ':' + item.weight)));
 check('§7-2 自重动作重量留空', bodyweightMoves.every(item => item.weight === null), String(bodyweightMoves.length));
 const approxMoves = allExercises.filter(item => item.weightApprox);
 check('§7-2 推算出来的重量带 weightApprox 标记', approxMoves.every(item => item.weightApprox === true && Number(item.weight) > 0), String(approxMoves.length));
+check('§7-2 生成的周计划含可记录的跑步有氧日', mixed.days.some(day => day.template === 'cardio' && day.exercises.some(item => item.name === '跑步' && item.cardio === true && item.durationMin === 20 && item.distanceKm === null)));
 
 // --- §7-3 总组数不超过时长预算 ---------------------------------------------------------------
 for (const minutes of [30, 45, 60, 75]) {
@@ -1633,7 +1635,7 @@ for (const goal of ['gain', 'cut', 'maintain', 'lean']) {
   const plan = run({goal});
   const range = presets[goal].reps;
   const rir = presets[goal].rir;
-  const rows = plan.days.flatMap(day => day.exercises);
+  const rows = plan.days.flatMap(day => day.exercises).filter(item => item.role !== 'cardio');
   const repsOk = rows.every(item => item.reps >= range[0] && item.reps <= range[1] + 2);
   const rirOk = rows.every(item => item.rir >= rir[0] && item.rir <= rir[1]);
   check(`§7-6 ${goal} 的次数落在 ${range[0]}~${range[1]}（自重可 +1）`, repsOk, [...new Set(rows.map(item => item.reps))].join(','));

@@ -533,9 +533,12 @@ const plan = api.generateWeekPlan({startDate: '2026-10-26', sessions: 5, acwrFla
   深蹲: {sets: 4, reps: 6, weight: 80, date: '2026-10-21'},
   划船: {sets: 4, reps: 10, weight: 40, date: '2026-10-19'}
 }});
-check('five sessions generated', plan.days.length === 5, String(plan.days.length));
+check('five strength sessions plus one optional cardio day generated', plan.days.length === 6 && plan.days.filter(day => day.template !== 'cardio').length === 5, String(plan.days.length));
+check('generated plan includes a recordable running item', plan.days.some(day => day.template === 'cardio' && day.exercises.length === 1 && day.exercises[0].name === '跑步' && day.exercises[0].durationMin === 20 && day.exercises[0].distanceKm === null));
 check('all dates are in the target week', plan.days.every(day => day.date >= '2026-10-26'), plan.days.map(d => d.date).join(','));
-check('progression lands on a plate-achievable weight', plan.days.flatMap(d => d.exercises).some(item => item.name === '卧推' && item.weight === 65), JSON.stringify(plan.days.flatMap(d => d.exercises).map(i => i.name + ':' + i.weight)));
+check('double progression raises target reps first when the rep ceiling is not reached yet', plan.days.flatMap(d => d.exercises).some(item => item.name === '卧推' && item.weight === 60 && item.reps === 9), JSON.stringify(plan.days.flatMap(d => d.exercises).map(i => i.name + ':' + i.weight + 'x' + i.reps)));
+const progressed = api.generateWeekPlan({startDate: '2026-10-26', sessions: 3, acwrFlag: 'ok', goal: 'gain', lastByExercise: {卧推: {sets: 4, reps: 12, weight: 60, date: '2026-10-20'}}});
+check('reaching the rep ceiling adds a loadable tier and resets reps to the lower bound', progressed.days.flatMap(d => d.exercises).some(item => item.name === '卧推' && item.weight === 65 && item.reps === 6), JSON.stringify(progressed.days.flatMap(d => d.exercises).map(i => i.name + ':' + i.weight + 'x' + i.reps)));
 const deload = api.generateWeekPlan({startDate: '2026-10-26', sessions: 5, acwrFlag: 'high', lastByExercise: {卧推: {sets: 4, reps: 8, weight: 60}}});
 check('deload drops load and one set', deload.deload === true && deload.days.flatMap(d => d.exercises).some(item => item.name === '卧推' && item.weight === 55 && item.sets === 3));
 

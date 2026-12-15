@@ -1283,7 +1283,7 @@
       const next = adjusted[index] || item;
       return `<li><div><strong>${esc(item.name)}</strong><span class="training-apply-dose">${esc(doseOf(item))} → ${esc(doseOf(next))}</span></div></li>`;
     }).join('');
-    const bodyHtml = `<div class="training-apply-schedule"><p class="training-apply-kicker">${mode === 'deload' ? '减载一档 · 负重约 ×0.9、组数 −1' : '加一档 · 首个主动作 +1 组'}${saved.length ? '' : ' · 尚未保存，先改今天排班'}</p><ol class="training-apply-list">${rowsHtml}</ol>${saved.length ? '<p class="training-apply-current">今天已有训练记录，确认后会更新这些动作的组次/负重；可撤销恢复。</p>' : '<p class="training-apply-note">调整先写入今天排班，保存训练后才会成为记录。</p>'}</div>`;
+    const bodyHtml = `<div class="training-apply-schedule"><p class="training-apply-kicker">${mode === 'deload' ? '减载一档 · 负重约 ×0.9、组数 −1' : '加一档 · 首个主动作 +1 组（满 5 组改为 +1 次）'}${saved.length ? '' : ' · 尚未保存，先改今天排班'}</p><ol class="training-apply-list">${rowsHtml}</ol>${saved.length ? '<p class="training-apply-current">今天已有训练记录，确认后会更新这些动作的组次/负重；可撤销恢复。</p>' : '<p class="training-apply-note">调整先写入今天排班，保存训练后才会成为记录。</p>'}</div>`;
     const go = await askConfirm('将按你的实际训练反馈调整今天的排班：', {
       title: mode === 'deload' ? '减载今天的训练' : '加一档今天的训练',
       ok: '按建议调整', cancel: '先不改', bodyHtml

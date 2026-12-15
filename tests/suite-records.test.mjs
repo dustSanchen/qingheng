@@ -290,7 +290,7 @@ check('the training form can repeat the last session',
   onboarding.includes('function repeatLastTraining') && html.includes('id="training-repeat"'));
 
 check('recommended loads are plate-achievable',
-  domain.includes('function loadableWeightKg') && domain.includes('loadableWeightKg(name, deload ? weight * 0.9 : weight * 1.025)')
+  domain.includes('function loadableWeightKg') && domain.includes('next = loadableWeightKg(name, weight + 2.5);')
   && domain.includes('reduceLoadableWeightKg(name, weight * 0.9, weight)')
   && aiChatSrc.includes('按实际健身房配重装得出来'));
 check('the training overview connects diet and lifting',

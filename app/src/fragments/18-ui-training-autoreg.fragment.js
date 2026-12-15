@@ -53,7 +53,7 @@
     } else if (light >= 2 && heavy === 0) {
       action = 'push';
       title = '下一次训练 · 加一档';
-      detail = '第一个主动作 +1 组，其余动作保持；下次仍按实际完成质量再决定是否加负重。';
+      detail = '第一个主动作 +1 组（已满 5 组则目标次数 +1），其余动作保持；下次仍按实际完成质量再决定是否加负重。';
       reasons.push('近 7 天有 ' + light + ' 次觉得太轻');
     } else if (missed.length >= 1) {
       action = 'resume';
@@ -106,8 +106,10 @@
             return {...set, weight: Number.isFinite(kg) && kg > 0 ? lighterLoad(name, kg) : set.weight, done: false};
           });
         } else if (!pushed) {
-          const last = details[details.length - 1] || {reps: null, weight: null};
-          details.push({...last, done: false});
+          if (details.length < 5) {
+            const last = details[details.length - 1] || {reps: null, weight: null};
+            details.push({...last, done: false});
+          }
           pushed = true;
         }
         copy.setDetails = details;
@@ -120,7 +122,9 @@
           const kg = Number(item.weight);
           if (Number.isFinite(kg) && kg > 0) copy.weight = lighterLoad(name, kg);
         } else if (!pushed) {
-          copy.sets = sets + 1;
+          // 组数是首要进步指标；已经到 5 组上限时改用目标次数 +1。
+          if (sets < 5) copy.sets = sets + 1;
+          else if (Number.isFinite(Number(item.reps)) && Number(item.reps) > 0) copy.reps = Number(item.reps) + 1;
           pushed = true;
         }
       }

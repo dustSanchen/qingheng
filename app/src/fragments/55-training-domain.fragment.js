@@ -5,7 +5,7 @@
   // 只做纯计算与本地存储读写；不碰 DOM、不发请求。视图与绑定在 60 / 68 / 70。
   // ---------------------------------------------------------------------------------------------
 
-  const TRAINING_TEMPLATES = {push: '推', pull: '拉', legs: '腿', upper: '上肢', lower: '下肢', full: '全身', other: '其他'};
+  const TRAINING_TEMPLATES = {push: '推', pull: '拉', legs: '腿', upper: '上肢', lower: '下肢', full: '全身', other: '其他', cardio: '有氧'};
 
   /**
    * 自重动作（2026-11-18）：没有外部配重也能记，负重留空不算缺项。
@@ -488,7 +488,8 @@
 
   /**
    * 把建议重量落到健身房里装得出来的数（默认档位仅作基准，实际配重片以所在健身房为准）：
-   * 杠铃 = 20 kg 空杆 + 两边对称加片（总重按 5 kg 递增）；哑铃按 2 kg；器械/绳索按 5 kg。
+   * 杠铃 = 20 kg 空杆 + 两边对称加片（每边 2.5/5 kg 等，总重按 5 kg 递增）；
+   * 哑铃按 2.5 kg 档（2.5/5/7.5/10…）；器械/绳索按 5 kg。
    * 所有训练建议重量都必须经过这里或 reduceLoadableWeightKg，不能直接做 0.1/0.5 kg 四舍五入。
    */
   function loadableWeightKg(name, desired) {
@@ -503,7 +504,7 @@
       if (kg <= 20) return 20;
       return 20 + Math.max(5, Math.round((kg - 20) / 5) * 5);
     }
-    if (/(哑铃|飞鸟|侧平举|前平举|锤式|弯举|保加利亚)/.test(text)) return Math.max(2, Math.round(kg / 2) * 2);
+    if (/(哑铃|飞鸟|侧平举|前平举|锤式|弯举|保加利亚)/.test(text)) return Math.max(2.5, Math.round(kg / 2.5) * 2.5);
     if (/(器械|绳索|下拉|腿举|腿屈伸|腿弯举|夹胸|史密斯|龙门)/.test(text)) return Math.max(5, Math.round(kg / 5) * 5);
     return Math.round(kg * 2) / 2;
   }
@@ -811,17 +812,21 @@
       if (Number.isFinite(Number(row.durationMin)) || Number.isFinite(Number(row.distanceKm))) continue;
       const bodyweight = typeof isBodyweightMove === 'function' && isBodyweightMove(name);
       const weight = Number(row.weight);
+      const lastReps = Number(row.reps) || null;
+      const lastSets = Math.max(0, Math.round(Number(row.sets) || 0));
       let next = null;
-      if (!bodyweight && Number.isFinite(weight) && weight > 0) {
-        if (deload && typeof reduceLoadableWeightKg === 'function') {
-          next = reduceLoadableWeightKg(name, weight * 0.9, weight);
-        } else if (typeof loadableWeightKg === 'function') {
-          next = loadableWeightKg(name, deload ? weight * 0.9 : weight * 1.025);
-          // +2.5% 对轻重量可能落回同一档，这时至少进一档，不能原地不动。
-          if (!deload && next !== null && next <= weight) next = loadableWeightKg(name, weight + 2.5);
-        }
+      if (!bodyweight && Number.isFinite(weight) && weight > 0 && typeof loadableWeightKg === 'function') {
+        if (deload) {
+          // 减载周重量向下取一档可装重量；组数再由 setsFor(deload) 减一。
+          next = typeof reduceLoadableWeightKg === 'function' ? reduceLoadableWeightKg(name, weight * 0.9, weight) : loadableWeightKg(name, weight * 0.9);
+        } else if (lastReps !== null && lastReps >= repsRange[1]) {
+          // 次数已摸到目标区间上沿：加重一档，次数回到区间下沿重新积累。
+          next = loadableWeightKg(name, weight + 2.5);
+          if (next === null || next <= weight) next = loadableWeightKg(name, weight + 5);
+          if (next === null || next <= weight) next = weight;
+        } else next = weight;
       }
-      history.set(name, {sets: Number(row.sets), reps: Number(row.reps) || null, weight: next, bodyweight});
+      history.set(name, {sets: lastSets, reps: lastReps, lastWeight: Number.isFinite(weight) ? weight : null, weight: next, bodyweight});
     }
 
     const isBodyweight = name => typeof isBodyweightMove === 'function' ? isBodyweightMove(name) : false;
@@ -834,6 +839,32 @@
       const value = guess && Number(guess.weight);
       if (Number.isFinite(value) && value > 0) return {weight: value, approx: true};
       return {weight: null};
+    };
+    /**
+     * 双进阶（重量 / 次数 / 组数都是进步指标）：
+     * - 负重动作：上次次数到区间上沿 → 重量进一档、次数回到下沿；未到上沿 → 继续保持重量、目标次数 +1。
+     * - 自重动作：次数未到上沿 → 每组 +1 次；次数已到上沿且组数达到基础组数 → 加 1 组、次数回到下沿。
+     * - 减载周：只做下降（重量下档、组数−1），不追加次数/组数。
+     * 没有历史时沿用目标区间与角色给的起始次数/组数。
+     */
+    const repSetFor = (name, role, bodyweight) => {
+      const baseSets = setsFor(role);
+      const baseReps = repsFor(role, bodyweight);
+      const past = history.get(name);
+      if (!past || past.reps === null) return {sets: baseSets, reps: baseReps};
+      const lastReps = Number(past.reps), lastSets = Number(past.sets) || 0;
+      if (deload) return {sets: baseSets, reps: Math.max(repsRange[0], Math.min(baseReps, lastReps))};
+      if (bodyweight) {
+        if (lastReps >= repsRange[1] && lastSets >= baseSets) return {sets: Math.min(5, baseSets + 1), reps: baseReps};
+        return {sets: baseSets, reps: Math.min(repsRange[1] + 2, Math.max(baseReps, lastReps + 1))};
+      }
+      const increased = past.weight !== null && past.lastWeight !== null && past.weight > past.lastWeight;
+      if (increased) return {sets: baseSets, reps: baseReps};
+      if (lastReps >= repsRange[1]) {
+        const capped = Math.min(repsRange[1] + 2, lastReps + 1);
+        return {sets: baseSets, reps: capped};
+      }
+      return {sets: baseSets, reps: Math.min(repsRange[1], Math.max(baseReps, lastReps + 1))};
     };
     const repsFor = (role, bodyweight) => {
       const base = role === 'main' ? repsRange[0] : Math.round((repsRange[0] + repsRange[1]) / 2);
@@ -895,10 +926,11 @@
         const rawStart = bodyweight || Number(weight) > 0 ? null : (GEAR_START[picked.gear] || 10);
         const gearStart = rawStart !== null && typeof loadableWeightKg === 'function'
           ? loadableWeightKg(picked.name, rawStart) : rawStart;
+        const repSet = repSetFor(picked.name, picked.role, bodyweight);
         exercises.push({
           name: picked.name,
-          sets: setsFor(picked.role),
-          reps: repsFor(picked.role, bodyweight),
+          sets: repSet.sets,
+          reps: repSet.reps,
           rir: rirFor(picked.role),
           weight: gearStart !== null ? gearStart : weight,
           ...((approx || gearStart !== null) ? {weightApprox: true} : {}),
@@ -933,6 +965,25 @@
         template, light, deload, exercises: picked.exercises, suggested: picked.suggested,
         prescription: {reps: repsRange, rir: rirRange}});
     });
+    // 力量日之外留一次可选轻有氧（跑步/快走 20 分钟）：训练日志与周计划都原生支持距离+时长记录。
+    // 6 练周没有完整休息日时不额外塞有氧；其余优先放在第一段休息日，避免连续高负荷。
+    if (sessions <= 5) {
+      const usedSlots = new Set(slots);
+      const freeSlot = [...Array(7).keys()].find(index => !usedSlots.has(index));
+      if (freeSlot !== undefined) {
+        const cardioDate = new Date(start + 'T00:00:00');
+        cardioDate.setDate(cardioDate.getDate() + freeSlot);
+        days.push({
+          date: cardioDate.getFullYear() + '-' + pad2(cardioDate.getMonth() + 1) + '-' + pad2(cardioDate.getDate()),
+          template: 'cardio', light: false, deload: false, suggested: false,
+          exercises: [{name: '跑步', sets: 0, reps: null, weight: null, durationMin: 20, distanceKm: null,
+            cardio: true, role: 'cardio', gear: 'cardio', weightApprox: false, rpe: null,
+            reason: '可选轻有氧：轻松跑或快走 20 分钟；腿累或没时间可直接跳过。'}],
+          prescription: {reps: repsRange, rir: rirRange}
+        });
+      }
+    }
+    days.sort((a, b) => String(a.date).localeCompare(String(b.date)));
     // 38 号 §2 的周组数自检：按「部位」统计一周总组数（不是按训练日），超上限就削。
     // 先删整块孤立（动作数 > 3 时），剩下用减组数消化，主复合不取消。
     const weeklyCap = goalPreset && Array.isArray(goalPreset.muscleSetsPerWeek) ? goalPreset.muscleSetsPerWeek[1] : 20;
@@ -970,7 +1021,7 @@
       prescription: {reps: repsRange, rir: rirRange},
       note: deload
         ? '本周负荷偏高（ACWR > 1.5），按减载周安排：负重 ×0.9、组数 −1。'
-        : '按上周重量 +2.5% 安排；自重动作不加重，按次数进阶（下次每组 +1 次）；'
+        : '按双进阶安排：上次做到目标次数上沿就加重一档、次数回到下沿；未到上沿则保持重量把目标次数 +1；自重动作不加重，按次数进阶（次数到上沿再加 1 组）；另留一次可选轻有氧（跑步 20 分钟，可跳过）；'
           + (approxCount ? approxCount + ' 个动作没有历史，重量是按体重推算的起步值（带「约」），练完一次按实际校准。' : '重量按你最近 14 天的记录安排。')};
   }
 

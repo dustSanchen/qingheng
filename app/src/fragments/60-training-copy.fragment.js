@@ -753,7 +753,10 @@
           const name = String(item && item.name || '').trim();
           if (!name || have.has(name)) continue;
           have.add(name);
-          additions.push({name, sets: item.sets, reps: item.reps, weight: item.weight});
+          additions.push({name, sets: item.sets, reps: item.reps, weight: item.weight,
+            ...(item.distanceKm !== undefined && item.distanceKm !== null ? {distanceKm: item.distanceKm} : {}),
+            ...(item.durationMin !== undefined && item.durationMin !== null ? {durationMin: item.durationMin} : {}),
+            ...(item.cardio || item.role === 'cardio' ? {cardio: true} : {})});
         }
         if (!additions.length) { kept++; continue; }
         await api('/api/habits', {...habit, date: day.date, training: true, exercises: [...existing, ...additions]});
@@ -1008,7 +1011,7 @@
     const todayPlanDay = plan.days.find(item => item.date === activeDate) || null;
     const loggedToday = exercisesFor(activeDate).filter(item => item && item.name);
     const dayWord = activeDate === localDate() ? '今天' : activeDate.slice(5);
-    const partNames = {push: '胸肩三头', pull: '背与二头', legs: '下肢与核心', upper: '上肢', lower: '下肢', full: '全身', other: '综合'};
+    const partNames = {push: '胸肩三头', pull: '背与二头', legs: '下肢与核心', upper: '上肢', lower: '下肢', full: '全身', other: '综合', cardio: '恢复与心肺'};
     const tplKey = (todayPlanDay && todayPlanDay.template) || 'other';
     const tplLabel = todayPlanDay ? (TRAINING_TEMPLATES[todayPlanDay.template] || todayPlanDay.template) : '休息';
     let coverHtml = '';
@@ -1023,7 +1026,8 @@
     } else if (todayPlanDay) {
       const moves = (todayPlanDay.exercises || []).filter(item => item && item.name);
       const setTotal = moves.reduce((sum, item) => sum + (Number(item.sets) || 0), 0);
-      const minutes = Number((plan.applied && plan.applied.minutes) || (planPref.minutes) || 45);
+      const cardioMinutes = moves.reduce((sum, item) => sum + (Number(item.durationMin) || 0), 0);
+      const minutes = cardioMinutes > 0 ? cardioMinutes : Number((plan.applied && plan.applied.minutes) || (planPref.minutes) || 45);
       const meta = [`约 ${minutes} 分钟`, `${moves.length} 个动作`].concat(setTotal ? [`${setTotal} 组`] : []).join(' · ');
       coverHtml = '<section class="today-train-cover' + (todayPlanDay.light ? ' is-light' : '') + '" aria-label="' + esc(dayWord) + '训练">'
         + '<p class="train-cover-kicker">' + esc(dayWord) + '训练' + (todayPlanDay.light ? ' · 轻量日' : '') + '</p>'

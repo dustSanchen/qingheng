@@ -2997,7 +2997,7 @@ function applyTrainingVisibility() {
     } else if (light >= 2 && heavy === 0) {
       action = 'push';
       title = '下一次训练 · 加一档';
-      detail = '第一个主动作 +1 组，其余动作保持；下次仍按实际完成质量再决定是否加负重。';
+      detail = '第一个主动作 +1 组（已满 5 组则目标次数 +1），其余动作保持；下次仍按实际完成质量再决定是否加负重。';
       reasons.push('近 7 天有 ' + light + ' 次觉得太轻');
     } else if (missed.length >= 1) {
       action = 'resume';
@@ -3050,8 +3050,10 @@ function applyTrainingVisibility() {
             return {...set, weight: Number.isFinite(kg) && kg > 0 ? lighterLoad(name, kg) : set.weight, done: false};
           });
         } else if (!pushed) {
-          const last = details[details.length - 1] || {reps: null, weight: null};
-          details.push({...last, done: false});
+          if (details.length < 5) {
+            const last = details[details.length - 1] || {reps: null, weight: null};
+            details.push({...last, done: false});
+          }
           pushed = true;
         }
         copy.setDetails = details;
@@ -3064,7 +3066,9 @@ function applyTrainingVisibility() {
           const kg = Number(item.weight);
           if (Number.isFinite(kg) && kg > 0) copy.weight = lighterLoad(name, kg);
         } else if (!pushed) {
-          copy.sets = sets + 1;
+          // 组数是首要进步指标；已经到 5 组上限时改用目标次数 +1。
+          if (sets < 5) copy.sets = sets + 1;
+          else if (Number.isFinite(Number(item.reps)) && Number(item.reps) > 0) copy.reps = Number(item.reps) + 1;
           pushed = true;
         }
       }
@@ -7016,7 +7020,7 @@ const values = points.length<=7 ? points.map((item,i) => {
   // 只做纯计算与本地存储读写；不碰 DOM、不发请求。视图与绑定在 60 / 68 / 70。
   // ---------------------------------------------------------------------------------------------
 
-  const TRAINING_TEMPLATES = {push: '推', pull: '拉', legs: '腿', upper: '上肢', lower: '下肢', full: '全身', other: '其他'};
+  const TRAINING_TEMPLATES = {push: '推', pull: '拉', legs: '腿', upper: '上肢', lower: '下肢', full: '全身', other: '其他', cardio: '有氧'};
 
   /**
    * 自重动作（2026-11-18）：没有外部配重也能记，负重留空不算缺项。
@@ -7499,7 +7503,8 @@ const values = points.length<=7 ? points.map((item,i) => {
 
   /**
    * 把建议重量落到健身房里装得出来的数（默认档位仅作基准，实际配重片以所在健身房为准）：
-   * 杠铃 = 20 kg 空杆 + 两边对称加片（总重按 5 kg 递增）；哑铃按 2 kg；器械/绳索按 5 kg。
+   * 杠铃 = 20 kg 空杆 + 两边对称加片（每边 2.5/5 kg 等，总重按 5 kg 递增）；
+   * 哑铃按 2.5 kg 档（2.5/5/7.5/10…）；器械/绳索按 5 kg。
    * 所有训练建议重量都必须经过这里或 reduceLoadableWeightKg，不能直接做 0.1/0.5 kg 四舍五入。
    */
   function loadableWeightKg(name, desired) {
@@ -7514,7 +7519,7 @@ const values = points.length<=7 ? points.map((item,i) => {
       if (kg <= 20) return 20;
       return 20 + Math.max(5, Math.round((kg - 20) / 5) * 5);
     }
-    if (/(哑铃|飞鸟|侧平举|前平举|锤式|弯举|保加利亚)/.test(text)) return Math.max(2, Math.round(kg / 2) * 2);
+    if (/(哑铃|飞鸟|侧平举|前平举|锤式|弯举|保加利亚)/.test(text)) return Math.max(2.5, Math.round(kg / 2.5) * 2.5);
     if (/(器械|绳索|下拉|腿举|腿屈伸|腿弯举|夹胸|史密斯|龙门)/.test(text)) return Math.max(5, Math.round(kg / 5) * 5);
     return Math.round(kg * 2) / 2;
   }
@@ -7822,17 +7827,21 @@ const values = points.length<=7 ? points.map((item,i) => {
       if (Number.isFinite(Number(row.durationMin)) || Number.isFinite(Number(row.distanceKm))) continue;
       const bodyweight = typeof isBodyweightMove === 'function' && isBodyweightMove(name);
       const weight = Number(row.weight);
+      const lastReps = Number(row.reps) || null;
+      const lastSets = Math.max(0, Math.round(Number(row.sets) || 0));
       let next = null;
-      if (!bodyweight && Number.isFinite(weight) && weight > 0) {
-        if (deload && typeof reduceLoadableWeightKg === 'function') {
-          next = reduceLoadableWeightKg(name, weight * 0.9, weight);
-        } else if (typeof loadableWeightKg === 'function') {
-          next = loadableWeightKg(name, deload ? weight * 0.9 : weight * 1.025);
-          // +2.5% 对轻重量可能落回同一档，这时至少进一档，不能原地不动。
-          if (!deload && next !== null && next <= weight) next = loadableWeightKg(name, weight + 2.5);
-        }
+      if (!bodyweight && Number.isFinite(weight) && weight > 0 && typeof loadableWeightKg === 'function') {
+        if (deload) {
+          // 减载周重量向下取一档可装重量；组数再由 setsFor(deload) 减一。
+          next = typeof reduceLoadableWeightKg === 'function' ? reduceLoadableWeightKg(name, weight * 0.9, weight) : loadableWeightKg(name, weight * 0.9);
+        } else if (lastReps !== null && lastReps >= repsRange[1]) {
+          // 次数已摸到目标区间上沿：加重一档，次数回到区间下沿重新积累。
+          next = loadableWeightKg(name, weight + 2.5);
+          if (next === null || next <= weight) next = loadableWeightKg(name, weight + 5);
+          if (next === null || next <= weight) next = weight;
+        } else next = weight;
       }
-      history.set(name, {sets: Number(row.sets), reps: Number(row.reps) || null, weight: next, bodyweight});
+      history.set(name, {sets: lastSets, reps: lastReps, lastWeight: Number.isFinite(weight) ? weight : null, weight: next, bodyweight});
     }
 
     const isBodyweight = name => typeof isBodyweightMove === 'function' ? isBodyweightMove(name) : false;
@@ -7845,6 +7854,32 @@ const values = points.length<=7 ? points.map((item,i) => {
       const value = guess && Number(guess.weight);
       if (Number.isFinite(value) && value > 0) return {weight: value, approx: true};
       return {weight: null};
+    };
+    /**
+     * 双进阶（重量 / 次数 / 组数都是进步指标）：
+     * - 负重动作：上次次数到区间上沿 → 重量进一档、次数回到下沿；未到上沿 → 继续保持重量、目标次数 +1。
+     * - 自重动作：次数未到上沿 → 每组 +1 次；次数已到上沿且组数达到基础组数 → 加 1 组、次数回到下沿。
+     * - 减载周：只做下降（重量下档、组数−1），不追加次数/组数。
+     * 没有历史时沿用目标区间与角色给的起始次数/组数。
+     */
+    const repSetFor = (name, role, bodyweight) => {
+      const baseSets = setsFor(role);
+      const baseReps = repsFor(role, bodyweight);
+      const past = history.get(name);
+      if (!past || past.reps === null) return {sets: baseSets, reps: baseReps};
+      const lastReps = Number(past.reps), lastSets = Number(past.sets) || 0;
+      if (deload) return {sets: baseSets, reps: Math.max(repsRange[0], Math.min(baseReps, lastReps))};
+      if (bodyweight) {
+        if (lastReps >= repsRange[1] && lastSets >= baseSets) return {sets: Math.min(5, baseSets + 1), reps: baseReps};
+        return {sets: baseSets, reps: Math.min(repsRange[1] + 2, Math.max(baseReps, lastReps + 1))};
+      }
+      const increased = past.weight !== null && past.lastWeight !== null && past.weight > past.lastWeight;
+      if (increased) return {sets: baseSets, reps: baseReps};
+      if (lastReps >= repsRange[1]) {
+        const capped = Math.min(repsRange[1] + 2, lastReps + 1);
+        return {sets: baseSets, reps: capped};
+      }
+      return {sets: baseSets, reps: Math.min(repsRange[1], Math.max(baseReps, lastReps + 1))};
     };
     const repsFor = (role, bodyweight) => {
       const base = role === 'main' ? repsRange[0] : Math.round((repsRange[0] + repsRange[1]) / 2);
@@ -7906,10 +7941,11 @@ const values = points.length<=7 ? points.map((item,i) => {
         const rawStart = bodyweight || Number(weight) > 0 ? null : (GEAR_START[picked.gear] || 10);
         const gearStart = rawStart !== null && typeof loadableWeightKg === 'function'
           ? loadableWeightKg(picked.name, rawStart) : rawStart;
+        const repSet = repSetFor(picked.name, picked.role, bodyweight);
         exercises.push({
           name: picked.name,
-          sets: setsFor(picked.role),
-          reps: repsFor(picked.role, bodyweight),
+          sets: repSet.sets,
+          reps: repSet.reps,
           rir: rirFor(picked.role),
           weight: gearStart !== null ? gearStart : weight,
           ...((approx || gearStart !== null) ? {weightApprox: true} : {}),
@@ -7944,6 +7980,25 @@ const values = points.length<=7 ? points.map((item,i) => {
         template, light, deload, exercises: picked.exercises, suggested: picked.suggested,
         prescription: {reps: repsRange, rir: rirRange}});
     });
+    // 力量日之外留一次可选轻有氧（跑步/快走 20 分钟）：训练日志与周计划都原生支持距离+时长记录。
+    // 6 练周没有完整休息日时不额外塞有氧；其余优先放在第一段休息日，避免连续高负荷。
+    if (sessions <= 5) {
+      const usedSlots = new Set(slots);
+      const freeSlot = [...Array(7).keys()].find(index => !usedSlots.has(index));
+      if (freeSlot !== undefined) {
+        const cardioDate = new Date(start + 'T00:00:00');
+        cardioDate.setDate(cardioDate.getDate() + freeSlot);
+        days.push({
+          date: cardioDate.getFullYear() + '-' + pad2(cardioDate.getMonth() + 1) + '-' + pad2(cardioDate.getDate()),
+          template: 'cardio', light: false, deload: false, suggested: false,
+          exercises: [{name: '跑步', sets: 0, reps: null, weight: null, durationMin: 20, distanceKm: null,
+            cardio: true, role: 'cardio', gear: 'cardio', weightApprox: false, rpe: null,
+            reason: '可选轻有氧：轻松跑或快走 20 分钟；腿累或没时间可直接跳过。'}],
+          prescription: {reps: repsRange, rir: rirRange}
+        });
+      }
+    }
+    days.sort((a, b) => String(a.date).localeCompare(String(b.date)));
     // 38 号 §2 的周组数自检：按「部位」统计一周总组数（不是按训练日），超上限就削。
     // 先删整块孤立（动作数 > 3 时），剩下用减组数消化，主复合不取消。
     const weeklyCap = goalPreset && Array.isArray(goalPreset.muscleSetsPerWeek) ? goalPreset.muscleSetsPerWeek[1] : 20;
@@ -7981,7 +8036,7 @@ const values = points.length<=7 ? points.map((item,i) => {
       prescription: {reps: repsRange, rir: rirRange},
       note: deload
         ? '本周负荷偏高（ACWR > 1.5），按减载周安排：负重 ×0.9、组数 −1。'
-        : '按上周重量 +2.5% 安排；自重动作不加重，按次数进阶（下次每组 +1 次）；'
+        : '按双进阶安排：上次做到目标次数上沿就加重一档、次数回到下沿；未到上沿则保持重量把目标次数 +1；自重动作不加重，按次数进阶（次数到上沿再加 1 组）；另留一次可选轻有氧（跑步 20 分钟，可跳过）；'
           + (approxCount ? approxCount + ' 个动作没有历史，重量是按体重推算的起步值（带「约」），练完一次按实际校准。' : '重量按你最近 14 天的记录安排。')};
   }
 
@@ -9097,7 +9152,10 @@ const values = points.length<=7 ? points.map((item,i) => {
           const name = String(item && item.name || '').trim();
           if (!name || have.has(name)) continue;
           have.add(name);
-          additions.push({name, sets: item.sets, reps: item.reps, weight: item.weight});
+          additions.push({name, sets: item.sets, reps: item.reps, weight: item.weight,
+            ...(item.distanceKm !== undefined && item.distanceKm !== null ? {distanceKm: item.distanceKm} : {}),
+            ...(item.durationMin !== undefined && item.durationMin !== null ? {durationMin: item.durationMin} : {}),
+            ...(item.cardio || item.role === 'cardio' ? {cardio: true} : {})});
         }
         if (!additions.length) { kept++; continue; }
         await api('/api/habits', {...habit, date: day.date, training: true, exercises: [...existing, ...additions]});
@@ -9352,7 +9410,7 @@ const values = points.length<=7 ? points.map((item,i) => {
     const todayPlanDay = plan.days.find(item => item.date === activeDate) || null;
     const loggedToday = exercisesFor(activeDate).filter(item => item && item.name);
     const dayWord = activeDate === localDate() ? '今天' : activeDate.slice(5);
-    const partNames = {push: '胸肩三头', pull: '背与二头', legs: '下肢与核心', upper: '上肢', lower: '下肢', full: '全身', other: '综合'};
+    const partNames = {push: '胸肩三头', pull: '背与二头', legs: '下肢与核心', upper: '上肢', lower: '下肢', full: '全身', other: '综合', cardio: '恢复与心肺'};
     const tplKey = (todayPlanDay && todayPlanDay.template) || 'other';
     const tplLabel = todayPlanDay ? (TRAINING_TEMPLATES[todayPlanDay.template] || todayPlanDay.template) : '休息';
     let coverHtml = '';
@@ -9367,7 +9425,8 @@ const values = points.length<=7 ? points.map((item,i) => {
     } else if (todayPlanDay) {
       const moves = (todayPlanDay.exercises || []).filter(item => item && item.name);
       const setTotal = moves.reduce((sum, item) => sum + (Number(item.sets) || 0), 0);
-      const minutes = Number((plan.applied && plan.applied.minutes) || (planPref.minutes) || 45);
+      const cardioMinutes = moves.reduce((sum, item) => sum + (Number(item.durationMin) || 0), 0);
+      const minutes = cardioMinutes > 0 ? cardioMinutes : Number((plan.applied && plan.applied.minutes) || (planPref.minutes) || 45);
       const meta = [`约 ${minutes} 分钟`, `${moves.length} 个动作`].concat(setTotal ? [`${setTotal} 组`] : []).join(' · ');
       coverHtml = '<section class="today-train-cover' + (todayPlanDay.light ? ' is-light' : '') + '" aria-label="' + esc(dayWord) + '训练">'
         + '<p class="train-cover-kicker">' + esc(dayWord) + '训练' + (todayPlanDay.light ? ' · 轻量日' : '') + '</p>'
@@ -11274,7 +11333,7 @@ function metricIcon(label) {
       const next = adjusted[index] || item;
       return `<li><div><strong>${esc(item.name)}</strong><span class="training-apply-dose">${esc(doseOf(item))} → ${esc(doseOf(next))}</span></div></li>`;
     }).join('');
-    const bodyHtml = `<div class="training-apply-schedule"><p class="training-apply-kicker">${mode === 'deload' ? '减载一档 · 负重约 ×0.9、组数 −1' : '加一档 · 首个主动作 +1 组'}${saved.length ? '' : ' · 尚未保存，先改今天排班'}</p><ol class="training-apply-list">${rowsHtml}</ol>${saved.length ? '<p class="training-apply-current">今天已有训练记录，确认后会更新这些动作的组次/负重；可撤销恢复。</p>' : '<p class="training-apply-note">调整先写入今天排班，保存训练后才会成为记录。</p>'}</div>`;
+    const bodyHtml = `<div class="training-apply-schedule"><p class="training-apply-kicker">${mode === 'deload' ? '减载一档 · 负重约 ×0.9、组数 −1' : '加一档 · 首个主动作 +1 组（满 5 组改为 +1 次）'}${saved.length ? '' : ' · 尚未保存，先改今天排班'}</p><ol class="training-apply-list">${rowsHtml}</ol>${saved.length ? '<p class="training-apply-current">今天已有训练记录，确认后会更新这些动作的组次/负重；可撤销恢复。</p>' : '<p class="training-apply-note">调整先写入今天排班，保存训练后才会成为记录。</p>'}</div>`;
     const go = await askConfirm('将按你的实际训练反馈调整今天的排班：', {
       title: mode === 'deload' ? '减载今天的训练' : '加一档今天的训练',
       ok: '按建议调整', cancel: '先不改', bodyHtml
@@ -11608,7 +11667,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.68';
+  const APP_VERSION = '1.5.69';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -13572,7 +13631,7 @@ feedback(message,'数据已导入。'+report);
         requestText ? "判断原则：先保目标口径（部位轮换、每周组数、时长预算）与安全。要求合理就照办；会挤爆时长、违背轮换或增加受伤风险就不照办，改成更合适的安排，并把一句不超过 40 字的原因写进第一个动作的 note 字段。没有上述情况时不要输出 note。" : "",
         "每个动作的 reason 只写一句、不超过 8 个字，写为什么排它；动作总数按上面的时长装，宁少勿多。",
         "负重（每个配重动作都必须给 weight，不要留空）：①上面有同名记录就按渐进给——上次做到 8 次以上进一档（上肢 +2.5 kg、下肢 +5 kg），6~7 次持平，5 次以下退一档；②只有同族动作的记录就按它的 85% 估；③完全没记录就按体重起步：杠铃卧推 0.5 倍体重、深蹲 0.6、硬拉 0.7、划船 0.45、肩推 0.3，哑铃按单手减半，器械取杠铃的 0.8 倍。",
-      "重量要按实际健身房配重装得出来：通常杠铃 = 20 kg 空杆 + 两边对称加片（如总重 60、65、70，不给 62.5 这种装不出的数）；哑铃与器械按实际配重档位，宁可给常见整档也不要给无法装载的零数。",
+      "重量要按实际健身房配重装得出来：通常杠铃 = 20 kg 空杆 + 两边对称加片（如总重 60、65、70，不给 62.5 这种装不出的数）；哑铃按常见档位（如 2.5、5、7.5、10 kg），器械按实际配重档；宁可给常见整档也不要给无法装载的零数。",
         "自重动作（引体向上、俯卧撑、双杠臂屈伸、平板支撑、卷腹）weight 留空，用次数表达进步。",
         "只输出 JSON 数组，第一个字符是 [，不要解释、不要代码块标记。"
       ].filter(Boolean).join("\n");
