@@ -2352,3 +2352,10 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - `.training-autoreg` 卡在减载/加档时增加「按建议调整今天」按钮，`renderWeekPlan` 委托到 apply；resume/keep 不显示调整按钮。
 - 测试：`suite-visual-refresh` +3（减载/加档纯调整、有氧不变、确认/写回/撤销与未保存仅改缓存）；13 套件 / 2,616 条 PASS；真机 3cba2bdc 装 1.5.60，smoke 无 JS 错误。未实际点确认调整真实训练。
 - 版本 1.5.60 / 560，APK `dist/qingheng-1.5.60.apk` 769,245 B；仅本地提交/安装，未推远端/未发 Release。
+
+## 2026-12-15 追加（1.5.61 / 561 · 路线图阶段 5 首轮：每周 N-of-1 小实验与复盘）
+
+- 新增第 27 个片段 `19-ui-weekly-experiment`：`buildExperimentSuggestion` 按近 7 天记录只给一个可验证小实验（蛋白缺口→每餐先补一份蛋白；脂肪超上限→每餐少一点油；睡眠≥3晚平均<6.8h→先多睡30分钟），数据不足/达标返回 null；`experimentObservedDays` 区分「先记录」与「无需实验」；`reviewWeeklyExperiment` 以周期内有记录天数的均值对比基线/目标，状态 done/progress/flat/insufficient，输出观察/变化/下周只试什么，不做诊断、不以1天数据定论。
+- 记录·趋势→体重面板新增「本周小实验」卡（`#nof-one-card`，加入体重面板 headings）；建议态点「开始这个7天小实验」才写入 `state.prefs.weeklyExperiment` 并经 `schedulePrefsSync` 随 state 备份；进行中可提前复盘/取消，结束后展示复盘并可开始新实验；无数据时显示「先记录」，达标时「无需实验」。
+- 测试：`suite-visual-refresh` +9（蛋白/脂肪/睡眠建议、达标不造实验、复盘改善/达成/记录不足、至少3天门槛、趋势接线与持久化）；更新 `suite-records`/`suite-today` 体重面板 headings 契约；13 套件 / 2,625 条 PASS；真机 3cba2bdc 装 1.5.61，smoke 无 JS 错误。未在真机写入实验或真实复盘数据。
+- 版本 1.5.61 / 561，APK `dist/qingheng-1.5.61.apk` 773,343 B；仅本地提交/安装，未推远端/未发 Release。

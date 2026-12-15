@@ -546,7 +546,7 @@ check('meal-only data still has a useful review', mealOnly.enough === true && me
 check('the local action is not a diagnosis', !/诊断|处方|疾病|节食/.test(mealOnly.action), mealOnly.action);
 
 check('the trends page owns the weekly card', html.includes('id="weekly-review-card"') && html.includes('id="weekly-review-body"') && html.includes('id="weekly-review-range"'));
-check('the card is placed in the weight panel', app.includes("headings: ['体重变化', '上周回看', '身体成分对照', '身体记录明细']"));
+check('the card is placed in the weight panel', app.includes("headings: ['体重变化', '上周回看', '本周小实验', '身体成分对照', '身体记录明细']"));
 check('trends renders the review every time', app.includes('renderWeeklyReview();') && app.includes('function renderWeeklyReview()'));
 check('the review is local and never calls a provider', !/renderWeeklyReview[\s\S]{0,1500}api\(/.test(app));
 check('the card has a bounded metric grid', css.includes('.weekly-review-grid') && css.includes('grid-template-columns:repeat(3,minmax(0,1fr))'));

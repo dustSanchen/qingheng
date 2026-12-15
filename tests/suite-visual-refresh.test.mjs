@@ -189,6 +189,38 @@ check('autoreg apply preview deloads loadable sets and leaves cardio alone', adj
 adjusted = adjustExercisesForAutoreg([{name: '卧推', setDetails: [{reps: 8, weight: 40, done: true}, {reps: 8, weight: 40, done: true}]}, {name: '划船', sets: 3, weight: 30}], 'push');
 check('autoreg push adds one unfinished set to the first weighted move only', adjusted[0].sets === 3 && adjusted[0].setDetails.length === 3 && adjusted[0].setDetails[2].done === false && adjusted[1].sets === 3, JSON.stringify(adjusted));
 check('autoreg adjust is confirmed, writes saved rows with undo, and only edits plan cache before save', app.includes('async function applyTrainingAutoregulation(action)') && app.includes('将按你的实际训练反馈调整今天的排班：') && app.includes('if (saved.length) {') && app.includes('adjustExercisesForAutoreg(source, mode)') && app.includes('已按建议调整今天的排班，保存训练后写入记录。') && app.includes('data-autoreg-apply="${esc(autoreg.action)}"') && app.includes('已恢复调整前的训练排班。'));
+const experimentSource = fs.readFileSync('app/src/fragments/19-ui-weekly-experiment.fragment.js', 'utf8');
+const experimentFns = new Function(experimentSource + '\nreturn {buildExperimentSuggestion, reviewWeeklyExperiment};')();
+let suggestion = experimentFns.buildExperimentSuggestion({refDate: '2026-12-15', profile: {proteinMin: 140, fatMax: 70}, meals: [
+  {date: '2026-12-15', protein: 100, fat: 50}, {date: '2026-12-14', protein: 95, fat: 55}, {date: '2026-12-13', protein: 105, fat: 48}
+], habits: []});
+check('N-of-1 picks one protein experiment from a real 7-day gap', suggestion && suggestion.key === 'protein' && suggestion.baseline === 100 && suggestion.target === 140 && suggestion.startDate === '2026-12-15' && suggestion.endDate === '2026-12-21', JSON.stringify(suggestion));
+suggestion = experimentFns.buildExperimentSuggestion({refDate: '2026-12-15', profile: {proteinMin: 140, fatMax: 70}, meals: [
+  {date: '2026-12-15', protein: 140, fat: 90}, {date: '2026-12-14', protein: 138, fat: 88}, {date: '2026-12-13', protein: 142, fat: 92}
+], habits: []});
+check('N-of-1 falls back to fat reduction when protein is already met', suggestion && suggestion.key === 'fat' && suggestion.direction === 'down' && suggestion.target === 70, JSON.stringify(suggestion));
+suggestion = experimentFns.buildExperimentSuggestion({refDate: '2026-12-15', profile: {proteinMin: 140, fatMax: 70}, meals: [], habits: [
+  {date: '2026-12-15', sleep: 6.0}, {date: '2026-12-14', sleep: 6.4}, {date: '2026-12-13', sleep: 6.2}
+]});
+check('N-of-1 suggests a sleep experiment only after enough nights are logged', suggestion && suggestion.key === 'sleep' && suggestion.baseline === 6.2 && suggestion.target === 6.7 && suggestion.unit === '小时', JSON.stringify(suggestion));
+const noExp = experimentFns.buildExperimentSuggestion({refDate: '2026-12-15', profile: {proteinMin: 140, fatMax: 70}, meals: [
+  {date: '2026-12-15', protein: 145, fat: 60}, {date: '2026-12-14', protein: 142, fat: 62}, {date: '2026-12-13', protein: 150, fat: 58}
+], habits: [{date: '2026-12-15', sleep: 7.3}, {date: '2026-12-14', sleep: 7.1}, {date: '2026-12-13', sleep: 7.2}]});
+check('N-of-1 declines to invent an experiment when metrics are on target', noExp === null);
+const expRecord = {metric: 'protein', unit: 'g', baseline: 100, target: 140, direction: 'up', title: '每餐先补一份蛋白', startDate: '2026-12-15', endDate: '2026-12-21'};
+let expReview = experimentFns.reviewWeeklyExperiment(expRecord, {refDate: '2026-12-20', meals: [
+  {date: '2026-12-16', protein: 120}, {date: '2026-12-17', protein: 130}, {date: '2026-12-18', protein: 125}
+], habits: []});
+check('N-of-1 review reports baseline, period average and improving direction without diagnosis', expReview.status === 'progress' && expReview.current === 125 && expReview.delta === 25 && expReview.days === 3 && expReview.observation.includes('基线 100 g') && expReview.nextStep.includes('方向对了'), JSON.stringify(expReview));
+expReview = experimentFns.reviewWeeklyExperiment(expRecord, {refDate: '2026-12-20', meals: [{date: '2026-12-16', protein: 142}], habits: []});
+check('N-of-1 refuses to judge from a single day', expReview.status === 'insufficient' && expReview.days === 1 && expReview.nextStep.includes('至少 3 天'));
+expReview = experimentFns.reviewWeeklyExperiment(expRecord, {refDate: '2026-12-20', meals: [
+  {date: '2026-12-16', protein: 140}, {date: '2026-12-17', protein: 145}, {date: '2026-12-18', protein: 139}
+], habits: []});
+check('N-of-1 review marks target reached and says not to keep it as an experiment', expReview.status === 'done' && expReview.statusLabel === '达成' && expReview.nextStep.includes('不必继续当作实验'));
+const experimentObservedDays = new Function(experimentSource + '\nreturn experimentObservedDays;')();
+check('N-of-1 asks for at least three recorded days and does not call sparse data on-target', experimentObservedDays({refDate: '2026-12-15', meals: [{date: '2026-12-15', protein: 100}], habits: []}).enough === false && experimentObservedDays({refDate: '2026-12-15', meals: [], habits: [{date: '2026-12-15', sleep: 6}]}).mealDays === 0 && app.includes("observed.enough ? '无需实验' : '先记录'") && app.includes('暂时不够挑一个可验证的小实验'));
+check('weekly experiment card is wired to Trends and persists only when the user starts it', html.includes('id="nof-one-card"') && app.includes('renderWeeklyExperiment') && app.includes("'本周小实验'") && app.includes("data-experiment-start=\"1\"") && app.includes("saveWeeklyExperiment(suggestion)") && app.includes("schedulePrefsSync({weeklyExperiment: exp || null})") && css.includes('.experiment-title{'));
 check('rest day cover is calm and writes nothing', app.includes('today-train-cover is-rest') && app.includes('今天休息') && !/data-plan-cta="1">[^<]*休息/.test(app));
 check('week strip cells expose a short kind and compact state', app.includes('<span class="week-kind">') && app.includes('day.slice(8)') && css.includes('.week-cell.is-today{border-color:var(--accent-line)') && css.includes('.week-cell.is-plan .week-kind'));
 check('long generation notes fold into one details block', app.includes('class="plan-generated-more"') && app.includes('计划说明 · 为什么这样排？') && app.indexOf('plan-generated-more') < app.indexOf('plan-generated-body') && !app.includes('thisWeekHtml + planQualityLine(plan) + planWhyBadgeHtml(plan)'));

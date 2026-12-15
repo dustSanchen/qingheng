@@ -460,6 +460,7 @@
     if (typeof renderLastChat === "function") renderLastChat();
     renderTargetStatus();
     renderTrends();
+    if (typeof renderWeeklyExperiment === 'function') renderWeeklyExperiment();
     renderUndatedMeals();
     renderTodayPeek();
     if (typeof syncRecordClearButtons === 'function') syncRecordClearButtons();
