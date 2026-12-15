@@ -616,6 +616,27 @@
     return true;
   };
   window.__qinghengImageError = message => notice(String(message), true);
+  // 阶段 6：系统分享面板送来的文字只预填「记一餐」描述，用户确认估算/保存前不写库、不自动外发。
+  window.__qinghengSharedText = payload => {
+    let parsed;
+    try {parsed = typeof payload === 'string' ? JSON.parse(payload) : payload;} catch {return false;}
+    const text = String(parsed && parsed.text || '').trim().slice(0, 4000);
+    const field = $('#meal-text');
+    if (!text || !field) return false;
+    field.value = text;
+    try {field.dispatchEvent(new Event('input', {bubbles: true}));} catch {}
+    try {
+      switchTab('records', false);
+      if (typeof switchRecordPanel === 'function') switchRecordPanel('food');
+    } catch {}
+    setTimeout(() => {
+      if (!field.isConnected) return;
+      field.scrollIntoView({block: 'center', behavior: 'smooth'});
+      if (document.activeElement !== field && typeof field.focus === 'function') field.focus({preventScroll: true});
+    }, 80);
+    notice('已把分享的文字放进「记一餐」描述；确认后再生成估算，不会自动保存。');
+    return true;
+  };
   async function sendChat() {
     const button = $('#chat-send'), message = $('#chat-feedback'), question = $('#chat-question').value.trim();
     if (button.disabled) return;

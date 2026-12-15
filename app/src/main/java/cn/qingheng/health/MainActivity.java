@@ -126,6 +126,57 @@ import java.util.concurrent.Executors;
         } catch (Exception ignored) { }
     }
 
+    /** Stage 6: system share sheet -> local draft only (meal text / meal photo), never auto-saved or auto-sent. */
+    private void handleShareIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        try {
+            CharSequence shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            String text = shared == null ? "" : shared.toString().trim();
+            if (text.length() > 4000) text = text.substring(0, 4000);
+            if (!text.isEmpty()) {
+                prefs.edit().putString("pending_share_text", text).putLong("pending_share_at", System.currentTimeMillis()).commit();
+            }
+            android.net.Uri stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            String type = intent.getType();
+            if (stream != null && type != null && type.startsWith("image/")) {
+                try {
+                    getContentResolver().takePersistableUriPermission(stream, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (Exception ignored) { }
+                long now = System.currentTimeMillis();
+                pendingCameraUri = stream;
+                pendingImageOwned = false;
+                imageTargetName = "meal";
+                prefs.edit().putString("pending_image_uri", stream.toString()).putString("pending_image_target", "meal")
+                        .putBoolean("pending_image_ready", true).putBoolean("pending_image_owned", false).putLong("pending_image_since", now)
+                        .putString("pending_photo_time_source", "unknown").remove("pending_photo_taken_at").commit();
+            }
+        } catch (Exception ignored) { }
+    }
+
+    /** Hands shared text to the page once; JS acknowledges with true before the local draft is consumed. */
+    private void deliverPendingShare() {
+        if (!alive || web == null || !pageReady) return;
+        String text = prefs.getString("pending_share_text", "");
+        if (text == null || text.trim().isEmpty()) return;
+        try {
+            JSONObject payload = new JSONObject().put("text", text).put("at", prefs.getLong("pending_share_at", System.currentTimeMillis()));
+            String script = "Boolean(window.__qinghengSharedText && window.__qinghengSharedText(" + JSONObject.quote(payload.toString()) + "))";
+            web.evaluateJavascript(script, result -> {
+                if ("true".equals(result)) prefs.edit().remove("pending_share_text").remove("pending_share_at").apply();
+            });
+        } catch (Exception ignored) { }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && Intent.ACTION_SEND.equals(intent.getAction())) {
+            handleShareIntent(intent);
+            deliverPendingShare();
+            deliverPendingImage();
+        }
+    }
+
     /**
      * Opens Health Connect's own permission screen for this app. This is the only path that actually
      * registers the grant: Health Connect keeps its own permission state, and a read attempted with
@@ -193,6 +244,7 @@ import java.util.concurrent.Executors;
         imageDeliveryBusy = false;
         reconcilePendingCapture();
         maybeShowHealthRationale(getIntent());
+        handleShareIntent(getIntent());
         disk = new AtomicFile(new File(getFilesDir(), "state.json"));
         web = new WebView(this);
         WebView.setWebContentsDebuggingEnabled(false);
@@ -223,6 +275,7 @@ import java.util.concurrent.Executors;
                     prefs.edit().putLong("coldStartMs", coldStartMs).apply();
                 }
                 deliverPendingImage();
+                deliverPendingShare();
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest r) {
                 if (!local(r.getUrl()) || !"GET".equals(r.getMethod())) return blocked();

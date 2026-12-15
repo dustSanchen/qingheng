@@ -2366,3 +2366,12 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 设置→数据与关于顶部新增 `#privacy-center-card` 隐私中心：本机数据统计、AI 外发状态（配置/外发开关/provider/model/含图片模型，密钥不回显）、无 AI 本地能力与「不配置 Key 也能用」说明、各 AI 功能会发送的最小上下文类别、最近 5 条外发记录与清除按钮。训练/问答/趋势等本地功能不依赖外部 AI。
 - 测试：`suite-visual-refresh` +4（类别/条数/不泄漏原文、AI建议与连接检查分类、本机计数、只记显式外发/上限/可清除/卡片接线）；13 套件 / 2,629 条 PASS；真机 3cba2bdc 装 1.5.62，smoke 无 JS 错误。本轮未触发真实外部 AI 请求，账本在真机为空；未做桌面小组件/通知快捷/Health Connect 等原生入口。
 - 版本 1.5.62 / 562，APK `dist/qingheng-1.5.62.apk` 777,438 B；仅本地提交/安装，未推远端/未发 Release。
+
+## 2026-12-15 追加（1.5.63 / 563 · 路线图阶段 6 二轮：系统分享到本机餐食草稿）
+
+- 原生：`MainActivity` 增加 `handleShareIntent` / `deliverPendingShare` / `onNewIntent`，Manifest 改 `singleTask` 并新增 ACTION_SEND text/plain 与 image/* 两个 intent-filter；文字存 `pending_share_text`（≤4000字），经 `window.__qinghengSharedText` 交付，JS 返回 true 后清除；图片复用 `pending_image_*`（target=meal、owned=false、ready=true、不删原图）走既有 `deliverPendingImage`。
+- 前端：`window.__qinghengSharedText` 只预填 `#meal-text`、切到记录·饮食、滚动并聚焦输入框，提示「确认后再生成估算，不会自动保存」，不写库、不自动外发；初版 `switchTab('records', true)` 会触发日期选择器，真机验证后改为 `switchTab('records', false)` + `switchRecordPanel('food')`。
+- 隐私中心补充分享到轻衡先落本机草稿的说明；Health Connect 已在 1.5.08 只读实现，本轮无新权限/写回。
+- 真机实测：`adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '苹果 1个' -n cn.qingheng.health/.MainActivity` 从 Today/记录页均把文字带入描述框并显示提示，不产生餐食记录（原 3 餐 2038 kcal 不变）。图片分享未真机实测。
+- 测试：`suite-visual-refresh` +2（Manifest/intent/onNewIntent/交付链、JS 仅预填不保存不外发）；13 套件 / 2,631 条 PASS；真机 3cba2bdc 装 1.5.63，smoke 无 JS 错误。
+- 版本 1.5.63 / 563，APK `dist/qingheng-1.5.63.apk` 777,438 B；仅本地提交/安装，未推远端/未发 Release。
