@@ -13,14 +13,14 @@
     const panels = () => [...document.querySelectorAll('#view-chat [data-chat-panel].record-panel')];
     const buttons = () => [...document.querySelectorAll('#chat-tabs [data-chat-panel]')];
     const HINTS = {
-      chat: '问今天吃了什么、蛋白够不够；也可以拍照或让 AI 把一句话整理成待确认草稿。',
-      training: '训练教练会结合今天的训练与本周计划回答；建议动作要经你确认才会加入今天，不会自动写入记录。'
+      chat: '',
+      training: '建议动作确认后才会加入今天。'
     };
     function apply(panel) {
       const want = panel === 'training' ? 'training' : 'chat';
       for (const node of panels()) node.hidden = node.dataset.chatPanel !== want;
       const hint = document.querySelector('#chat-mode-hint');
-      if (hint) hint.textContent = HINTS[want];
+      if (hint) {hint.textContent = HINTS[want] || ''; hint.hidden = !hint.textContent;}
       for (const button of buttons()) {
         const on = button.dataset.chatPanel === want;
         button.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -106,6 +106,19 @@
     if (!card || !question || !chips) return;
     question.after(chips);
     if (draft) chips.after(draft);
+    const training = $('#training-advice');
+    if (training && !$('#training-context-fold', training)) {
+      const order = $('#training-advice-order'), insights = $('#training-advice-insights');
+      const fold = document.createElement('details');
+      fold.className = 'training-context-fold';
+      fold.id = 'training-context-fold';
+      fold.innerHTML = '<summary><span>今日训练 · 计划与提醒</span><small>查看</small></summary><div class="training-context-body"></div>';
+      const body = $('.training-context-body', fold);
+      if (order) body.append(order);
+      if (insights) body.append(insights);
+      const heading = training.querySelector('.card-heading');
+      if (heading) heading.after(fold); else training.prepend(fold);
+    }
   }
 
   function installChatChips() {

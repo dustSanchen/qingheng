@@ -2283,3 +2283,11 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 问答页（doc 44 阶段一）：顶部旧下划线分段改双模式胶囊 `问记录 · 饮食` / `练什么 · 训练教练`，下方一行说明当前模式边界；复用 `#chat-tabs` 控制器、默认通用、本地记忆上次选择，同一时刻只显示一个面板/一个 composer，切换不清空草稿。训练建议保持不写问答历史、加入今天需确认；统一时间线/模式标签留待阶段二。
 - 测试：`suite-visual-refresh` 增加 2 条（体检退场但 dailyCheck 仍驱动焦点；双模式胶囊+单一可见 composer+说明）；13 套件 / 2,587 条 PASS；真机 3cba2bdc 装 1.5.51，smoke 无 JS 错误，实拍 `build/feedback-1551/today-no-check.png`、`qa-mode.png`。
 - 版本 1.5.51 / 551，APK `dist/qingheng-1.5.51.apk` 761,055 B；仅本地提交/安装，未推远端/未发 Release。
+
+## 2026-12-15 追加（1.5.52 / 552 · 问答去解释化与阶段二首轮）
+
+- 去解释化：删除问答卡里「说明」折叠（发送提示、API/授权长文、旧 `#chat-mode` 段），只留一句医疗免责声明；`#chat-data-context` 由长句缩成 `日期 · N 条餐食`；隐藏重复的计费 tag 行；通用模式不显示模式说明，训练模式仅留「建议动作确认后才会加入今天」。
+- 阶段二首轮：`installChatTaskOrder` 把训练计划结论与训练洞察移入 `#training-context-fold`（今日训练·计划与提醒，默认收起、可展开），常用问题与 composer 上移；回答仍走洞察卡，确认后才加入今天的边界不变。
+- 美术：模式胶囊统一胶囊底/选中白片、卡内标题去重、聊天行距和日期分组收紧、免责声明降为辅助小字；未改后端与存储。
+- 测试：`suite-visual-refresh` 增 2 条（问答去长说明/短上下文/折叠上下文）；13 套件 / 2,589 条 PASS；真机 3cba2bdc 装 1.5.52，smoke 无 JS 错误，实拍 `build/feedback-1552/general.png`、`training.png`。
+- 版本 1.5.52 / 552，APK `dist/qingheng-1.5.52.apk` 761,055 B；仅本地提交/安装，未推远端/未发 Release。

@@ -2943,3 +2943,36 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .chat-mode-hint{margin:0 0 12px;padding:0 2px;font-size:var(--text-sm);line-height:1.6;color:var(--muted)}
 #view-chat .record-panel[data-chat-panel="training"] .card-heading h2{font-size:var(--text-heading)}
 #view-chat .record-panel[data-chat-panel="training"] .chat-composer{margin-top:4px}
+
+/* 1.5.52：问答页去解释化 + 训练上下文折叠，让 composer 与回答回到第一视线。 */
+#view-chat .card-heading--chat{display:none}
+#view-chat #chat-data-context{margin:0 0 8px;font-size:11px;line-height:1.5;color:var(--muted);letter-spacing:.02em;font-variant-numeric:tabular-nums}
+#view-chat .chat-disclaimer{margin:12px 0 0;font-size:11px;color:var(--muted);text-align:left}
+#view-chat .chat-mode-hint{margin:-2px 0 12px;font-size:var(--text-xs);color:var(--muted)}
+#view-chat .chat-toolbar{gap:6px;margin-bottom:10px;flex-wrap:wrap}
+#view-chat #chat-record-link{min-height:36px;padding:0 2px;font-size:var(--text-xs);color:var(--muted)}
+#view-chat #chat-log .meal-row{padding-top:14px;padding-bottom:14px}
+#view-chat .chat-day{margin:14px 0 4px;font-size:var(--text-xs);color:var(--muted);letter-spacing:.04em}
+#view-chat .chat-day span{font-variant-numeric:tabular-nums}
+
+#view-chat #training-advice{padding-top:2px}
+#view-chat #training-advice > .card-heading,
+#view-chat #training-advice > p.muted{display:none}
+.training-context-fold{margin:0 0 10px;padding:0;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0;background:transparent}
+.training-context-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:46px;padding:0 2px;font-size:var(--text-sm);font-weight:500;color:var(--ink-soft);cursor:pointer;list-style:none}
+.training-context-fold>summary::-webkit-details-marker{display:none}
+.training-context-fold>summary small{font-size:11px;font-weight:400;color:var(--muted)}
+.training-context-fold[open]>summary{border-bottom:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}
+.training-context-body{padding:8px 0 4px}
+.training-context-body #training-advice-order{margin:0 0 6px}
+.training-context-body #training-advice-order .plan-sub{margin:0 0 4px;font-size:17px;line-height:1.4;letter-spacing:0}
+.training-context-body #training-advice-order .adv-order-list{margin:4px 0 8px;gap:2px}
+.training-context-body #training-advice-insights .adv-insight{padding:7px 0}
+.training-context-body #training-advice-insights .adv-insight:first-child{border-top:0}
+#view-chat #training-advice-chips{margin:2px 0 6px}
+#view-chat #last-chat-open{margin-top:8px;min-height:52px}
+[data-skin="ledger"] .training-context-fold{border-radius:0;background:transparent}
+
+@media(prefers-reduced-motion:reduce){
+  .training-context-fold>summary{transition:none}
+}
