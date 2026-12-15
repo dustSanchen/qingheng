@@ -3088,3 +3088,23 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .capacity-part-fill.part-push{background:#b56b52}
 .capacity-part-fill.part-pull{background:var(--accent-deep)}
 .capacity-part-fill.part-legs{background:#b58a3c}
+
+/* 1.5.67 · 布局校准：记录页宽表单项不撑破视口；问答上下文与链接并排；去除重复说明占位。 */
+.record-grid{grid-template-columns:minmax(0,1fr);min-width:0}
+.record-panel{width:100%;min-width:0}
+#view-records .record-panel .card{min-width:0;max-width:100%}
+#view-records #estimate-form,
+#view-records #estimate-form > label,
+#view-records #estimate-form .field-with-action,
+#view-records #estimate-form .form-grid,
+#view-records #estimate-form .form-grid > label{min-width:0;max-width:100%}
+#view-records #estimate-form > label{display:block}
+#view-records #estimate-form .field-with-action{display:flex;width:100%}
+#view-records #estimate-form .field-with-action textarea{width:100%;max-width:100%}
+#view-chat .chat-context-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;min-width:0}
+#view-chat .chat-context-row #chat-data-context{margin:0;min-width:0;flex:1 1 auto}
+#view-chat .chat-context-row #chat-record-link{flex:0 0 auto;display:inline-flex;align-items:center;min-height:36px;margin:0;padding:0 2px;font-size:var(--text-xs);color:var(--accent);white-space:nowrap}
+#view-chat .training-context-fold>summary{justify-content:flex-start}
+#view-chat .training-context-fold>summary span{flex:1 1 auto}
+/* 蛋白缺口已在今日焦点里出现时不再复述，但保留行高让三列目标与进度条继续对齐。 */
+.macro-remain:empty::before{content:"\00a0"}

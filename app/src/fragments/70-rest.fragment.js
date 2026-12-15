@@ -13,7 +13,7 @@
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.66';
+  const APP_VERSION = '1.5.67';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -207,9 +207,9 @@
       host.append(container);
       panels[panel.key] = container;
     }
-    // 训练概览只属于训练段：以前它留在 .record-grid 里，饮食 / 身体两段也会看到（2026-11-23 用户要求收回训练下）。
+    // 训练概览只属于训练段，且排在训练日志之后：记录页先给今天可记录的动作，再看本周汇总。
     const overview = $('#training-overview'), logCard = $('#training-log');
-    if (overview && logCard && panels.training) panels.training.insertBefore(overview, logCard);
+    if (overview && logCard && panels.training) logCard.insertAdjacentElement('afterend', overview);
     // Nothing left in the original grid: keep the element for its layout, it is now just a wrapper.
     const saved = (() => {try {return localStorage.getItem(RECORD_PANEL_STORAGE);} catch {return null;}})();
     switchRecordPanel(RECORD_PANELS.some(p => p.key === saved) ? saved : 'food');
@@ -236,6 +236,7 @@
     }
     try {localStorage.setItem(RECORD_PANEL_STORAGE, target);} catch {}
     window.scrollTo({top: 0, behavior: 'auto'});
+    if (typeof renderRecordsMeta === 'function') renderRecordsMeta();
     return target;
   }
   /** Which segment owns a field, so a jump from 今天 can open the right one first. */
@@ -444,10 +445,10 @@
   function syncRestDock() {
     const dock = $('#rest-dock');
     if (!dock) return;
-    // 计时中：行内倒计时可见就收药丸，滚出视野后药丸接手（保证随时能取消）；
-    // 空转时只在「正在记组」的视野里出现——滚到预设/保存按钮时不挡点击。
+    // 只有计时中且行内倒计时滚出视野时才浮出药丸：空转不再悬浮，避免挡住正在编辑的动作/组次。
     const inline = restLineVisible();
-    dock.classList.toggle('is-in', restTick ? !inline : (restExercisesInView && !restActionsInView));
+    void restExercisesInView; void restActionsInView;
+    dock.classList.toggle('is-in', !!restTick && !inline);
   }
   /** 计时与药丸一起画：剩余时间、环形进度、aria-label 同源。 */
   function paintRest(left) {

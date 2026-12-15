@@ -741,7 +741,7 @@ assert.match(html, /id="meal-photo-time"/);
 assert.match(html, /id="chat-photo-time"/);
 assert.match(html, /id="chat-data-context"/, 'the chat card states which day will be analysed');
 assert.match(html, /id="advice-data-context"/, 'the advice card states which day will be analysed');
-assert.match(app, /分析日期：\$\{activeDate\} · 已保存 \$\{count\} 条餐食/, 'both cards show the analysed day and record count');
+assert.match(app, /基于今天已保存的记录/, 'advice card states its basis without repeating the date and meal count');
 assert.match(html, /拍摄时间 ≠ 进餐日期/, 'the UI separates capture time from the meal date');
 
 // --- Adapter: the native layer must receive the date and the photo provenance ------------------
@@ -1120,7 +1120,7 @@ check('entering a sub-page pushes history for the system back button', app.inclu
 check('restoring the tab ignores the sub-page', /function restoreTab\(\) \{\s*const fromHash = parseHash\(\)\.tab;/.test(app));
 check('hub summaries are refreshed from state', app.includes('function renderHub()') && app.includes('renderHub();'));
 check('the storage panel is driven by the new route', app.includes("api(remirror ? '/api/storage-remirror' : '/api/storage-status'"));
-check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.66'"));
+check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.67'"));
 check('the shown version matches the build script', (() => {
   const shown = /const APP_VERSION = '([0-9.]+)'/.exec(app);
   const built = /\$Version='([0-9.]+)'/.exec(fs.readFileSync('build.ps1', 'utf8'));

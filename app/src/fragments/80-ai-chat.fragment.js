@@ -112,7 +112,7 @@
       const fold = document.createElement('details');
       fold.className = 'training-context-fold';
       fold.id = 'training-context-fold';
-      fold.innerHTML = '<summary><span>今日训练 · 计划与提醒</span><small>查看</small></summary><div class="training-context-body"></div>';
+      fold.innerHTML = '<summary><span>今日训练 · 计划与提醒</span></summary><div class="training-context-body"></div>';
       const body = $('.training-context-body', fold);
       if (order) body.append(order);
       if (insights) body.append(insights);

@@ -186,7 +186,7 @@ check('every card lands in a segment', ['轻松记一餐', '最近的餐食记�
 check('body opens with today\'s weight, then the body card and habits', app.includes("headings: ['今天体重', '身体数据', '日常习惯']"));
 check('the food segment keeps two cards and nothing is folded any more', app.includes("headings: ['轻松记一餐', '最近的餐食记录']") && !app.includes("foldedHeadings: ['食品热量参考库'"));
 check('plan, today order, then logging', app.includes("headings: ['训练计划', '今日顺序', '训练日志']"));
-check('training overview belongs to the training segment', app.includes('panels.training.insertBefore(overview, logCard)'));
+check('training overview belongs to the training segment and follows the logging card', app.includes("logCard.insertAdjacentElement('afterend', overview)") && app.includes("if (typeof renderRecordsMeta === 'function') renderRecordsMeta();"));
 check('plan preferences can be collapsed again', app.includes('edit.textContent = collapsed ? "改偏好" : "取消"') &&
   app.includes('restoreSaved();') && app.includes('"改训练偏好"'));
 // 2026-11-24 用户要求：在训练段跳去问答再回来，仍停在训练——进记录页不再强制落回「饮食」。

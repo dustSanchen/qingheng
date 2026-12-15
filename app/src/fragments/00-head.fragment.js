@@ -1323,6 +1323,7 @@
       reasons: todayStatusList().map(item => item.text)
     });
     text.textContent = model.conclusion;
+    if (typeof TODAY_SIGNALS !== 'undefined' && TODAY_SIGNALS) TODAY_SIGNALS.focusConclusion = model.conclusion;
     const basisLines = [...new Set([...(model.reasons || []), ...todayStatusList().map(item => item.text)].filter(Boolean))];
     for (const id of ["#calorie-caption", "#calorie-basis"]) {
       const line = $(id)?.textContent?.trim();

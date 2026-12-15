@@ -1719,7 +1719,7 @@ check('renderers keep their mount points', html.includes('id="daily-check"') && 
 check('the merged section is separated by a hairline', css.includes('.energy-check{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}'));
 
 // --- 训练页顺序与折叠 -------------------------------------------------------------------
-check('the week overview sits above the training card', html.indexOf('id="training-overview"') < html.indexOf('id="training-log"'));
+check('the week overview is moved below the training card for logging first', app.includes("logCard.insertAdjacentElement('afterend', overview)"));
 // 2026-11-23：概览不再是一个可收起的 details，改成常开 section（用户要求取消默认收起）。
 check('the overview is always expanded, not a collapsible', html.includes('<section class="train-overview" id="training-overview">') &&
   !html.includes('<details class="train-overview"') && css.includes('.train-overview{margin:var(--space-2) 0 var(--space-3);border-top:1px solid var(--line)}'));
@@ -1733,7 +1733,7 @@ check('the toolbar carries AI re-order and add-exercise; postpone/clear sit on t
 check('the rest strip carries its own countdown', app.includes('data-rest-inline') && app.includes('rest-line-bar'));
 check('the same paint routine drives both surfaces', /function paintRest\(left\)[\s\S]{0,2200}data-rest-inline[\s\S]{0,200}休息/.test(app));
 check('clicking the inline countdown cancels the timer', /data-rest-inline[\s\S]{0,400}startRestTimer\(false, restLength\)/.test(app));
-check('the floating pill yields while the strip is visible', app.includes('function restLineVisible') && /restTick \? !inline/.test(app));
+check('the floating pill yields while the strip is visible and stays hidden while idle', app.includes('function restLineVisible') && app.includes("dock.classList.toggle('is-in', !!restTick && !inline);"));
 
 // --- 结束训练弹窗 -----------------------------------------------------------------------
 check('askConfirm can render extra content', app.includes('options.bodyHtml') && html.includes('id="app-dialog-body"'));

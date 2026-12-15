@@ -1323,6 +1323,7 @@
       reasons: todayStatusList().map(item => item.text)
     });
     text.textContent = model.conclusion;
+    if (typeof TODAY_SIGNALS !== 'undefined' && TODAY_SIGNALS) TODAY_SIGNALS.focusConclusion = model.conclusion;
     const basisLines = [...new Set([...(model.reasons || []), ...todayStatusList().map(item => item.text)].filter(Boolean))];
     for (const id of ["#calorie-caption", "#calorie-basis"]) {
       const line = $(id)?.textContent?.trim();
@@ -2017,11 +2018,45 @@ function applyTrainingVisibility() {
   // 可信度缓存键（只存内部；键名走常量，避免裸字面量散落）
   const INTAKE_CONFIDENCE_KEY = 'qingheng.intakeConfidence';
   let lastEnergyValue = null;
+  /** Records masthead follows the visible segment instead of always repeating today's meal totals. */
+  function renderRecordsMeta() {
+    const meta = $('#records-meta');
+    if (!meta || !state) return;
+    const activePanel = ['training', 'body', 'food'].find(key => {
+      const node = $('#record-panel-' + key);
+      return node && !node.hidden;
+    }) || 'food';
+    if (activePanel === 'training') {
+      const habit = (state.habits || []).find(row => row && row.date === activeDate);
+      const rows = habit && Array.isArray(habit.exercises) ? habit.exercises : [];
+      const volume = typeof trainingVolumeOf === 'function' ? trainingVolumeOf(rows) : 0;
+      const day = new Date(activeDate + 'T00:00:00');
+      const monday = new Date(day); monday.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+      const stats = typeof weekTrainingStats === 'function' ? weekTrainingStats(localDate(monday)) : null;
+      meta.textContent = rows.length ? `今天 ${rows.length} 个动作 · 容量 ${fmt(volume, 0)} kg`
+        : stats && stats.sessions ? `本周 ${stats.sessions} 次训练 · 容量 ${fmt(stats.totalVolume, 0)} kg`
+        : typeof trainingEnabled === 'function' && !trainingEnabled() ? '训练已关闭' : '本周还没训练';
+      return;
+    }
+    if (activePanel === 'body') {
+      const measurements = (state.measurements || []).filter(row => row && validDate(row.date) && row.date <= activeDate).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      const weight = typeof latestField === 'function' ? latestField(measurements, 'weight') : null;
+      const fat = typeof latestField === 'function' ? latestField(measurements, 'bodyFat') : null;
+      const parts = [weight && number(weight.weight) !== null ? `体重 ${fmt(weight.weight, 1)} kg` : '',
+        fat && number(fat.bodyFat) !== null ? `体脂 ${fmt(fat.bodyFat, 1)}%` : ''].filter(Boolean);
+      meta.textContent = parts.length ? parts.join(' · ') : '还没有身体记录';
+      return;
+    }
+    const meals = (state.meals || []).filter(row => row && row.date === activeDate);
+    const totals = typeof totalsFor === 'function' ? totalsFor(meals) : null;
+    const kcal = Math.round(Number(totals && totals.calories) || 0);
+    meta.textContent = `${meals.length ? `${meals.length} 餐` : '还没有餐食'}${kcal ? ` · ${kcal} kcal` : ''}`;
+  }
   function renderBody() {
     arrangeEnergyCard();
     const count=state.meals.filter(row=>row.date===activeDate).length;
     const hint=$('#chat-data-context'); if(hint)hint.textContent=`${activeDate} · ${count} 条餐食`;
-    const recordLink=$('#chat-record-link'); if(recordLink)recordLink.textContent=count>0?'查看这一天的记录':'去记录这一天';
+    const recordLink=$('#chat-record-link'); if(recordLink)recordLink.textContent=count>0?'查看记录 ›':'去记一餐 ›';
     const dateLabel=$('#chat-date-label'); if(dateLabel) dateLabel.textContent = activeDate === localDate() ? '今天' : activeDate.slice(5);
     // 页眉用日期而不是口号：今天页首先回答「这是哪一天」。
     const runningDate=$('#running-date');
@@ -2031,8 +2066,8 @@ function applyTrainingVisibility() {
     if (runningDate) runningDate.textContent=`${cnNum(day.getMonth()+1)}月${cnNum(day.getDate())}日 · 周${week}`;
     const folioDay=$('#folio-day'); if (folioDay) folioDay.textContent=String(day.getDate());
     const mastheadMeta=$('#today-meta');
-    if (mastheadMeta) mastheadMeta.textContent=`${count?`${count} 餐`:'还没有餐食'}`;
-    const adviceHint=$('#advice-data-context'); if(adviceHint)adviceHint.textContent=`分析日期：${activeDate} · 已保存 ${count} 条餐食`;
+    if (mastheadMeta) mastheadMeta.textContent='';
+    const adviceHint=$('#advice-data-context'); if(adviceHint)adviceHint.textContent = activeDate === localDate() ? '基于今天已保存的记录' : `基于 ${activeDate} 已保存的记录`;
     const adviceNode=$('#advice-content'), stale=$('#advice-stale');
     if (stale) {
       const baked=adviceNode?.dataset?.fingerprint, shown=adviceNode?.dataset?.date;
@@ -2042,13 +2077,8 @@ function applyTrainingVisibility() {
     }
     const meals = state.meals.filter(meal => meal.date === activeDate);
     const totals = totalsFor(meals), p = effectiveProfileForDate(activeDate);
-    // 记录页页眉：只留当日摘要，日期由 running head 负责。
-    const recordsMeta=$('#records-meta');
-    if (recordsMeta) {
-      const habitRow=(state.habits||[]).find(row=>row && row.date===activeDate);
-      const exerciseRows=habitRow && Array.isArray(habitRow.exercises) ? habitRow.exercises : [];
-      recordsMeta.textContent=`${count?`${count} 餐`:'还没有餐食'}${Math.round(Number(totals.calories)||0)?` · ${Math.round(Number(totals.calories))} kcal`:''}${exerciseRows.length?` · 训练 ${exerciseRows.length} 个动作`:''}`;
-    }
+    // 记录页页眉：随当前分段显示对应摘要（饮食热量 / 今日或本周训练 / 体重体脂），避免在训练、身体段重复餐食数字。
+    renderRecordsMeta();
     // 饮食页也要看得到训练：一行「今天练了什么 / 多少容量」，点进去就是训练面板。
     // 没练的那天以前整行消失，打卡闭环就断在这里；现在写着「今天还没练」仍然可点（2026-11-22）。
     const trainingLine = $('#today-training-line');
@@ -2057,17 +2087,10 @@ function applyTrainingVisibility() {
       const rows = habit && Array.isArray(habit.exercises) ? habit.exercises : [];
       const volume = typeof trainingVolumeOf === 'function' ? trainingVolumeOf(rows) : 0;
       const restDay = !!habit && (habit.training === false || String(habit.training) === 'false');
-      if (rows.length) {
-        trainingLine.hidden = false;
-        trainingLine.textContent = `训练 ${rows.length} 个动作 · 容量 ${fmt(volume, 0)} kg`;
-      } else if (activeDate === localDate() && trainingEnabled() && !restDay) {
-        // 只写状态，不再加「去记录」：行动由「下一步」那一行统一承担，同一屏不留两个训练入口。
-        trainingLine.hidden = false;
-        trainingLine.textContent = '今天还没练';
-      } else {
-        trainingLine.hidden = true;
-        trainingLine.textContent = '';
-      }
+      // 本周训练已由下方概况卡承担；页眉不再重复一行训练状态，保留隐藏节点兼容旧引用。
+      void rows; void volume; void restDay;
+      trainingLine.hidden = true;
+      trainingLine.textContent = '';
     }
     const energyText = fmt(totals.calories,0);
     const energyNode = $('#calorie-value');
@@ -2134,6 +2157,8 @@ function applyTrainingVisibility() {
     if (!parts.length && proteinNow !== null && proteinMinNow !== null && proteinNow >= proteinMinNow) parts.push('蛋白质已达标，剩下的额度分给主食与蔬菜即可。');
     TODAY_SIGNALS.energy = parts.map(text => ({text, tone: /超/.test(text) ? 'warn' : 'info'}));
     renderTodayAction();
+    // 今日焦点已经点出蛋白缺口时，宏量格不再复述同一个「还差」；目标区间仍保留。
+    const focusConclusion = typeof TODAY_SIGNALS !== 'undefined' && TODAY_SIGNALS ? String(TODAY_SIGNALS.focusConclusion || '') : '';
     // 宏量改成三枚胶囊卡：数值、目标、余量都在同一枚里（2026-11-22 第六轮）。
     $('#macro-summary').innerHTML = [['protein','蛋白质',p.proteinMin,p.proteinMax],['fat','脂肪',p.fatMin,p.fatMax],['carbs','碳水',null,carbCap(p, range)]].map(([key,label,min,max]) => {
       const value = totals[key], capValue = number(max);
@@ -2141,7 +2166,7 @@ function applyTrainingVisibility() {
       const over = key !== 'protein' && value !== null && capValue > 0 && value > capValue;
       const targetText = min !== null && number(min)!==null && number(max)!==null ? `目标 ${fmt(min)}–${fmt(max)} g` : key === 'carbs' ? (number(max)>0 ? `上限 ${fmt(max,0)} g` : '') : '';
       const remain = value === null ? '' : key === 'protein'
-        ? (number(min) !== null && value < number(min) ? `还差 ${fmt(number(min) - value, 0)} g` : '已达标')
+        ? (focusConclusion.includes('蛋白还差') ? '' : number(min) !== null && value < number(min) ? `还差 ${fmt(number(min) - value, 0)} g` : '已达标')
         : (capValue > 0 ? (value > capValue ? `超 ${fmt(value - capValue, 0)} g` : `余 ${fmt(capValue - value, 0)} g`) : '');
       return `<div class="macro-cell${over ? ' is-over' : ''}"><span class="macro-line"><span class="macro-label">${label}</span>`
         + `<b class="macro-value">${fmt(value)}</b><small class="macro-unit">g</small></span>`
@@ -11564,7 +11589,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.66';
+  const APP_VERSION = '1.5.67';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -11758,9 +11783,9 @@ function metricIcon(label) {
       host.append(container);
       panels[panel.key] = container;
     }
-    // 训练概览只属于训练段：以前它留在 .record-grid 里，饮食 / 身体两段也会看到（2026-11-23 用户要求收回训练下）。
+    // 训练概览只属于训练段，且排在训练日志之后：记录页先给今天可记录的动作，再看本周汇总。
     const overview = $('#training-overview'), logCard = $('#training-log');
-    if (overview && logCard && panels.training) panels.training.insertBefore(overview, logCard);
+    if (overview && logCard && panels.training) logCard.insertAdjacentElement('afterend', overview);
     // Nothing left in the original grid: keep the element for its layout, it is now just a wrapper.
     const saved = (() => {try {return localStorage.getItem(RECORD_PANEL_STORAGE);} catch {return null;}})();
     switchRecordPanel(RECORD_PANELS.some(p => p.key === saved) ? saved : 'food');
@@ -11787,6 +11812,7 @@ function metricIcon(label) {
     }
     try {localStorage.setItem(RECORD_PANEL_STORAGE, target);} catch {}
     window.scrollTo({top: 0, behavior: 'auto'});
+    if (typeof renderRecordsMeta === 'function') renderRecordsMeta();
     return target;
   }
   /** Which segment owns a field, so a jump from 今天 can open the right one first. */
@@ -11995,10 +12021,10 @@ function metricIcon(label) {
   function syncRestDock() {
     const dock = $('#rest-dock');
     if (!dock) return;
-    // 计时中：行内倒计时可见就收药丸，滚出视野后药丸接手（保证随时能取消）；
-    // 空转时只在「正在记组」的视野里出现——滚到预设/保存按钮时不挡点击。
+    // 只有计时中且行内倒计时滚出视野时才浮出药丸：空转不再悬浮，避免挡住正在编辑的动作/组次。
     const inline = restLineVisible();
-    dock.classList.toggle('is-in', restTick ? !inline : (restExercisesInView && !restActionsInView));
+    void restExercisesInView; void restActionsInView;
+    dock.classList.toggle('is-in', !!restTick && !inline);
   }
   /** 计时与药丸一起画：剩余时间、环形进度、aria-label 同源。 */
   function paintRest(left) {
@@ -12589,7 +12615,7 @@ feedback(message,'数据已导入。'+report);
       const fold = document.createElement('details');
       fold.className = 'training-context-fold';
       fold.id = 'training-context-fold';
-      fold.innerHTML = '<summary><span>今日训练 · 计划与提醒</span><small>查看</small></summary><div class="training-context-body"></div>';
+      fold.innerHTML = '<summary><span>今日训练 · 计划与提醒</span></summary><div class="training-context-body"></div>';
       const body = $('.training-context-body', fold);
       if (order) body.append(order);
       if (insights) body.append(insights);
