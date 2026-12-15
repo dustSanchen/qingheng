@@ -2640,8 +2640,9 @@ function applyTrainingVisibility() {
 /* Fragment 15-ui-refresh -- shared presentation helpers for the 42 visual refresh.
  * Pure view models + tiny UI adapters only. No storage, no health formulas, no direct DOM queries. */
   const UI_ICONS = {
-    meal: '<path d="M5 4v7a3 3 0 0 0 6 0V4M8 4v16M16.5 4c-1.6 2.4-2.2 4.8-1.4 7.2H17V4v16"/>',
+    meal: '<path d="M7 3v7M4.5 3v4a2.5 2.5 0 0 0 5 0V3M7 11v10"/><path d="M16 21V3c2.2 2.2 2.5 5.2 1.5 8H16"/>',
     training: '<path d="M6.5 8v8M17.5 8v8M3.5 10v4M20.5 10v4M6.5 12h11"/>',
+    edit: '<path d="M4 20h4L18.5 9.5a2.2 2.2 0 0 0-3.1-3.1L5 17v3Z"/><path d="m13.8 8.2 2.8 2.8"/>',
     body: '<rect x="5" y="3.5" width="14" height="17" rx="3"/><path d="M8.5 8.5a4 4 0 0 1 7 0M12 10.5v3"/>',
     insight: '<path d="M4 12c1.3-1.2 2.1-3 2.6-5.4.7 3.1 2.4 5 5.4 5.4-3 .5-4.7 2.3-5.4 5.4C6.1 15 5.3 13.2 4 12Z"/><path d="M15.5 4.5c.4 1.7 1.3 2.6 3 3-1.7.4-2.6 1.3-3 3-.4-1.7-1.3-2.6-3-3 1.7-.4 2.6-1.3 3-3Z"/><circle cx="18.5" cy="16" r="1.2"/>',
     evidence: '<path d="M6 3.5h9l3 3V20.5H6Z"/><path d="M15 3.5v3h3M9 11h6M9 14.5h6M9 18h3.5"/>',
@@ -5334,22 +5335,18 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       const type = esc(mealNames[meal.mealType] || meal.mealType || '餐食');
       const clock = clockPattern.test(String(meal.mealTime||'')) ? esc(meal.mealTime) : '';
       const source = ({manual:'手动',local:'本地估算',api:'模型估算','quick-copy':'复制','import':'导入'})[meal.source] || '';
-      const items = Array.isArray(meal.items) && meal.items.length ? `共 ${meal.items.length} 项` : '';
+      const itemCount = Array.isArray(meal.items) ? meal.items.length : 0;
       const photo = meal.photoTakenAt ? '有照片' : '';
-      return `<div class="meal-row list-row" role="listitem" data-long-press="meal:${esc(meal.id ?? '')}"><div class="row-body"><div class="row-head"><strong>${esc(stripQuickTag(meal.name) || '未命名餐食')}</strong>`
+      const metaBits = [type, showDate ? esc(meal.date) : '', clock, source ? esc(source) : '', photo].filter(Boolean);
+      return `<div class="meal-row list-row meal-entry" role="listitem" data-long-press="meal:${esc(meal.id ?? '')}"><div class="row-body meal-entry-body">`
+        + `<div class="meal-entry-top"><div class="meal-entry-main"><div class="row-head meal-entry-title"><strong>${esc(stripQuickTag(meal.name) || '未命名餐食')}</strong>`
         + `${meal.favorite === true ? `<span class="fav-badge" aria-label="已收藏"><span class="inline-icon" aria-hidden="true">${SVG_ICONS['icon-bookmark.svg']}</span></span>` : ''}`
-        + `${type ? `<span class="row-tag">${type}</span>` : ''}`
-        + `${source ? `<span class="row-tag subtle-tag">${esc(source)}</span>` : ''}`
-        + `${items ? `<span class="row-tag subtle-tag">${esc(items)}</span>` : ''}`
-        + `${showDate ? `<span class="row-date">${esc(meal.date)}</span>` : ''}`
-        + `${meal.id !== undefined ? `<span class="row-actions"><button type="button" class="icon-button row-edit" data-edit-meal="${esc(meal.id)}" aria-label="编辑${esc(meal.name || '餐食')}">改</button><button type="button" class="icon-button danger row-delete" data-delete-meal="${esc(meal.id)}" aria-label="删除${esc(meal.name || '餐食')}" title="删除这条餐食"><span class="inline-icon" aria-hidden="true">${SVG_ICONS['icon-trash.svg']}</span></button></span>` : ''}</div>`
-        + `${Array.isArray(meal.items) && meal.items.length ? `<div class="meal-items-wrap"><button type="button" class="meal-items-toggle" data-meal-items="${esc(meal.id ?? '')}" aria-expanded="false">共 ${meal.items.length} 项 · 查看每项热量</button><div class="meal-items" hidden>${[...meal.items].sort((a, b) => (number(b.calories) ?? 0) - (number(a.calories) ?? 0)).map(item => `<div class="meal-item"><span>${esc(item.name || '未命名')}</span><b>${number(item.grams) !== null ? `${fmt(item.grams, 0)} g · ` : ''}${fmt(number(item.calories) ?? 0, 0)} kcal</b></div>`).join('')}</div></div>` : ''}`
-        + `<div class="meal-numbers" aria-label="营养数值">`
-        + `<span><small>蛋白</small><b>${fmt(meal.protein)} g</b></span><span><small>脂肪</small><b>${fmt(meal.fat)} g</b></span><span><small>碳水</small><b>${fmt(meal.carbs)} g</b></span></div>`
-        + `<div class="row-meta">${clock ? `<span>${clock}</span>` : ''}`
-        + `${oilLabel(meal)}`
-        + `${photo ? `<span>${photo}</span>` : ''}</div></div>`
-        + `<div class="row-side"><span class="row-kcal">${fmt(meal.calories,0)} <small>kcal</small></span></div></div>`;
+        + `</div><div class="meal-entry-meta">${metaBits.map(bit => `<span>${bit}</span>`).join('')}</div></div>`
+        + `<span class="row-kcal">${fmt(meal.calories,0)} <small>kcal</small></span></div>`
+        + `<div class="meal-entry-facts"><div class="meal-numbers" aria-label="营养数值"><span><small>蛋白</small><b>${fmt(meal.protein)} g</b></span><span><small>脂肪</small><b>${fmt(meal.fat)} g</b></span><span><small>碳水</small><b>${fmt(meal.carbs)} g</b></span></div>`
+        + `${meal.id !== undefined ? `<span class="row-actions"><button type="button" class="icon-button row-edit" data-edit-meal="${esc(meal.id)}" aria-label="编辑${esc(meal.name || '餐食')}">${uiIcon('edit')}</button><button type="button" class="icon-button danger row-delete" data-delete-meal="${esc(meal.id)}" aria-label="删除${esc(meal.name || '餐食')}" title="删除这条餐食"><span class="inline-icon" aria-hidden="true">${SVG_ICONS['icon-trash.svg']}</span></button></span>` : ''}</div>`
+        + `${itemCount ? `<div class="meal-items-wrap"><button type="button" class="meal-items-toggle" data-meal-items="${esc(meal.id ?? '')}" data-meal-count="${itemCount}" aria-expanded="false">共 ${itemCount} 项 · 查看每项热量</button><div class="meal-items" hidden>${[...meal.items].sort((a, b) => (number(b.calories) ?? 0) - (number(a.calories) ?? 0)).map(item => `<div class="meal-item"><span>${esc(item.name || '未命名')}</span><b>${number(item.grams) !== null ? `${fmt(item.grams, 0)} g · ` : ''}${fmt(number(item.calories) ?? 0, 0)} kcal</b></div>`).join('')}</div></div>` : ''}`
+        + `${oilLabel(meal) ? `<div class="row-meta">${oilLabel(meal)}</div>` : ''}</div></div>`;
     }).join('');
   }
   /**
@@ -5929,6 +5926,8 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
         const open = panel.hidden;
         panel.hidden = !open;
         toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        const count = Number(toggle.dataset.mealCount) || 0;
+        if (count) toggle.textContent = open ? `收起 ${count} 项明细` : `共 ${count} 项 · 查看每项热量`;
       });
     }
   }
@@ -10808,7 +10807,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.47';
+  const APP_VERSION = '1.5.48';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}

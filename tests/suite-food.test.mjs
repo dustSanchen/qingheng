@@ -868,7 +868,7 @@ assert.match(app, /data-draft-drop="/, 'each stored draft can be dropped on its 
 assert.match(app, /<div class="row-body">/, 'a row is split into a body and a side column');
 assert.match(app, /<span class="row-kcal">/, 'energy is right-aligned and separated from the numbers');
 assert.match(app, /class="icon-button danger row-delete" data-delete-meal=/, 'the meal delete action is a compact icon in the title row');
-assert.match(app, /class="row-side"><span class="row-kcal">/, 'the calorie column holds only the number now');
+assert(app.includes('<div class="meal-entry-top"><div class="meal-entry-main">') && app.indexOf('class="meal-entry-top"') < app.indexOf('<span class="row-kcal">') && app.includes('<span class="row-kcal">${fmt(meal.calories,0)} <small>kcal</small></span></div>'), 'the calorie column sits at the top right and holds only the number');
 assert(!app.includes('data-delete-chat'), 'the chat list no longer carries an inline delete control');
 assert.match(app, /data-long-press="chat:\$\{esc\(id\)\}"/, 'a chat row is deleted from its long-press sheet instead');
 assert(!/data-long-press="chat:[\s\S]{0,700}?row-date/.test(app), 'the chat date is no longer repeated inside every row');
@@ -880,12 +880,12 @@ assert.match(app, /answer\.length > 140/, 'only long answers get a preview and a
 assert.match(app, /class="row-toggle-inline" data-chat-toggle=/, 'a long answer offers 展开全文');
 assert.match(css, /\.answer\.is-clamped\{max-height:5\.4em;overflow:hidden/, 'the preview is clamped to a few lines');
 assert.match(css, /\.row-date\{margin-left:auto/, 'the date is pushed to the end of the head line');
-assert.match(app, /<span class="row-tag subtle-tag">\$\{esc\(source\)\}<\/span>/, 'meal source and item count are head-line tags, keeping the number line short');
+assert.match(app, /const metaBits = \[type, showDate \? esc\(meal\.date\) : '', clock, source \? esc\(source\) : '', photo\]\.filter\(Boolean\)/, 'meal source, time and photo collapse into one quiet meta line');
 assert.match(app, /class="meal-numbers" aria-label="营养数值"/, 'meal metrics have a dedicated value group');
 assert.match(app, /<span><small>蛋白<\/small><b>\$\{fmt\(meal\.protein\)\} g<\/b><\/span>/, 'protein is a named, unit-bearing numeric column');
 assert(!/delete-meal">删除</.test(app), 'the old text delete button is gone');
-assert.match(app, /<span class="row-tag">\$\{type\}<\/span>/, 'the meal type is a tag beside the name');
-assert.match(app, /共 \$\{meal\.items\.length\} 项/, 'the row states how many items the meal has');
+assert.match(app, /const metaBits = \[type, showDate/, 'the meal type leads the quiet meta line instead of a pill');
+assert.match(app, /共 \$\{itemCount\} 项/, 'the row states how many items the meal has');
 assert.match(app, /const source = \(\{manual:'手动'/, 'the row states where the record came from');
 assert.match(app, /<span><small>脂肪<\/small><b>\$\{fmt\(meal\.fat\)\} g<\/b><\/span>/, 'fat is a named, unit-bearing numeric column');
 
@@ -1120,7 +1120,7 @@ check('entering a sub-page pushes history for the system back button', app.inclu
 check('restoring the tab ignores the sub-page', /function restoreTab\(\) \{\s*const fromHash = parseHash\(\)\.tab;/.test(app));
 check('hub summaries are refreshed from state', app.includes('function renderHub()') && app.includes('renderHub();'));
 check('the storage panel is driven by the new route', app.includes("api(remirror ? '/api/storage-remirror' : '/api/storage-status'"));
-check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.47'"));
+check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.48'"));
 check('the shown version matches the build script', (() => {
   const shown = /const APP_VERSION = '([0-9.]+)'/.exec(app);
   const built = /\$Version='([0-9.]+)'/.exec(fs.readFileSync('build.ps1', 'utf8'));

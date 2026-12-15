@@ -2249,3 +2249,13 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 有意口径：能量环不常驻呼吸；系统通知不画自定义芯片；无登录，用首次引导承接符号；账本/夜间保留方角细线/无衬线标题。工具：`ai-flavor-audit` 对 doc 42 新段独立盘点并新增「无常驻循环光/动画」检查，旧段告警不豁免。
 - 验证：新增 `suite-visual-refresh` 71 条；更新旧契约断言（今日焦点、胶囊、空态、通知结构化、记录位置等）；13 套件全绿（约 2,568 条 PASS）；原生 `AdviceStructuredHarness` 29 条通过、全部 Java 源码 javac 通过；真机 3cba2bdc 装 1.5.47，smoke 无 JS 错误，实拍今日/问答/趋势/记录/我的；未做真实模型调用/语音录音/健康数据写入测试。
 - 版本 1.5.47 / 547，APK `dist/qingheng-1.5.47.apk` 752,863 B；本轮只本地构建安装，未推远端、未发 Release。
+
+## 2026-12-15 追加（1.5.48 / 548 · 真机反馈修正）
+
+- 首页「记一餐」图标：根因是旧规则 `#view-today #today-quick-actions .quick-chip.quick-chip-primary .quick-chip-icon{color:var(--accent)}` 在实心主按钮上同色不可见；用更高优先级改为 `var(--on-accent)`，并重画叉/刀图标为更清楚的叉勺。
+- 问答输入岛：相机/相册是 `label`、语音是 `button`，按钮被旧盒模型压矮；用 `#view-chat button.chat-attach-button` 等强制三者同为 44×44、统一 `display:grid`/`padding:0`/`appearance:none`/`box-sizing:border-box`/`line-height:1`，三段真机对齐。
+- 记录·饮食「轻松记一餐」：日期、餐次、时间由不等高表格单元改为统一字段盒（72px 高、同圆角/边框/字重/内边距，餐次/时间统一自绘下拉指示），`#estimate-preview` 三列同规则，两皮肤生效。
+- 餐食记录视觉减噪：`mealRowsHtml` 改为标题 + 热量一行、餐次/时间/来源/照片细字一行，营养数值与动作同一行；编辑/删除改无边框 44px 图标按钮；「共 N 项」由虚线方框改文字折叠并随展开更新文案；不再把餐次/来源/项数做成标签胶囊堆叠。账本保留白卡，纸感保持无外框。
+- 新增 `docs/design/43-training-visual-refresh-proposal-20261215.md`：训练计划/日志/休息/概览/建议/偏好面板的提案（T1–T12），本轮未实施训练改动。
+- 测试：旧记录行/删除动作/餐饮断言迁到新契约，`suite-visual-refresh` 加 6 条反馈修正断言；13 套件 / 2,575 条 PASS。真机 3cba2bdc 装 1.5.48，smoke 无 JS 错误；实拍首页、饮食表单、餐食列表、训练输入岛；未改真实餐食数据。
+- 版本 1.5.48 / 548，APK `dist/qingheng-1.5.48.apk` 756,958 B；仅本地提交/安装，未推远端/未发 Release。

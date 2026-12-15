@@ -29,11 +29,12 @@ const app = read('app/src/main/assets/app.js');
 const css = read('app/src/main/assets/styles.css');
 
 // --- the delete action moved out of the calorie column ------------------------------------------------
-const rowBlock = meals.slice(meals.indexOf('return `<div class="meal-row list-row"'), meals.indexOf('}).join(\'\') : empty('));
-check('the delete button is in the title row', rowBlock.indexOf('row-delete') < rowBlock.indexOf('</div>`') && rowBlock.includes('class="icon-button danger row-delete"'));
-check('the calorie column no longer holds a delete button', !/row-side[\s\S]{0,200}data-delete-meal/.test(rowBlock), 'row-side keeps only the kcal');
+const mealSource = read('app/src/fragments/45-diet-ui.fragment.js');
+const rowBlock = mealSource.slice(mealSource.indexOf('function mealRowsHtml('), mealSource.indexOf('function renderTodayTimeline('));
+check('meal actions sit together in the facts row, not inside the calorie column', rowBlock.includes('<div class="meal-entry-facts">') && rowBlock.indexOf('data-edit-meal') < rowBlock.indexOf('class="icon-button danger row-delete"') && rowBlock.includes('class="icon-button danger row-delete"'));
+check('the calorie column holds no action controls', !/row-side[\s\S]{0,200}data-delete-meal/.test(rowBlock) && !rowBlock.includes('row-side'));
 check('the button keeps an accessible label', rowBlock.includes('aria-label="删除'));
-check('it is compact and self-aligned', css.includes('.row-delete{width:32px;height:32px') && css.includes('margin-left:auto'));
+check('meal actions are borderless 44px targets in one aligned group', css.includes('.meal-entry .row-actions .icon-button{display:inline-grid!important;place-items:center;width:44px!important;height:44px!important') && css.includes('.meal-entry .row-actions{display:inline-flex;align-items:center;flex:0 0 auto;gap:0;margin-left:auto}'));
 
 // --- auto recalculation -------------------------------------------------------------------------------
 check('a change listener is installed', targets.includes('function installProfileAutoRecalc()'));

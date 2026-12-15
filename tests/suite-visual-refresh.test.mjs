@@ -113,6 +113,14 @@ check('legacy push history falls back to line parsing', legacy.verdict === '结�
 check('advice card escapes verdict and actions', app.includes('<p class="suggestion-verdict">${esc(view.verdict)}</p>') && app.includes('${esc(action)}</span>'));
 check('push cards are rendered in Today advice and history', app.includes("rows.map(row => {\n          const view = advicePresentation(row);") && app.includes("const view = advicePresentation(row);"));
 
+// 1.5.48 feedback: primary icon contrast, composer button parity, meal form/list hierarchy.
+check('solid Today primary repaints its icon with the button foreground', css.includes('#view-today #today-quick-actions .quick-chip.quick-chip-primary .quick-chip-icon,') && css.includes('color:var(--on-accent)') && helpers.uiIcon('meal').includes('M7 3v7'));
+check('camera, gallery and voice boxes all lock to 44px including the button', /#view-chat \.chat-attach-button,\r?\n#view-chat button\.chat-attach-button\{display:grid!important;place-items:center;flex:0 0 44px!important;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;max-height:44px!important/.test(css));
+check('meal date and meal type share one field box geometry', css.includes('#view-records #estimate-form > .form-grid > label,') && css.includes('min-height:72px;margin:0!important;padding:9px 12px!important;border:1px solid var(--line)!important;border-radius:var(--radius-field)!important;background:var(--surface-soft)!important') && css.includes(':has(select)::after'));
+check('meal rows use title + kcal top line, quiet meta line and compact numeric facts', app.includes('class="meal-entry-top"') && app.includes('class="meal-entry-meta"') && app.includes('class="meal-entry-facts"') && !app.includes('<span class="row-tag">${type}</span>'));
+check('meal row edit/delete are borderless 44px icon actions in one aligned group', app.includes("${uiIcon('edit')}</button>") && app.includes('class="icon-button danger row-delete"') && css.includes('.meal-entry .row-actions .icon-button{display:inline-grid!important;place-items:center;width:44px!important;height:44px!important') && css.includes('.meal-entry .row-actions{display:inline-flex;align-items:center;flex:0 0 auto;gap:0;margin-left:auto}'));
+check('meal item detail toggle is a quiet disclosure and updates its label', css.includes('.meal-entry .meal-items-toggle{display:inline-flex!important') && app.includes('toggle.textContent = open ? `收起 ${count} 项明细`'));
+
 const total = fail;
 console.log('FAIL total: ' + total);
 process.exit(total ? 1 : 0);

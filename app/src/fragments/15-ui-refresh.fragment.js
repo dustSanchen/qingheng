@@ -1,8 +1,9 @@
 /* Fragment 15-ui-refresh -- shared presentation helpers for the 42 visual refresh.
  * Pure view models + tiny UI adapters only. No storage, no health formulas, no direct DOM queries. */
   const UI_ICONS = {
-    meal: '<path d="M5 4v7a3 3 0 0 0 6 0V4M8 4v16M16.5 4c-1.6 2.4-2.2 4.8-1.4 7.2H17V4v16"/>',
+    meal: '<path d="M7 3v7M4.5 3v4a2.5 2.5 0 0 0 5 0V3M7 11v10"/><path d="M16 21V3c2.2 2.2 2.5 5.2 1.5 8H16"/>',
     training: '<path d="M6.5 8v8M17.5 8v8M3.5 10v4M20.5 10v4M6.5 12h11"/>',
+    edit: '<path d="M4 20h4L18.5 9.5a2.2 2.2 0 0 0-3.1-3.1L5 17v3Z"/><path d="m13.8 8.2 2.8 2.8"/>',
     body: '<rect x="5" y="3.5" width="14" height="17" rx="3"/><path d="M8.5 8.5a4 4 0 0 1 7 0M12 10.5v3"/>',
     insight: '<path d="M4 12c1.3-1.2 2.1-3 2.6-5.4.7 3.1 2.4 5 5.4 5.4-3 .5-4.7 2.3-5.4 5.4C6.1 15 5.3 13.2 4 12Z"/><path d="M15.5 4.5c.4 1.7 1.3 2.6 3 3-1.7.4-2.6 1.3-3 3-.4-1.7-1.3-2.6-3-3 1.7-.4 2.6-1.3 3-3Z"/><circle cx="18.5" cy="16" r="1.2"/>',
     evidence: '<path d="M6 3.5h9l3 3V20.5H6Z"/><path d="M15 3.5v3h3M9 11h6M9 14.5h6M9 18h3.5"/>',
