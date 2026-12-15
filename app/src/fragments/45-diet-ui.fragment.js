@@ -342,8 +342,9 @@
       $('#quick-record-form').addEventListener('submit', submitQuickRecord);
     }
   }
-  function openQuickRecord() {
+  function openQuickRecord(preferredId) {
     const root = $('#quick-record-dialog'), select = $('#quick-record-source'), feedback = $('#quick-record-feedback');
+    const preferredKey = typeof preferredId === 'string' ? preferredId : '';
     // 同一天可能有多餐：先按日期倒序，再按进餐时间倒序，否则同日的先后取决于存储顺序。
     const mealOrder = (meal) => String(meal.date || '') + ' ' + String(meal.mealTime || '');
     // 收藏的餐食优先出现在「复制哪一餐」里，再补最近 12 餐；同一条只出现一次。
@@ -351,7 +352,8 @@
       .sort((a, b) => mealOrder(b).localeCompare(mealOrder(a)));
     const recent = state.meals.slice().sort((a, b) => mealOrder(b).localeCompare(mealOrder(a))).slice(0, 12);
     const merged = [], seen = new Set();
-    for (const meal of [...favorites, ...recent]) {
+    const preferred = preferredKey ? state.meals.find(meal => meal && String(meal.id ?? '') === preferredKey) : null;
+    for (const meal of [preferred, ...favorites, ...recent].filter(Boolean)) {
       const key = meal.id ?? `${meal.date}|${meal.mealTime}|${meal.name}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -378,12 +380,12 @@
       const raw = stripQuickTag(String(meal.name || '未命名餐食')).replace(/\s+/g, ' ').trim() || '未命名餐食';
       return raw.length > 14 ? raw.slice(0, 14) + '…' : raw;
     };
-    quickRecordSelected = 0;
+    quickRecordSelected = preferred ? Math.max(0, merged.findIndex(meal => String(meal.id ?? '') === preferredKey)) : 0;
     // 原生 <select> 在这个弹层里选择体验不稳定，改成弹窗内的单选列表：点一行即选中。
     select.innerHTML = quickRecordSources.length
       ? quickRecordSources.map((meal, index) => {
         const kcal = Math.round(Number(meal.calories ?? meal.totals?.calories ?? 0)) || 0;
-        return `<button type="button" class="quick-source-item${index === 0 ? ' is-selected' : ''}" data-index="${index}" role="radio" aria-checked="${index === 0}">`
+        return `<button type="button" class="quick-source-item${index === quickRecordSelected ? ' is-selected' : ''}" data-index="${index}" role="radio" aria-checked="${index === quickRecordSelected}">`
           + `<span class="quick-source-meta">${esc(meal.date || '')} ${esc(quickTypeLabel[meal.mealType] || '')}${meal.favorite === true ? ' · 收藏' : ''}</span>`
           + `<span class="quick-source-name">${esc(quickShortName(meal))}</span>`
           + (kcal ? `<span class="quick-source-kcal">${kcal} kcal</span>` : '')
@@ -405,7 +407,7 @@
     }
     $('#quick-record-date').value = activeDate;
     const quickTime = $('#quick-record-time'); if (quickTime) quickTime.value = nowClock();
-    setQuickRecordType(defaultMealTypeFor(nowClock()));
+    setQuickRecordType(preferred && preferred.mealType ? preferred.mealType : defaultMealTypeFor(nowClock()));
     $('#quick-record-scale').value = '1';
     $('#quick-record-text').value = '';
     feedback.textContent = quickRecordSources.length ? '' : '先记录一餐后，就可以在这里快速复制。';
@@ -608,6 +610,26 @@
       : '';
     container.innerHTML = html + toggle;
     $('#record-meals-toggle')?.addEventListener('click', () => {recordMealsExpanded = !recordMealsExpanded; renderRecordMeals(rows);});
+  }
+  function renderMealMemory() {
+    const box = $('#meal-memory');
+    if (!box) return;
+    const rows = typeof buildMealMemory === 'function' ? buildMealMemory(state.meals, 3) : [];
+    if (!rows.length) {box.hidden = true; box.innerHTML = ''; return;}
+    box.hidden = false;
+    const typeLabel = {breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐'};
+    box.innerHTML = `<div class="meal-memory-head"><span>常吃的一餐</span><small>先带出最近一次，确认份量再保存</small></div><div class="meal-memory-row">`
+      + rows.map(row => `<button type="button" class="meal-memory-card" data-meal-memory="${esc(row.id)}" aria-label="再记一次${esc(row.name)}，${row.count}次记录">`
+        + `<span class="meal-memory-name">${esc(row.name)}</span><span class="meal-memory-meta">${esc(typeLabel[row.mealType] || '')}${row.kcal !== null ? ' · ' + row.kcal + ' kcal' : ''}</span>`
+        + `<span class="meal-memory-count">吃过 ${row.count} 次${row.protein !== null ? ' · 蛋白 ' + fmt(row.protein, row.protein % 1 ? 1 : 0) + ' g' : ''}</span></button>`).join('')
+      + '</div>';
+    if (!box.dataset.bound) {
+      box.dataset.bound = '1';
+      box.addEventListener('click', event => {
+        const card = event.target.closest('[data-meal-memory]');
+        if (card) openQuickRecord(card.dataset.mealMemory);
+      });
+    }
   }
   /** Five-metric check for the selected day, plus the single action to take. */
   function renderDailyCheck() {

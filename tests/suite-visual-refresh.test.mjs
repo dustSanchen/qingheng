@@ -157,6 +157,16 @@ check('empty day never invents a training action when training is disabled', dec
 check('Today uses the deterministic decision core with status facts', app.includes('const decision = typeof buildTodayDecision === "function" ? buildTodayDecision({') && app.includes('...(model.reasons || []), ...todayStatusList()') && app.includes('evidence: [...new Set(evidence.filter(Boolean))]'));
 check('insight cards surface local data gaps without inventing confidence', app.includes('function insightGapSnapshot(training)') && app.includes('数据缺口：${esc(gaps.join') && app.includes('if (training) return [];'));
 check('replacing today via advice offers an undo that restores exercises and AI plan', app.includes('const previousExercises = Array.isArray(existing.exercises)') && app.includes('const previousPlan = typeof aiPlanStore === "function"') && app.includes('label: "撤销"') && app.includes('恢复替换前的训练') && app.includes('Array.isArray(previousPlan) ? previousPlan : []'));
+const mealMemorySource = fs.readFileSync('app/src/fragments/17-ui-meal-memory.fragment.js', 'utf8');
+const buildMealMemory = new Function('const stripQuickTag=v=>String(v||"").replace(/（快速记录）$/,"");\n' + mealMemorySource + '\nreturn buildMealMemory;')();
+const remembered = buildMealMemory([
+  {id: 'a1', name: '鸡蛋豆浆', date: '2026-12-10', mealTime: '08:00', calories: 320, protein: 20, mealType: 'breakfast'},
+  {id: 'a2', name: ' 鸡蛋豆浆（快速记录）', date: '2026-12-12', mealTime: '08:10', calories: 340, protein: 22, mealType: 'breakfast'},
+  {id: 'b1', name: '鸡胸肉沙拉', date: '2026-12-11', mealTime: '12:00', calories: 450, protein: 38, mealType: 'lunch', favorite: true},
+  {id: 'c1', name: '只吃一次', date: '2026-12-12', mealTime: '19:00', calories: 500, protein: 10, mealType: 'dinner'}
+], 3);
+check('meal memory groups repeated/favorite meals and ignores one-off dishes', remembered.length === 2 && remembered[0].name === '鸡蛋豆浆' && remembered[0].count === 2 && remembered[0].id === 'a2' && remembered[0].kcal === 340 && remembered[1].name === '鸡胸肉沙拉' && remembered[1].favorite === true, JSON.stringify(remembered));
+check('meal memory recall opens the quick record dialog preselected without direct writes', app.includes('renderMealMemory') && app.includes('data-meal-memory="${esc(row.id)}"') && app.includes('openQuickRecord(card.dataset.mealMemory)') && app.includes("const preferredKey = typeof preferredId === 'string' ? preferredId : '';") && app.includes('quickRecordSelected = preferred ? Math.max(0, merged.findIndex') && app.includes("setQuickRecordType(preferred && preferred.mealType ? preferred.mealType") && css.includes('.meal-memory-card{'));
 check('rest day cover is calm and writes nothing', app.includes('today-train-cover is-rest') && app.includes('今天休息') && !/data-plan-cta="1">[^<]*休息/.test(app));
 check('week strip cells expose a short kind and compact state', app.includes('<span class="week-kind">') && app.includes('day.slice(8)') && css.includes('.week-cell.is-today{border-color:var(--accent-line)') && css.includes('.week-cell.is-plan .week-kind'));
 check('long generation notes fold into one details block', app.includes('class="plan-generated-more"') && app.includes('计划说明 · 为什么这样排？') && app.indexOf('plan-generated-more') < app.indexOf('plan-generated-body') && !app.includes('thisWeekHtml + planQualityLine(plan) + planWhyBadgeHtml(plan)'));

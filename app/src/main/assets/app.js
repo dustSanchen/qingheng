@@ -2194,6 +2194,7 @@ function applyTrainingVisibility() {
     const recordMeals=[...state.meals].sort((a,b) => String(b.date).localeCompare(String(a.date)));
     renderTodayTimeline($('#today-meals'), meals);
     renderRecordMeals(favoriteOnlyMeals ? recordMeals.filter(row => row.favorite === true) : recordMeals);
+    if (typeof renderMealMemory === 'function') renderMealMemory();
     $('#settings-status').textContent = state.settings.apiConfigured === true ? '已配置 · 密钥不回传' : settingsKnown ? '未配置外部 API' : '配置状态未知';
     $('#estimate-mode').textContent = state.settings.apiConfigured === true ? '照片还需已启用视觉模型。' : settingsKnown ? '当前使用本地估算，不发送给外部模型；结果仍需手动检查确认。' : '尚未加载手机配置，请稍后重试。';
     renderChat();
@@ -2853,6 +2854,45 @@ function applyTrainingVisibility() {
       missing: [...new Set(missing.filter(Boolean))],
       confidence: missing.length >= 2 ? 'low' : missing.length === 1 ? 'partial' : 'high'
     };
+  }
+/* Fragment 17-ui-meal-memory -- pure personal meal-memory aggregation from local history.
+ * Repeated meals (or favorites) become one-tap recall cards; no new database or cloud profile. */
+  function buildMealMemory(meals, limit = 3) {
+    const list = Array.isArray(meals) ? meals : [];
+    const groups = new Map();
+    for (const meal of list) {
+      if (!meal || typeof meal !== 'object') continue;
+      let name = '';
+      try {name = typeof stripQuickTag === 'function' ? stripQuickTag(meal.name) : String(meal.name || '');} catch {name = String(meal.name || '');}
+      name = String(name || '').replace(/\s+/g, ' ').trim();
+      if (!name) continue;
+      const key = name.toLowerCase();
+      const date = String(meal.date || '');
+      const time = String(meal.mealTime || '');
+      const prev = groups.get(key);
+      if (!prev) {
+        groups.set(key, {key, name, count: 1, favorite: meal.favorite === true, latest: meal, lastDate: date, lastTime: time});
+        continue;
+      }
+      prev.count += 1;
+      prev.favorite = prev.favorite || meal.favorite === true;
+      const newer = date > prev.lastDate || (date === prev.lastDate && time >= prev.lastTime);
+      if (newer) {prev.latest = meal; prev.lastDate = date; prev.lastTime = time;}
+    }
+    return [...groups.values()]
+      .filter(row => row.count >= 2 || row.favorite)
+      .sort((a, b) => b.count - a.count || Number(b.favorite) - Number(a.favorite) || b.lastDate.localeCompare(a.lastDate))
+      .slice(0, Math.max(1, limit))
+      .map(row => {
+        const meal = row.latest || {};
+        const kcal = Number(meal.calories ?? meal.totals?.calories);
+        const protein = Number(meal.protein ?? meal.totals?.protein);
+        return {
+          id: meal.id ?? '', key: row.key, name: row.name, count: row.count, favorite: row.favorite,
+          mealType: meal.mealType || '', kcal: Number.isFinite(kcal) ? Math.round(kcal) : null,
+          protein: Number.isFinite(protein) ? Math.round(protein * 10) / 10 : null, lastDate: row.lastDate
+        };
+      });
   }
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
@@ -5266,8 +5306,9 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       $('#quick-record-form').addEventListener('submit', submitQuickRecord);
     }
   }
-  function openQuickRecord() {
+  function openQuickRecord(preferredId) {
     const root = $('#quick-record-dialog'), select = $('#quick-record-source'), feedback = $('#quick-record-feedback');
+    const preferredKey = typeof preferredId === 'string' ? preferredId : '';
     // 同一天可能有多餐：先按日期倒序，再按进餐时间倒序，否则同日的先后取决于存储顺序。
     const mealOrder = (meal) => String(meal.date || '') + ' ' + String(meal.mealTime || '');
     // 收藏的餐食优先出现在「复制哪一餐」里，再补最近 12 餐；同一条只出现一次。
@@ -5275,7 +5316,8 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       .sort((a, b) => mealOrder(b).localeCompare(mealOrder(a)));
     const recent = state.meals.slice().sort((a, b) => mealOrder(b).localeCompare(mealOrder(a))).slice(0, 12);
     const merged = [], seen = new Set();
-    for (const meal of [...favorites, ...recent]) {
+    const preferred = preferredKey ? state.meals.find(meal => meal && String(meal.id ?? '') === preferredKey) : null;
+    for (const meal of [preferred, ...favorites, ...recent].filter(Boolean)) {
       const key = meal.id ?? `${meal.date}|${meal.mealTime}|${meal.name}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -5302,12 +5344,12 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       const raw = stripQuickTag(String(meal.name || '未命名餐食')).replace(/\s+/g, ' ').trim() || '未命名餐食';
       return raw.length > 14 ? raw.slice(0, 14) + '…' : raw;
     };
-    quickRecordSelected = 0;
+    quickRecordSelected = preferred ? Math.max(0, merged.findIndex(meal => String(meal.id ?? '') === preferredKey)) : 0;
     // 原生 <select> 在这个弹层里选择体验不稳定，改成弹窗内的单选列表：点一行即选中。
     select.innerHTML = quickRecordSources.length
       ? quickRecordSources.map((meal, index) => {
         const kcal = Math.round(Number(meal.calories ?? meal.totals?.calories ?? 0)) || 0;
-        return `<button type="button" class="quick-source-item${index === 0 ? ' is-selected' : ''}" data-index="${index}" role="radio" aria-checked="${index === 0}">`
+        return `<button type="button" class="quick-source-item${index === quickRecordSelected ? ' is-selected' : ''}" data-index="${index}" role="radio" aria-checked="${index === quickRecordSelected}">`
           + `<span class="quick-source-meta">${esc(meal.date || '')} ${esc(quickTypeLabel[meal.mealType] || '')}${meal.favorite === true ? ' · 收藏' : ''}</span>`
           + `<span class="quick-source-name">${esc(quickShortName(meal))}</span>`
           + (kcal ? `<span class="quick-source-kcal">${kcal} kcal</span>` : '')
@@ -5329,7 +5371,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     }
     $('#quick-record-date').value = activeDate;
     const quickTime = $('#quick-record-time'); if (quickTime) quickTime.value = nowClock();
-    setQuickRecordType(defaultMealTypeFor(nowClock()));
+    setQuickRecordType(preferred && preferred.mealType ? preferred.mealType : defaultMealTypeFor(nowClock()));
     $('#quick-record-scale').value = '1';
     $('#quick-record-text').value = '';
     feedback.textContent = quickRecordSources.length ? '' : '先记录一餐后，就可以在这里快速复制。';
@@ -5532,6 +5574,26 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       : '';
     container.innerHTML = html + toggle;
     $('#record-meals-toggle')?.addEventListener('click', () => {recordMealsExpanded = !recordMealsExpanded; renderRecordMeals(rows);});
+  }
+  function renderMealMemory() {
+    const box = $('#meal-memory');
+    if (!box) return;
+    const rows = typeof buildMealMemory === 'function' ? buildMealMemory(state.meals, 3) : [];
+    if (!rows.length) {box.hidden = true; box.innerHTML = ''; return;}
+    box.hidden = false;
+    const typeLabel = {breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐'};
+    box.innerHTML = `<div class="meal-memory-head"><span>常吃的一餐</span><small>先带出最近一次，确认份量再保存</small></div><div class="meal-memory-row">`
+      + rows.map(row => `<button type="button" class="meal-memory-card" data-meal-memory="${esc(row.id)}" aria-label="再记一次${esc(row.name)}，${row.count}次记录">`
+        + `<span class="meal-memory-name">${esc(row.name)}</span><span class="meal-memory-meta">${esc(typeLabel[row.mealType] || '')}${row.kcal !== null ? ' · ' + row.kcal + ' kcal' : ''}</span>`
+        + `<span class="meal-memory-count">吃过 ${row.count} 次${row.protein !== null ? ' · 蛋白 ' + fmt(row.protein, row.protein % 1 ? 1 : 0) + ' g' : ''}</span></button>`).join('')
+      + '</div>';
+    if (!box.dataset.bound) {
+      box.dataset.bound = '1';
+      box.addEventListener('click', event => {
+        const card = event.target.closest('[data-meal-memory]');
+        if (card) openQuickRecord(card.dataset.mealMemory);
+      });
+    }
   }
   /** Five-metric check for the selected day, plus the single action to take. */
   function renderDailyCheck() {
@@ -11000,7 +11062,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.57';
+  const APP_VERSION = '1.5.58';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
