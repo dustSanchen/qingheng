@@ -133,7 +133,7 @@
     const lowNote='识别结果可能有偏差，请核对份量与克重；不确定的项按常见份量取中位值即可，不必刻意往高报。';
     $('#estimate-notes').innerHTML=[interval,oilNote,lowNote].concat(Array.isArray(view.notes)?view.notes:[]).map((note,index)=>`<li${index===0?' id="estimate-interval"':index===1?' id="estimate-oil-note"':''}>${esc(note)}</li>`).join('');
     $('#estimate-name').value=view.name || view.items.map(item=>item.name).join('、').slice(0,120);
-    $('#estimate-preview').hidden=false;
+    $('#estimate-preview').classList.add('draft-surface','draft-surface--meal'); $('#estimate-preview').hidden=false;
     feedback($('#preview-feedback'), view.editingId ? '正在编辑已保存餐食；保存后会更新原记录，不会新增一条。' : restored?'已恢复未确认的估算，请核对日期与克重后确认保存。':'请检查数据后确认保存。');
     renderOilLevel();
     updatePreviewTotals();

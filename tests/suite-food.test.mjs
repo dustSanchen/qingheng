@@ -857,7 +857,7 @@ assert.match(css, /\.list-row\{display:flex;align-items:flex-start;gap:12px;/, '
 assert.match(css, /button\.food-result\.list-row\{/, 'the food library uses the same row shell');
 assert.match(app, /class="meal-row list-row"/, 'meal and chat rows adopt the shared shell');
 assert.doesNotMatch(app, /class="food-result list-row"/, 'the food-library renderer is gone (1.4.46)');
-assert.equal((app.match(/class="meal-row list-row"/g) || []).length, 4, 'today, records, push history and today-advice all use it');
+assert.equal((app.match(/class="meal-row list-row/g) || []).length, 4, 'today, records, push history and today-advice all use it');
 assert.match(app, /role="listitem"/, 'rows keep list semantics');
 assert.match(html, /id="record-meals" role="list" aria-label=/, 'list containers keep accessible names');
 assert.match(html, /id="draft-list" role="list"/, 'the draft box is a list too');
@@ -1120,7 +1120,7 @@ check('entering a sub-page pushes history for the system back button', app.inclu
 check('restoring the tab ignores the sub-page', /function restoreTab\(\) \{\s*const fromHash = parseHash\(\)\.tab;/.test(app));
 check('hub summaries are refreshed from state', app.includes('function renderHub()') && app.includes('renderHub();'));
 check('the storage panel is driven by the new route', app.includes("api(remirror ? '/api/storage-remirror' : '/api/storage-status'"));
-check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.46'"));
+check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.47'"));
 check('the shown version matches the build script', (() => {
   const shown = /const APP_VERSION = '([0-9.]+)'/.exec(app);
   const built = /\$Version='([0-9.]+)'/.exec(fs.readFileSync('build.ps1', 'utf8'));
@@ -1148,7 +1148,7 @@ check('the receiver refuses a second reminder only after one was posted', alarm.
 check('the startup catch-up uses the single-slot decision', main.includes('String slot = AlarmScheduler.catchUpSlot(this);') && !main.includes('if (AlarmScheduler.missedToday(this, slot)) AlarmReceiver.catchUp(this, slot);'));
 check('the notification body is condensed for the shade', alarm.includes('private static final int NOTIFY_TEXT_LIMIT = 58;') && alarm.includes('static String condense(String text)'));
 check('condensing prefers a sentence ending inside the limit', alarm.includes('AdviceText.condensed(text, NOTIFY_TEXT_LIMIT)') && fs.readFileSync('app/src/main/java/cn/qingheng/health/AdviceText.java', 'utf8').includes("if (c == '。' || c == '！' || c == '？' || c == '；') { cut = i + 1; break; }"));
-check('the short text and the full text are both posted', push.includes('public static boolean post(Context context, String slot, String shortBody, String fullBody)') && push.includes('new Notification.BigTextStyle().bigText(expanded)') && alarm.includes('PushNotify.post(context, slot, condense(body), body)'));
+check('the conclusion and full text are both posted through the structured path', push.includes('public static boolean postStructured(') && push.includes('new Notification.BigTextStyle().bigText(expanded)') && alarm.includes('PushNotify.postStructured(context, slot, shown.verdict, shown.actions, body)'));
 check('the model is asked for a very short reply', prompts.includes('每条不超过 30 个汉字') && prompts.includes('actions'));
 check('a skip is written to the history', alarm.includes('static void recordSkip(Context context, String today, String slot)') && alarm.includes('本次提醒已跳过'));
 check('the app labels a skipped reminder', app.includes("row.source === 'skipped' ? '<span class=\"row-tag\">已跳过</span>'"));

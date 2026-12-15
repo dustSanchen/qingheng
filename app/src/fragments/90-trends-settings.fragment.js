@@ -189,7 +189,7 @@
       {key: 'training', label: '训练', headings: ['训练容量（渐进超负荷）']}
     ];
     const bar = document.createElement('div');
-    bar.className = 'segment-bar';
+    bar.className = 'segment-bar segment-bar--capsule';
     bar.id = 'trends-tabs';
     bar.setAttribute('role', 'tablist');
     bar.setAttribute('aria-label', '趋势分类');
@@ -231,6 +231,65 @@
       const button = event.target.closest('[data-trends-panel]');
       if (button) switchTrendPanel(button.dataset.trendsPanel);
     });
+    bar.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const buttons = $$('[data-trends-panel]', bar).filter(button => !button.hidden);
+      const current = buttons.indexOf(document.activeElement);
+      if (current < 0) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+        : (current + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+      buttons[next].focus();
+      switchTrendPanel(buttons[next].dataset.trendsPanel);
+    });
+    installTrendRangeCapsule();
+  }
+
+  function installTrendRangeCapsule() {
+    const select = $('#trend-range');
+    if (!select || $('#trend-range-capsules')) return;
+    const picker = select.closest('.range-picker') || select.parentElement;
+    if (!picker) return;
+    picker.classList.add('has-capsule');
+    const labels = {7: '7 天', 30: '30 天', 90: '90 天', all: '全部'};
+    const group = document.createElement('div');
+    group.id = 'trend-range-capsules';
+    group.className = 'capsule-segments';
+    group.setAttribute('role', 'radiogroup');
+    group.setAttribute('aria-label', '观察范围');
+    group.innerHTML = [...select.options].map(option => `<button type="button" class="capsule-segment" role="radio" data-range-value="${esc(option.value)}" aria-checked="false">${esc(labels[option.value] || option.textContent)}</button>`).join('');
+    picker.append(group);
+    const sync = () => {
+      const buttons = $$('.capsule-segment', group);
+      buttons.forEach(button => {
+        const active = button.dataset.rangeValue === select.value;
+        button.setAttribute('aria-checked', active ? 'true' : 'false');
+        button.classList.toggle('is-active', active);
+        button.tabIndex = active ? 0 : -1;
+      });
+      const index = Math.max(0, buttons.findIndex(button => button.classList.contains('is-active')));
+      group.style.setProperty('--seg-index', String(index));
+      group.style.setProperty('--seg-count', String(Math.max(1, buttons.length)));
+    };
+    group.addEventListener('click', event => {
+      const button = event.target.closest('[data-range-value]');
+      if (!button) return;
+      if (select.value !== button.dataset.rangeValue) {select.value = button.dataset.rangeValue; select.dispatchEvent(new Event('change', {bubbles:true}));}
+      sync();
+    });
+    group.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const buttons = $$('.capsule-segment', group);
+      const current = buttons.indexOf(document.activeElement);
+      if (current < 0) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+        : (current + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+      buttons[next].focus();
+      buttons[next].click();
+    });
+    select.addEventListener('change', sync);
+    sync();
   }
 
   function switchTrendPanel(key) {
@@ -245,6 +304,13 @@
       button.setAttribute('aria-selected', active ? 'true' : 'false');
       button.classList.toggle('active', active);
       if (button.dataset.trendsPanel === 'training') button.hidden = !trainingEnabled();
+    }
+    const bar = $('#trends-tabs');
+    if (bar) {
+      const visible = $$('[data-trends-panel]', bar).filter(button => !button.hidden);
+      const index = Math.max(0, visible.findIndex(button => button.dataset.trendsPanel === target));
+      bar.style.setProperty('--seg-index', String(index));
+      bar.style.setProperty('--seg-count', String(Math.max(1, visible.length)));
     }
     try { localStorage.setItem(TREND_PANEL_STORAGE, target); } catch {}
     if ($('#trend-panel-training')?.hidden !== false) { /* no-op, keeps the guard explicit */ }

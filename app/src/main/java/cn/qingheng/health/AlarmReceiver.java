@@ -109,15 +109,18 @@ public class AlarmReceiver extends BroadcastReceiver {
             }
         }
         String body;
+        AdviceText.Presentation shown;
         if (advice != null) {
             // The model answers with {"verdict","actions","actionItems"}; the notification must show
             // readable lines, never the raw JSON (reported 2026-11-29: the shade showed the object).
             body = AdviceText.plain(advice);
+            shown = AdviceText.presentation(advice);
         } else {
             // Never fabricate numbers and never imply the analysis succeeded.
             String reason = !hasData ? "今天还没有已记录的餐食，" : "未能完成分析，";
             if (failure != null) reason = failure;
             body = reason + "打开轻衡查看或记录今天的饮食。";
+            shown = AdviceText.presentation(body);
         }
         // One window, one reminder: if the other slot just fired, skip instead of stacking.
         if (AlarmScheduler.tooSoonAfterLastPost(context) && AlarmScheduler.postedToday(context)) {
@@ -129,7 +132,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         // can both prepare a message, but only the thread that claims the slot reaches notify().
         if (!AlarmScheduler.markRan(context, today, slot)) return;
         // The shade shows one short line; the full advice stays available on expand and in history.
-        if (!PushNotify.post(context, slot, condense(body), body)) {
+        if (!PushNotify.postStructured(context, slot, shown.verdict, shown.actions, body)) {
             AlarmScheduler.clearRan(context, today, slot);
             return;
         }
@@ -140,8 +143,13 @@ public class AlarmReceiver extends BroadcastReceiver {
         // Keep generated and fallback messages so the app can query them later.
         JSONArray history = new JSONArray();
         try { String saved = push.getString("adviceHistory", ""); if (!saved.isEmpty()) history = new JSONArray(saved); } catch (Exception ignored) { history = new JSONArray(); }
+        JSONArray presentationActions = new JSONArray();
+        for (String action : shown.actions) presentationActions.put(action);
+        JSONObject presentation = new JSONObject().put("version", 1)
+                .put("verdict", shown.verdict).put("actions", presentationActions);
         JSONObject record = new JSONObject().put("id", today + "-" + slot).put("date", today).put("slot", slot)
-                .put("createdAt", System.currentTimeMillis()).put("source", advice != null ? "api" : "fallback").put("message", body);
+                .put("createdAt", System.currentTimeMillis()).put("source", advice != null ? "api" : "fallback").put("message", body)
+                .put("presentation", presentation);
         JSONArray next = new JSONArray(); boolean replaced = false;
         for (int i = 0; i < history.length(); i++) { JSONObject oldRecord = history.optJSONObject(i); if (oldRecord == null) continue; if (record.getString("id").equals(oldRecord.optString("id"))) { next.put(record); replaced = true; } else next.put(oldRecord); }
         if (!replaced) next.put(record);

@@ -520,7 +520,7 @@ for (const name of ['copy', 'select', 'bookmark', 'trash', 'check', 'meal', 'gly
 }
 // Today quick-action chips carry the line-icon family, never emoji glyphs.
 for (const emoji of ['🍜', '🏋', '⚖', '📷', '＋ 记一餐']) assert(!app.includes(emoji), `quick chips must not use the glyph ${emoji}`);
-assert(/class="quick-chip-icon" aria-hidden="true">\$\{iconMarkup\(icon\)\}/.test(app), 'chips render icons through iconMarkup');
+assert(/class="quick-chip-icon" aria-hidden="true">\$\{uiIcon\(key\)\}/.test(app), 'chips render inline currentColor icons through uiIcon');
 assert(css.includes('.quick-chip .quick-chip-icon{'), 'chip icons are sized and tinted mint');
 assert(/class="hub-icon" aria-hidden="true"><svg /.test(html), 'the hub icons are inline SVG');
 assert(!/icon-(tip|copy|check)\.svg" alt/.test(html), 'no black currentColor icons remain in the hub');

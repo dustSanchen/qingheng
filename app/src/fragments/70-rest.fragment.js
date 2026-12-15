@@ -13,7 +13,7 @@
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.46';
+  const APP_VERSION = '1.5.47';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -111,6 +111,13 @@
     if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
   });
   $('#view-chat')?.addEventListener('click', event => {
+    const insightAction = event.target.closest('[data-insight-target]');
+    if (insightAction) {
+      event.preventDefault();
+      if (typeof openRecordTarget === 'function') openRecordTarget(insightAction.dataset.insightTarget);
+      uiHaptic('light');
+      return;
+    }
     const more = event.target.closest('[data-chat-more]');
     if (more) {event.preventDefault(); showEarlierChats(); return;}
     const toggle = event.target.closest('[data-chat-toggle]');
@@ -370,7 +377,7 @@
   }
   /** 默认休息秒数（没选具体动作、直接点药丸时用）；具体动作按 restSecondsFor 决定。 */
   const REST_SECONDS = 90;
-  let restLength = REST_SECONDS;
+  let restLength = REST_SECONDS, restWasRunning = false;
   const REST_RING_C = 2 * Math.PI * 11.5;
   /**
    * 组间休息时长按动作与目标给（证据见 docs/design/27-evidence-requirements.md）：
@@ -424,7 +431,7 @@
         osc.stop(now + delay + 0.4);
       });
       // 有振动马达就轻碰一下：健身房戴耳机时这是第二重提示。
-      if (navigator.vibrate) { try { navigator.vibrate(120); } catch { } }
+      if (!(typeof uiHaptic === 'function' && uiHaptic('done')) && navigator.vibrate) { try { navigator.vibrate(120); } catch { } }
       return true;
     } catch { return false; }
   }
@@ -458,6 +465,13 @@
       }
     }
     button.classList.toggle('is-running', left > 0);
+    button.classList.toggle('is-final', left > 0 && left <= 10);
+    if (left === 0 && restWasRunning) {
+      button.classList.add('is-done');
+      uiHaptic('done');
+      setTimeout(() => button.classList.remove('is-done'), 360);
+    }
+    restWasRunning = left > 0;
     button.setAttribute('aria-label', left > 0
       ? `组间休息还剩 ${Math.floor(left / 60)} 分 ${left % 60} 秒，点一下结束`
       : `开始 ${restLength} 秒组间休息`);
@@ -622,7 +636,11 @@ feedback(message,'数据已导入。'+report);
       .filter(row => row && (!useRange || ((!validDate(start) || String(row.date) >= start) && (!validDate(end) || String(row.date) <= end))))
       .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
     box.innerHTML = rows.length
-      ? rows.map(row => `<div class="meal-row list-row" role="listitem"><div class="row-body"><div class="row-head"><strong>${esc(row.date || '')}</strong><span class="row-tag">${esc(slotNames[row.slot] || row.slot || '')}</span>${row.source === 'api' ? '<span class="row-tag">外部模型</span>' : row.source === 'skipped' ? '<span class="row-tag">已跳过</span>' : '<span class="row-tag">提醒</span>'}</div><div class="answer">${answerHtml(row.message || '')}</div></div></div>`).join('')
+      ? rows.map(row => {
+        const view = advicePresentation(row);
+        const full = view.full && view.full !== view.verdict ? `<details class="suggestion-full"><summary>展开全文</summary><div class="answer">${answerHtml(view.full)}</div></details>` : '';
+        return `<article class="meal-row list-row suggestion-card" role="listitem"><div class="row-body"><header class="row-head suggestion-head"><strong>${esc(row.date || '')}</strong><span class="row-tag">${esc(slotNames[row.slot] || row.slot || '')}</span>${row.source === 'api' ? '<span class="row-tag">外部模型</span>' : row.source === 'skipped' ? '<span class="row-tag">已跳过</span>' : '<span class="row-tag">提醒</span>'}</header><p class="suggestion-verdict">${esc(view.verdict)}</p>${view.actions.length ? `<div class="suggestion-actions">${view.actions.map(action => `<span class="suggestion-action">${uiIcon('growth')}${esc(action)}</span>`).join('')}</div>` : ''}${full}</div></article>`;
+      }).join('')
       : empty(useRange ? '这个日期范围内没有保存的生活建议。' : '还没有保存的推送建议。开启每日推送后，早晚建议会保存在这里。');
   }
   const BODY_METRICS = [
@@ -693,9 +711,9 @@ feedback(message,'数据已导入。'+report);
       const box = $('#chat-training-draft');
       if (box) {
         box.hidden = false;
-        box.innerHTML = `<div class="card training-draft"><div class="card-heading"><h2>已写入${esc(DRAFT_KINDS[draft.kind] || '记录')}</h2><span class="tag">${esc(draft.date)}</span></div>`
-          + `<p>${esc(draftSummary(draft))}</p><p class="fine-print">30 秒内可撤销。</p>`
-          + `<div class="button-row"><button type="button" class="button subtle" data-draft-undo="1">撤销</button></div></div>`;
+        box.innerHTML = `<div class="card training-draft draft-surface is-saved" data-draft-kind="${esc(draft.kind || '')}"><header class="draft-head"><span class="draft-signature" aria-hidden="true">${uiIcon(draft.kind === 'weight' ? 'body' : draft.kind === 'training' ? 'training' : 'growth')}</span><h2>已写入${esc(DRAFT_KINDS[draft.kind] || '记录')}</h2><span class="tag draft-status">已保存</span></header>`
+          + `<p>${esc(draftSummary(draft))}</p><p class="fine-print">${esc(draft.date)} · 30 秒内可撤销。</p>`
+          + `<div class="draft-actions"><button type="button" class="button subtle" data-draft-undo="1">撤销</button></div></div>`;
       }
       await loadState({quiet: true});
       notice('已写入 ' + draft.date + ' 的' + (DRAFT_KINDS[draft.kind] || '记录') + '。');
@@ -732,4 +750,3 @@ feedback(message,'数据已导入。'+report);
    * 记录在上、习惯在下，只有一个连续的开合动作可做（点餐次），不再有第二次切换。
    */
   setupCollapsibleSections(); installDietModule(); installHealthConnectControls(); installBodyDataControls(); installTodayMoreMenu(); restoreConsent(); installExternalConsent(); installExactAlarmControl();
-

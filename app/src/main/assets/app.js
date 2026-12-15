@@ -274,6 +274,14 @@
     // 带动作的提示留久一点（20 s），否则用户还没点到按钮它就消失了。
     if (message) noticeTimer = setTimeout(hideNotice, noticeAction ? 20000 : 10000);
   };
+  function noticeInsight(model) {
+    if (!model || !model.text) return;
+    notice(`${model.tag || '首次洞察'} · ${model.text}`);
+    const node = $('#global-notice');
+    if (!node) return;
+    node.classList.add('is-insight');
+    setTimeout(() => node.classList.remove('is-insight'), 4200);
+  }
   $('#global-notice-action')?.addEventListener('click', () => {
     const action = noticeAction;
     hideNotice();
@@ -996,11 +1004,42 @@
       await loadState({quiet: true});
     }
   }
+  function firstRecordSnapshot(date) {
+    const meals = (state?.meals || []).filter(row => row && row.date === date);
+    const measures = (state?.measurements || []).filter(row => row && row.date === date);
+    const habits = (state?.habits || []).filter(row => row && row.date === date);
+    const habit = habits[0] || {};
+    const exercises = habits.reduce((sum, row) => sum + (Array.isArray(row.exercises) ? row.exercises.length : 0), 0);
+    const totals = meals.length && typeof totalsFor === 'function' ? totalsFor(meals) : null;
+    const profile = typeof effectiveProfileForDate === 'function' ? effectiveProfileForDate(date) : null;
+    return {
+      meals: meals.length, measures: measures.length, habits: habits.length, exercises,
+      proteinNow: totals ? number(totals.protein) : null,
+      proteinMin: profile ? number(profile.proteinMin) : null,
+      weight: number((measures[0] || {}).weight), sleep: number(habit.sleep), water: number(habit.water), steps: number(habit.steps),
+      date
+    };
+  }
+  function firstRecordTransition(before, after) {
+    if (!before || !after || before.date !== after.date) return null;
+    const today = after.date === localDate();
+    if (today && before.meals === 0 && after.meals > 0) return {...after, kind: 'meal'};
+    if (today && before.measures === 0 && after.measures > 0) return {...after, kind: 'weight'};
+    if (today && before.exercises === 0 && after.exercises > 0) return {...after, kind: 'training'};
+    if (today && before.habits === 0 && after.habits > 0) {
+      if (after.sleep !== null && after.sleep > 0) return {...after, kind: 'sleep'};
+      if (after.water !== null && after.water > 0) return {...after, kind: 'water'};
+    }
+    return null;
+  }
   async function loadState(options = {}) {    const revision = ++requestRevision;
+    window.__qinghengStatePending = true;
+    const firstBefore = loaded && !loadFailed ? firstRecordSnapshot(activeDate) : null;
     try {
       const data = await api('/api/state');
       if (!data || !data.profile || !Array.isArray(data.measurements) || !Array.isArray(data.meals) || !Array.isArray(data.habits)) throw new Error('手机本地数据结构不完整，请检查备份或重新打开应用。');
       if (revision !== requestRevision) return;
+      window.__qinghengStatePending = false;
       // /api/state carries records only. Replacing settings with {} here used to erase the
       // saved model config, which silently disabled photo analysis until the app restarted.
       const keptSettings = (state && typeof state.settings === 'object' && state.settings) || {};
@@ -1014,6 +1053,9 @@
       }
       render(); connection();
       renderUndatedMeals();
+      const firstAfter = firstRecordSnapshot(activeDate);
+      const firstTransition = firstRecordTransition(firstBefore, firstAfter);
+      if (firstTransition && firstTransition.date === localDate()) setTimeout(() => {try {noticeInsight(firstRecordInsightModel(firstTransition));} catch {}}, 0);
       if (!options.quiet) notice('');
       const repair = state.mealDateRepair;
       if (repair && number(repair.count) > 0) {
@@ -1031,7 +1073,7 @@
       // 一次性清掉旧版本把「AI 排今天」工具调用误存成问答的条目；只删这个固定开头的机器提示。
       setTimeout(() => { cleanupPlanChatEntries().catch(() => {}); }, 800);
       if (options.offerTargetAdjustment !== false) setTimeout(() => {maybeOfferTargetAdjustment().catch(() => {});}, 0);
-    } catch (error) {loaded = false; loadFailed = true; connection(); if (typeof showRenderError === 'function') showRenderError(error); notice(error.message,true); throw error;}
+    } catch (error) {window.__qinghengStatePending = false; loaded = false; loadFailed = true; connection(); if (typeof showRenderError === 'function') showRenderError(error); notice(error.message,true); throw error;}
   }
   // ---- Profile hub and its sub-pages -----------------------------------------------------------
   // "我的" is a list of entries; each one opens a sub-page under #profile/<name>. Everything stays
@@ -1109,14 +1151,15 @@
    */
   const STATE_BLOCK_KINDS = ['empty', 'loading', 'error', 'overflow', 'edge'];
   const STATE_BLOCK_GLYPH = {error: '!', overflow: '…', edge: '~'};
-  function stateBlock({kind = 'empty', title = '', body = '', action = null} = {}) {
+  function stateBlock({kind = 'empty', title = '', body = '', action = null, symbol = ''} = {}) {
     const k = STATE_BLOCK_KINDS.includes(kind) ? kind : 'empty';
     const role = k === 'error' ? ' role="alert"' : k === 'loading' ? ' role="status" aria-live="polite"' : '';
     const glyph = STATE_BLOCK_GLYPH[k] ? `<span class="state-block-icon" aria-hidden="true">${STATE_BLOCK_GLYPH[k]}</span>` : '';
+    const skeleton = k === 'loading' ? '<span class="state-block-skeleton" aria-hidden="true"><i></i><i></i><i></i></span>' : '';
     const button = action && action.label
       ? `<button type="button" class="text-button state-block-action"${action.go ? ` data-go="${esc(action.go)}"` : ''}${action.focus ? ` data-focus="${esc(action.focus)}"` : ''}>${esc(action.label)}</button>`
       : '';
-    return `<div class="state-block" data-kind="${k}"${role}>${glyph}${title ? `<p class="state-block-title">${esc(title)}</p>` : ''}${body ? `<p class="state-block-body">${esc(body)}</p>` : ''}${button}</div>`;
+    return `<div class="state-block" data-kind="${k}"${symbol ? ` data-symbol="${esc(symbol)}"` : ''}${role}>${glyph}${skeleton}${title ? `<p class="state-block-title">${esc(title)}</p>` : ''}${body ? `<p class="state-block-body">${esc(body)}</p>` : ''}${button}</div>`;
   }
   function latestField(records, key) {return records.find(record => number(record[key]) !== null);}
   function targetAdjustmentForDate(date = activeDate) {
@@ -1228,36 +1271,47 @@
     return items;
   }
   function renderTodayAction() {
-    const bar = $("#today-action");
-    if (!bar) return;
+    const text = $("#today-focus-text"), basis = $("#today-focus-basis"), more = $("#today-action-more");
+    if (!text) return;
     const items = todayActionItems();
-    const main = $("#today-action-main"), text = $("#today-action-text"), count = $("#today-action-count");
-    if (!items.length) {
-      // 没有缺口也不藏起来：退回一行安静的当日状态，位置固定，避免首屏高度来回跳。
-      bar.hidden = false;
-      bar.classList.remove("is-warn");
-      bar.dataset.target = "";
-      if (text) text.textContent = "今天没有要补的缺口，按计划走就好";
-      if (count) count.textContent = "";
-      if (main) main.disabled = false;
-      return;
+    let trained = false, hasFood = false, proteinNow = null, proteinMin = null;
+    try {
+      const meals = (state.meals || []).filter(meal => meal && meal.date === activeDate);
+      hasFood = meals.length > 0;
+      const totals = typeof totalsFor === "function" ? totalsFor(meals) : null;
+      proteinNow = totals ? number(totals.protein) : null;
+      const profile = typeof effectiveProfileForDate === "function" ? effectiveProfileForDate(activeDate) : null;
+      proteinMin = profile ? number(profile.proteinMin) : null;
+      const habit = (state.habits || []).find(row => row && row.date === activeDate);
+      trained = !!(habit && Array.isArray(habit.exercises) && habit.exercises.length);
+    } catch {}
+    const model = todayFocusModel({
+      agenda: items,
+      trained,
+      hasFood,
+      proteinNow,
+      proteinMin,
+      trainingEnabled: typeof trainingEnabled === "function" ? trainingEnabled() : false,
+      today: activeDate === localDate(),
+      reasons: todayStatusList().map(item => item.text)
+    });
+    text.textContent = model.conclusion;
+    const basisLines = [...model.reasons];
+    for (const id of ["#calorie-caption", "#calorie-basis"]) {
+      const line = $(id)?.textContent?.trim();
+      if (line && !basisLines.includes(line)) basisLines.push(line);
     }
-    if (todayActionCursor >= items.length) todayActionCursor = 0;
-    const item = items[todayActionCursor];
-    bar.hidden = false;
-    bar.classList.toggle("is-warn", item.tone === "warn");
-    bar.dataset.target = item.target || "";
-    if (text) {
-      text.textContent = item.label;
-      // 换条时轻微上浮淡入（180ms，reduced-motion 下由 CSS 关掉）。
-      text.classList.remove("is-swap");
-      void text.offsetWidth;
-      text.classList.add("is-swap");
-    }
-    if (count) count.textContent = items.length > 1 ? `${todayActionCursor + 1}/${items.length} ›` : "›";
-    bar.setAttribute("aria-label", items.length > 1
-      ? `下一步：${item.label}。右边可以看今天的状况，共 ${items.length} 条`
-      : `下一步：${item.label}`);
+    if (basis) basis.innerHTML = basisLines.slice(0, 5).map(line => `<p>${esc(line)}</p>`).join("") || '<p class="fine-print">记录还不多，先留下一笔，依据会跟着更新。</p>';
+    const count = $("#today-action-count");
+    if (count) count.textContent = items.length ? `${items.length} 条线索 ›` : "›";
+    if (more) more.setAttribute("aria-label", `今天的状况，${items.length ? items.length + " 条线索" : "暂无待补项"}`);
+    $$("#today-quick-actions .quick-chip").forEach(button => {
+      const primary = button.dataset.quickKey === model.primaryKey;
+      button.classList.toggle("quick-chip-primary", primary);
+      button.classList.toggle("is-primary", primary);
+      if (primary) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
+    });
   }
   /** 半屏「今天的状况」：状态轮播（手动翻，不自动转）+ 还要补的建议；只读，不改任何数据。 */
   function openDayBrief() {
@@ -1316,15 +1370,10 @@
   }
   let briefCursor = 0;
   function installTodayAction() {
-    const bar = $("#today-action");
-    if (!bar || bar.dataset.wired === "1") return;
-    bar.dataset.wired = "1";
-    $("#today-action-main")?.addEventListener("click", () => {
-      const target = bar.dataset.target;
-      if (!target) return;
-      if (typeof openRecordTarget === "function") openRecordTarget(target);
-    });
-    $("#today-action-more")?.addEventListener("click", openDayBrief);
+    const more = $("#today-action-more");
+    if (!more || more.dataset.wired === "1") return;
+    more.dataset.wired = "1";
+    more.addEventListener("click", openDayBrief);
     $("#brief-close")?.addEventListener("click", closeDayBrief);
     $("#day-brief-sheet")?.addEventListener("click", event => {
       if (event.target === $("#day-brief-sheet")) closeDayBrief();
@@ -1458,7 +1507,6 @@ function applyTrainingVisibility() {
       if (prefs) prefs.hidden = true;
     }
   }
-
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
   // ---------------------------------------------------------------------------------------------
@@ -1941,6 +1989,7 @@ function applyTrainingVisibility() {
    */
   // 可信度缓存键（只存内部；键名走常量，避免裸字面量散落）
   const INTAKE_CONFIDENCE_KEY = 'qingheng.intakeConfidence';
+  let lastEnergyValue = null;
   function renderBody() {
     arrangeEnergyCard();
     const count=state.meals.filter(row=>row.date===activeDate).length;
@@ -1993,7 +2042,14 @@ function applyTrainingVisibility() {
         trainingLine.textContent = '';
       }
     }
-    $('#calorie-value').textContent = fmt(totals.calories,0);
+    const energyText = fmt(totals.calories,0);
+    const energyNode = $('#calorie-value');
+    if (energyNode) energyNode.textContent = energyText;
+    const energyRing = $('#energy-ring');
+    if (energyRing && lastEnergyValue !== null && lastEnergyValue !== energyText) {
+      energyRing.classList.remove('is-settling'); void energyRing.offsetWidth; energyRing.classList.add('is-settling');
+    }
+    lastEnergyValue = energyText;
     // 没记饮食时把空环与宏量格收起来：一屏只留「还没记」和记一餐的入口，别用空数字占版面。
     const noFoodYet = !meals.length && totals.calories === null;
     const ringNode = $('#energy-ring'), macroNode = $('#macro-summary');
@@ -2220,7 +2276,7 @@ function applyTrainingVisibility() {
     const dayCount = document.createElement('span'); dayCount.textContent = '正在回答';
     dayHeader.appendChild(dayCount);
     const box = document.createElement('div');
-    box.className = 'meal-row list-row stream-row';
+    box.className = 'meal-row list-row stream-row is-streaming';
     box.setAttribute('role', 'listitem');
     box.innerHTML = '<div class="row-body"><div class="row-head"><strong></strong>'
       + `${hasImage ? '<span class="row-tag">含照片</span>' : ''}<span class="row-tag">正在回答</span></div>`
@@ -2231,7 +2287,7 @@ function applyTrainingVisibility() {
     log.prepend(box);
     log.prepend(dayHeader);
     // 回答长在页面下方：把日期行和气泡滚进视野，否则点了「提问」像没反应。
-    nextFrame(() => {if (dayHeader.isConnected) dayHeader.scrollIntoView({block: 'start', behavior: 'smooth'});});
+    nextFrame(() => {if (dayHeader.isConnected) {if (typeof uiScrollIntoView === 'function') uiScrollIntoView(dayHeader, {block: 'start'}); else dayHeader.scrollIntoView({block: 'start', behavior: 'auto'});}});
     const state = {box, dayHeader, text: '', renderedLength: 0, thinking: '', body: $('.stream-text', box),
       status: $('.stream-status', box), caret: $('.stream-caret', box), think: $('.stream-think', box),
       activeBlock: null, activeKind: '', started: false, frame: 0};
@@ -2354,6 +2410,7 @@ function applyTrainingVisibility() {
     clearTimeout(box.hint);
     if (box.status) box.status.hidden = true;
     if (box.caret) box.caret.hidden = true;
+    if (box.box?.classList?.remove) {box.box.classList.remove('is-streaming'); box.box.classList.add('is-complete');}
     box.finished = true;
   }
   function renderPush(push) {
@@ -2579,6 +2636,125 @@ function applyTrainingVisibility() {
         }
       }
     }).observe(document.body, {childList: true, subtree: true});
+  }
+/* Fragment 15-ui-refresh -- shared presentation helpers for the 42 visual refresh.
+ * Pure view models + tiny UI adapters only. No storage, no health formulas, no direct DOM queries. */
+  const UI_ICONS = {
+    meal: '<path d="M5 4v7a3 3 0 0 0 6 0V4M8 4v16M16.5 4c-1.6 2.4-2.2 4.8-1.4 7.2H17V4v16"/>',
+    training: '<path d="M6.5 8v8M17.5 8v8M3.5 10v4M20.5 10v4M6.5 12h11"/>',
+    body: '<rect x="5" y="3.5" width="14" height="17" rx="3"/><path d="M8.5 8.5a4 4 0 0 1 7 0M12 10.5v3"/>',
+    insight: '<path d="M4 12c1.3-1.2 2.1-3 2.6-5.4.7 3.1 2.4 5 5.4 5.4-3 .5-4.7 2.3-5.4 5.4C6.1 15 5.3 13.2 4 12Z"/><path d="M15.5 4.5c.4 1.7 1.3 2.6 3 3-1.7.4-2.6 1.3-3 3-.4-1.7-1.3-2.6-3-3 1.7-.4 2.6-1.3 3-3Z"/><circle cx="18.5" cy="16" r="1.2"/>',
+    evidence: '<path d="M6 3.5h9l3 3V20.5H6Z"/><path d="M15 3.5v3h3M9 11h6M9 14.5h6M9 18h3.5"/>',
+    calc: '<rect x="5" y="3.5" width="14" height="17" rx="3"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01M8.5 18h3.5"/>',
+    reminder: '<path d="M6 16.5c1.5-1.6 2.2-3.6 2.2-6a3.8 3.8 0 0 1 7.6 0c0 2.4.7 4.4 2.2 6Z"/><path d="M10 19a2 2 0 0 0 4 0M12 4v2"/>',
+    summary: '<path d="M5 6h14M5 10h14M5 14h9M5 18h6"/>',
+    growth: '<path d="M12 20v-7"/><path d="M12 13c-3.8 0-5.6-2.1-5.6-5.6 3.8 0 5.6 2.1 5.6 5.6ZM12 15c0-3.4 1.8-5.5 5.6-5.5 0 3.4-1.8 5.5-5.6 5.5Z"/>',
+    camera: '<path d="M4 8.5h3l1.4-2h7.2L17 8.5h3v10H4Z"/><circle cx="12" cy="13.5" r="3"/>',
+    gallery: '<rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="8.5" cy="9.5" r="1.3"/><path d="m5 17 4.5-4 3 2.8 2.5-2.2L20 18"/>',
+    mic: '<rect x="9" y="4" width="6" height="11" rx="3"/><path d="M6.5 12.5a5.5 5.5 0 0 0 11 0M12 18v3M9 21h6"/>',
+    send: '<path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/>'
+  };
+  function uiIcon(name, extraClass = '') {
+    const body = UI_ICONS[name] || '';
+    return `<svg class="ui-icon${extraClass ? ' ' + extraClass : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  }
+  function uiMotionAllowed() {
+    try { return !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches); }
+    catch { return true; }
+  }
+  function uiScrollBehavior() { return uiMotionAllowed() ? 'smooth' : 'auto'; }
+  function uiScrollIntoView(node, options = {}) {
+    if (!node || typeof node.scrollIntoView !== 'function') return;
+    node.scrollIntoView({...options, behavior: options.behavior === 'instant' ? 'auto' : uiScrollBehavior()});
+  }
+  function uiHaptic(kind = 'light') {
+    try {
+      const bridge = window.QinghengNative;
+      if (bridge && typeof bridge.haptic === 'function') return bridge.haptic(String(kind));
+    } catch {}
+    return false;
+  }
+  const FOCUS_ACTIONS = {
+    meal: {key: 'meal', label: '记一餐', icon: 'meal', target: 'meal-text'},
+    training: {key: 'training', label: '训练', icon: 'training', target: 'training-form'},
+    body: {key: 'body', label: '身体', icon: 'body', target: 'measurement-weight'}
+  };
+  /**
+   * Today focus is a view over already-decided facts: no new score and no health threshold lives here.
+   * Input: {proteinNow, proteinMin, trained, hasFood, agenda, trainingEnabled, today}
+   */
+  function todayFocusModel(input) {
+    const src = input || {};
+    const agenda = Array.isArray(src.agenda) ? src.agenda.filter(item => item && item.label) : [];
+    const target = String(agenda[0] && agenda[0].target || '');
+    const trainingAllowed = src.trainingEnabled !== false;
+    const proteinNow = Number.isFinite(Number(src.proteinNow)) && src.proteinNow !== null && src.proteinNow !== undefined ? Number(src.proteinNow) : null;
+    const proteinMin = Number.isFinite(Number(src.proteinMin)) && src.proteinMin !== null && src.proteinMin !== undefined ? Number(src.proteinMin) : null;
+    let conclusion = '';
+    let proteinGap = false;
+    if (proteinNow !== null && proteinMin !== null && proteinNow < proteinMin) {
+      const gap = Math.round(proteinMin - proteinNow);
+      if (gap > 0) {conclusion = `${src.trained ? '训练日 · ' : ''}蛋白还差 ${gap} g`; proteinGap = true;}
+    }
+    let primaryKey = 'meal';
+    if (!proteinGap) {
+      if (target === 'training-form' || target === 'ai-plan') primaryKey = 'training';
+      else if (/measurement|body|weight|habit-sleep/.test(target)) primaryKey = 'body';
+      if (primaryKey === 'training' && !trainingAllowed) primaryKey = 'meal';
+    }
+    if (!conclusion) {
+      if (src.today === false) conclusion = agenda[0] ? String(agenda[0].label) : '查看这一天的记录与建议。';
+      else if (agenda[0]) conclusion = String(agenda[0].label);
+      else if (src.hasFood === false) conclusion = '今天还没有记录 · 先记一餐，再谈缺口';
+      else if (src.trained) conclusion = '今天已训练 · 按计划补齐记录';
+      else conclusion = '今天没有要补的缺口，按计划走就好';
+    }
+    const actions = ['meal', trainingAllowed ? 'training' : '', 'body'].filter(Boolean).map(key => FOCUS_ACTIONS[key]);
+    return {
+      conclusion,
+      primaryKey,
+      actions,
+      reasons: [...new Set([...(Array.isArray(src.reasons) ? src.reasons : []), ...agenda.map(item => String(item.label))].map(x => String(x || '').trim()).filter(Boolean))]
+    };
+  }
+  /** First paragraph/sentence of an answer as the card conclusion. The raw text is never rewritten. */
+  function answerInsightModel(text, label = '观察') {
+    const raw = String(text ?? '');
+    const first = raw.replace(/\r/g, '').split(/\n\s*\n/).map(block => block.trim()).filter(Boolean)[0] || '';
+    const cleaned = first.split('\n')[0].replace(/^#{1,6}\s*/, '').replace(/^[-*•]\s*/, '').replace(/\*\*([^*]+)\*\*/g, '$1').trim();
+    const sentence = cleaned.split(/(?<=[。！？!?])/).map(part => part.trim()).filter(Boolean)[0] || cleaned;
+    const conclusion = sentence.length > 96 ? sentence.slice(0, 95).trim() + '…' : sentence;
+    return {label, conclusion: conclusion || '这条回答没有可读的摘要，展开可看全文。', full: raw};
+  }
+  /** Structured daily advice from the optional persisted presentation, else legacy plain lines. */
+  function advicePresentation(row) {
+    const src = row || {};
+    const raw = String(src.message || '').replace(/\r/g, '').trim();
+    const p = src.presentation;
+    let verdict = p && typeof p.verdict === 'string' ? p.verdict.trim() : '';
+    let actions = p && Array.isArray(p.actions) ? p.actions.map(x => String(x || '').trim()).filter(Boolean).slice(0, 2) : [];
+    if (!verdict) {
+      const lines = raw.split(/\n+/).map(line => line.trim()).filter(Boolean);
+      verdict = lines[0] || '';
+      actions = lines.slice(1, 3);
+    }
+    const full = raw || [verdict, ...actions].filter(Boolean).join('\n');
+    return {verdict: verdict || '今天还没有可读的建议。', actions, full};
+  }
+  /** Copy for the one-time first-record capsule. Missing targets stay missing; no difference is invented. */
+  function firstRecordInsightModel(input) {
+    const src = input || {};
+    const protein = Number.isFinite(Number(src.proteinNow)) && src.proteinNow !== null && src.proteinNow !== undefined ? Number(src.proteinNow) : null;
+    const min = Number.isFinite(Number(src.proteinMin)) && src.proteinMin !== null && src.proteinMin !== undefined ? Number(src.proteinMin) : null;
+    if (protein !== null && protein > 0) {
+      if (min !== null && min > protein) return {tag: '首次洞察', text: `已记录蛋白质 ${Math.round(protein)}g，今天还差 ${Math.round(min - protein)}g`};
+      return {tag: '首次洞察', text: `已记录蛋白质 ${Math.round(protein)}g，目标已记下`};
+    }
+    if (src.kind === 'weight' && Number.isFinite(Number(src.weight))) return {tag: '首次洞察', text: `已记录体重 ${Number(src.weight)} kg，趋势从这里开始`};
+    if (src.kind === 'sleep' && Number.isFinite(Number(src.sleep))) return {tag: '首次洞察', text: `已记录睡眠 ${Number(src.sleep)} 小时`};
+    if (src.kind === 'water' && Number.isFinite(Number(src.water))) return {tag: '首次洞察', text: `已记录饮水 ${Math.round(Number(src.water))} ml`};
+    if (src.kind === 'training') return {tag: '首次洞察', text: '已记录今天的训练，负荷趋势开始积累'};
+    return {tag: '首次洞察', text: '第一笔记录已保存，今天的画面会跟着数据变化'};
   }
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
@@ -2868,30 +3044,26 @@ function applyTrainingVisibility() {
   /** Place common actions below the calorie summary, in reach without covering page content. */
   function installTodayQuickActions() {
     const view = $('#view-today');
-    if (!view || $('#today-quick-actions')) return;
-    const energyCard = $('.energy-card', view);
-    if (!energyCard) return;
+    if (!view || $('#today-quick-actions')?.children.length) return;
     const row = document.createElement('div');
-    row.className = 'quick-actions';
     row.id = 'today-quick-actions';
+    row.className = 'quick-actions today-focus-actions';
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', '今日快捷操作');
+    const host = $('#today-focus', view);
+    const old = $('#today-quick-actions', view);
+    if (!host) return;
     row.innerHTML = [
-      ['icon-meal.svg', '记一餐', 'meal-text', 'quick-chip-primary'],
-      ['icon-glyph-training.svg', '训练', 'training-form', ''],
-      ['icon-glyph-balance.svg', '身体', 'measurement-weight', '']
-    ].filter(([, , focus]) => focus !== 'training-form' || trainingEnabled()).map(([icon, label, focus, className = '']) => `<button type="button" class="quick-chip ${className}" data-quick-focus="${focus}" data-quick-icon="${icon}"><span class="quick-chip-icon" aria-hidden="true">${iconMarkup(icon)}</span>${label}</button>`).join('');
-    // 动作组紧贴能量卡之下：先读数（环 → 宏量三列 → 补蛋白提示），再动作。
-    // 不放进卡里——卡内动作条会把一张卡切成两半；也没挂在宏量后面，空态时环与宏量都是 hidden，锚点会消失。
-    // 2026-11-22 第五轮：三个核心入口进卡，固定在能量环下方的黄金区；
-    // 不再靠 ⋯ 菜单承载主操作，低频的「显示指标」移到小习惯卡标题。
-    const anchor = $('.energy-body', energyCard);
-    if (anchor && anchor.parentElement === energyCard) anchor.after(row);
-    else energyCard.prepend(row);
+      ['meal', '记一餐', 'meal-text'],
+      ['training', '训练', 'training-form'],
+      ['body', '身体', 'measurement-weight']
+    ].filter(([key]) => key !== 'training' || trainingEnabled()).map(([key, label, focus]) => `<button type="button" class="quick-chip${key === 'meal' ? ' quick-chip-primary is-primary' : ''}" data-quick-key="${key}" data-quick-focus="${focus}" data-quick-icon="inline:${key}"${key === 'meal' ? ' aria-current="true"' : ''}><span class="quick-chip-icon" aria-hidden="true">${uiIcon(key)}</span><span class="quick-chip-label">${label}</span></button>`).join('');
+    if (old) old.replaceWith(row); else host.prepend(row);
 
     row.addEventListener('click', event => {
       const chip = event.target.closest('[data-quick-focus]');
       if (!chip) return;
+      uiHaptic('light');
       openRecordTarget(chip.dataset.quickFocus);
     });
   }
@@ -2913,7 +3085,11 @@ function applyTrainingVisibility() {
         .filter(row => row && String(row.date) === today)
         .sort((a, b) => (order[a.slot] ?? 9) - (order[b.slot] ?? 9) || Number(a.createdAt || 0) - Number(b.createdAt || 0));
       box.innerHTML = rows.length
-        ? rows.map(row => `<div class="meal-row list-row" role="listitem"><div class="row-body"><div class="row-head"><strong>${esc(slotNames[row.slot] || row.slot || '建议')}</strong><span class="row-tag">${row.source === 'api' ? '外部模型' : row.source === 'skipped' ? '已跳过' : '提醒'}</span><span class="row-date">${esc(String(row.date || ''))}</span></div><div class="answer">${answerHtml(row.message || '')}</div></div></div>`).join('')
+        ? rows.map(row => {
+          const view = advicePresentation(row);
+          const full = view.full && view.full !== view.verdict ? `<details class="suggestion-full"><summary>展开全文</summary><div class="answer">${answerHtml(view.full)}</div></details>` : '';
+          return `<article class="meal-row list-row suggestion-card" role="listitem"><header class="suggestion-head"><strong>${esc(slotNames[row.slot] || row.slot || '建议')}</strong><span class="row-tag">${row.source === 'api' ? '外部模型' : row.source === 'skipped' ? '已跳过' : '提醒'}</span><span class="row-date">${esc(String(row.date || ''))}</span></header><p class="suggestion-verdict">${esc(view.verdict)}</p>${view.actions.length ? `<div class="suggestion-actions">${view.actions.map(action => `<span class="suggestion-action">${uiIcon('growth')}${esc(action)}</span>`).join('')}</div>` : ''}${full}</article>`;
+        }).join('')
         : empty('今天还没有生成建议。开启每日推送后，07:30 与 20:30 的分析会出现在这里；也可以直接在问答页问一句。');
     } catch (error) {
       box.textContent = error.message;
@@ -2928,7 +3104,10 @@ function applyTrainingVisibility() {
   // when the platform has no in-app recogniser.
   const voice = {target:null, partial:'', active:false, retry:false, timer:null};
   const voiceBridge = () => window.QinghengNative || null;
-  const voiceInputFor = target => target === 'quick' ? $('#quick-record-text') : $('#meal-text');
+  const voiceInputFor = target => target === 'quick' ? $('#quick-record-text')
+    : target === 'chat' ? $('#chat-question')
+    : target === 'advice' ? $('#training-advice-input')
+    : $('#meal-text');
   function insertVoiceText(target, text) {
     const input = voiceInputFor(target), value = String(text || '').trim();
     if (!input || !value) return false;
@@ -2973,7 +3152,7 @@ function applyTrainingVisibility() {
   function openVoiceSheet(target) {
     const sheet = $('#voice-sheet');
     if (!sheet) return;
-    voice.target = target === 'quick' ? 'quick' : 'meal';
+    voice.target = ['quick','chat','advice'].includes(target) ? target : 'meal';
     voice.active = true; voice.partial = ''; voice.retry = false;
     sheet.hidden = false;
     beginListening();
@@ -4780,7 +4959,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     const lowNote='识别结果可能有偏差，请核对份量与克重；不确定的项按常见份量取中位值即可，不必刻意往高报。';
     $('#estimate-notes').innerHTML=[interval,oilNote,lowNote].concat(Array.isArray(view.notes)?view.notes:[]).map((note,index)=>`<li${index===0?' id="estimate-interval"':index===1?' id="estimate-oil-note"':''}>${esc(note)}</li>`).join('');
     $('#estimate-name').value=view.name || view.items.map(item=>item.name).join('、').slice(0,120);
-    $('#estimate-preview').hidden=false;
+    $('#estimate-preview').classList.add('draft-surface','draft-surface--meal'); $('#estimate-preview').hidden=false;
     feedback($('#preview-feedback'), view.editingId ? '正在编辑已保存餐食；保存后会更新原记录，不会新增一条。' : restored?'已恢复未确认的估算，请核对日期与克重后确认保存。':'请检查数据后确认保存。');
     renderOilLevel();
     updatePreviewTotals();
@@ -6131,6 +6310,12 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
   function renderTrends() {
     if (trendTooltipTimer) {clearTimeout(trendTooltipTimer); trendTooltipTimer = null;}
+    if (window.__qinghengStatePending) {
+      const headline = $('#trend-headline'); if (headline) headline.hidden = true;
+      $('#trend-stats').innerHTML = '';
+      $('#weight-chart').innerHTML = stateBlock({kind: 'loading', title: '正在整理趋势', body: '本机数据载入后会自动画出来。', symbol: 'ring'});
+      return;
+    }
     const range = $('#trend-range').value;
     const cutoff = range === 'all' ? -Infinity : dayTime(activeDate)-(Number(range)-1)*86400000;
     const records = state.measurements.filter(record => validDate(record.date) && record.date <= activeDate && dayTime(record.date)>=cutoff).sort((a,b) => a.date.localeCompare(b.date));
@@ -6144,7 +6329,8 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     if (!points.length) {
       const weekly = $('#trend-weekly');
       if (weekly) {weekly.hidden = true; weekly.textContent = '';}
-      $('#weight-chart').innerHTML = stateBlock({kind: 'empty', title: '记录第一笔体重', body: '趋势从这里开始；之后每次记录都会画进折线。'});
+      const headline = $('#trend-headline'); if (headline) {headline.hidden = true; headline.innerHTML = '';}
+      $('#weight-chart').innerHTML = stateBlock({kind: 'empty', title: '记录第一笔，趋势从这里开始', body: '之后每次称重都会画进这条折线；不需要先填满坐标轴。', symbol: 'leaf'});
       $('#trend-stats').innerHTML = '';
       return;
     }
@@ -6205,10 +6391,24 @@ const values = points.length<=7 ? points.map((item,i) => {
       const difference = previous === null ? '首笔记录' : `${Number(item.weight) - previous > 0 ? '+' : ''}${fmt(Number(item.weight) - previous)} kg`;
       return `<circle class="chart-hit-area" cx="${coords[index][0]}" cy="${coords[index][1]}" r="22" fill="currentColor" fill-opacity="0.001" data-trend-point="${index}" data-date="${esc(item.date)}" data-weight="${fmt(item.weight)}" data-delta="${esc(difference)}" tabindex="0" role="button" aria-label="查看 ${esc(item.date)} 体重 ${fmt(item.weight)} kg"/>`;
     }).join('');
-    $('#weight-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="group" aria-labelledby="chart-title chart-desc"><title id="chart-title">按真实日期绘制的体重趋势</title><desc id="chart-desc">${esc(points.map(item => `${item.date}：${fmt(item.weight)}公斤`).join('；'))}${weeklyNote ? `；${esc(weeklyNote)}` : ''}</desc><defs><linearGradient id="weight-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#a7c2a3" stop-opacity=".3"/><stop offset="100%" stop-color="#a7c2a3" stop-opacity=".015"/></linearGradient></defs>${grid}${targetBand}${points.length>1 ? `<path class="chart-area" d="${path} L${coords[coords.length-1][0]},${H-B} L${coords[0][0]},${H-B} Z"/><path class="chart-line" d="${path}"/>` : ''}${meanPath}${points.map((item,i) => `<circle class="chart-point" cx="${coords[i][0]}" cy="${coords[i][1]}" r="5"><title>${esc(item.date)} · ${fmt(item.weight)} kg</title></circle>`).join('')}${hitAreas}${values}${labels}</svg><p class="trend-point-tip" id="trend-point-tip" role="status" aria-live="polite" hidden></p>`;
+    $('#weight-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="group" aria-labelledby="chart-title chart-desc"><title id="chart-title">按真实日期绘制的体重趋势</title><desc id="chart-desc">${esc(points.map(item => `${item.date}：${fmt(item.weight)}公斤`).join('；'))}${weeklyNote ? `；${esc(weeklyNote)}` : ''}</desc><defs><linearGradient id="weight-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--chart-area-top)" stop-opacity=".3"/><stop offset="100%" stop-color="var(--chart-area-bottom)" stop-opacity=".015"/></linearGradient></defs>${grid}${targetBand}${points.length>1 ? `<path class="chart-area" d="${path} L${coords[coords.length-1][0]},${H-B} L${coords[0][0]},${H-B} Z"/><path class="chart-line" d="${path}"/>` : ''}${meanPath}${points.map((item,i) => `<circle class="chart-point" cx="${coords[i][0]}" cy="${coords[i][1]}" r="5"><title>${esc(item.date)} · ${fmt(item.weight)} kg</title></circle>`).join('')}${hitAreas}${values}${labels}</svg><p class="trend-point-tip" id="trend-point-tip" role="status" aria-live="polite" hidden></p>`;
+    const headline = $('#trend-headline');
+    if (headline) {
+      const prev = points.length > 1 ? Number(points[points.length - 2].weight) : null;
+      const latestDelta = prev === null ? null : Number(last.weight) - prev;
+      headline.hidden = false;
+      headline.innerHTML = `<span class="trend-latest"><strong>${fmt(last.weight)}</strong><small>kg</small></span><span class="trend-latest-meta">最新体重 · ${esc(last.date)}</span>${latestDelta === null ? '<span class="trend-delta-pill is-neutral">首次记录</span>' : `<span class="trend-delta-pill${Math.abs(latestDelta) < 0.05 ? ' is-neutral' : ''}">较上次 ${latestDelta > 0 ? '+' : ''}${fmt(latestDelta)} kg</span>`}`;
+    }
     $('#weight-chart').querySelectorAll('.chart-hit-area').forEach(hit => {
       hit.addEventListener('pointerup', () => showTrendPoint(hit));
       hit.addEventListener('keydown', event => {
+        if (['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) {
+          const hits = [...$('#weight-chart').querySelectorAll('.chart-hit-area')];
+          const index = hits.indexOf(hit);
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? hits.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + hits.length) % hits.length;
+          event.preventDefault(); hits[next].focus(); showTrendPoint(hits[next]); return;
+        }
+        if (event.key === 'Escape') {const tip=$('#trend-point-tip'); if(tip) tip.hidden=true; return;}
         if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
         showTrendPoint(hit);
@@ -6246,11 +6446,24 @@ const values = points.length<=7 ? points.map((item,i) => {
     if (!hit || !hit.hasAttribute('data-trend-point') || !tooltip) return;
     tooltip.textContent = `${hit.dataset.date} / ${hit.dataset.weight} kg / 差值 ${hit.dataset.delta}`;
     tooltip.hidden = false;
+    try {
+      const wrap = tooltip.closest('.chart-wrap').getBoundingClientRect();
+      const svg = hit.ownerSVGElement.getBoundingClientRect();
+      const cx = Number(hit.getAttribute('cx')), cy = Number(hit.getAttribute('cy'));
+      const x = svg.left - wrap.left + cx * svg.width / 330;
+      const y = svg.top - wrap.top + cy * svg.height / 215;
+      const left = Math.max(4, Math.min(wrap.width - tooltip.offsetWidth - 4, x - tooltip.offsetWidth / 2));
+      let top = y - tooltip.offsetHeight - 12;
+      if (top < 4) top = y + 14;
+      tooltip.style.left = left + 'px';
+      tooltip.style.top = top + 'px';
+      tooltip.style.right = 'auto';
+    } catch {}
     if (trendTooltipTimer) clearTimeout(trendTooltipTimer);
     trendTooltipTimer = setTimeout(() => {
       tooltip.hidden = true;
       trendTooltipTimer = null;
-    }, 3000);
+    }, 5000);
   }
   /**
    * The measurement row for a date. 同一天只该有一行：写之前先拿到它，
@@ -6261,7 +6474,6 @@ const values = points.length<=7 ? points.map((item,i) => {
     if (rows.length <= 1) return rows[0] || null;
     return rows.slice().sort((a, b) => JSON.stringify(b).length - JSON.stringify(a).length)[0];
   }
-
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
   // ---------------------------------------------------------------------------------------------
@@ -7573,9 +7785,10 @@ const values = points.length<=7 ? points.map((item,i) => {
           : '<p class="fine-print">信息齐全，确认后会写入当天的训练记录。</p>'
         : '<p class="fine-print">确认后会写入当天的记录；写错了可以在卡片上撤销。</p>';
     box.hidden = false;
-    box.innerHTML = `<div class="card training-draft"><div class="card-heading"><h2>${title}</h2><span class="tag">待确认</span></div>`
+    const draftIcon = ({weight:'body', sleep:'reminder', water:'growth', meal:'meal', training:'training', steps:'growth', plan:'summary'})[draft.kind] || 'summary';
+    box.innerHTML = `<div class="card training-draft draft-surface" data-draft-kind="${esc(draft.kind || '')}"><header class="draft-head"><span class="draft-signature" aria-hidden="true">${uiIcon(draftIcon)}</span><h2>${title}</h2><span class="tag draft-status">待确认</span></header>`
       + `<p><strong>${esc(draft.date)}</strong> · ${esc(draftSummary(draft))}</p>` + missing
-      + `<div class="button-row"><button type="button" class="button primary" data-draft-confirm="1">${isMeal ? '去确认餐食' : '写入记录'}</button>`
+      + `<div class="draft-actions"><button type="button" class="button primary" data-draft-confirm="1">${isMeal ? '去确认餐食' : '写入记录'}</button>`
       + `<button type="button" class="button subtle" data-draft-cancel="1">取消</button></div></div>`;
   }
 
@@ -8676,6 +8889,7 @@ const values = points.length<=7 ? points.map((item,i) => {
     button.disabled=true; feedback(message,'正在保存…');
     try {
       const payload=build(form); if (payload===null) return;
+      uiHaptic('medium');
       await api(path,payload);
       feedback(message,'已保存。');
       // 领域事件：今天页由 25-today-hub 订阅后按帧合并刷新，保存路径不再各自硬编码重画。
@@ -8785,7 +8999,6 @@ function metricIcon(label) {
   const markup = glyphs[label];
   return markup ? `<span class="metric-glyph">${markup}</span>` : '';
 }
-
 /**
  * 动作说明：AI 排出的动作点开名字要能看懂「练什么、注意什么」。
  *
@@ -10595,7 +10808,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.46';
+  const APP_VERSION = '1.5.47';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -10693,6 +10906,13 @@ function metricIcon(label) {
     if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
   });
   $('#view-chat')?.addEventListener('click', event => {
+    const insightAction = event.target.closest('[data-insight-target]');
+    if (insightAction) {
+      event.preventDefault();
+      if (typeof openRecordTarget === 'function') openRecordTarget(insightAction.dataset.insightTarget);
+      uiHaptic('light');
+      return;
+    }
     const more = event.target.closest('[data-chat-more]');
     if (more) {event.preventDefault(); showEarlierChats(); return;}
     const toggle = event.target.closest('[data-chat-toggle]');
@@ -10952,7 +11172,7 @@ function metricIcon(label) {
   }
   /** 默认休息秒数（没选具体动作、直接点药丸时用）；具体动作按 restSecondsFor 决定。 */
   const REST_SECONDS = 90;
-  let restLength = REST_SECONDS;
+  let restLength = REST_SECONDS, restWasRunning = false;
   const REST_RING_C = 2 * Math.PI * 11.5;
   /**
    * 组间休息时长按动作与目标给（证据见 docs/design/27-evidence-requirements.md）：
@@ -11006,7 +11226,7 @@ function metricIcon(label) {
         osc.stop(now + delay + 0.4);
       });
       // 有振动马达就轻碰一下：健身房戴耳机时这是第二重提示。
-      if (navigator.vibrate) { try { navigator.vibrate(120); } catch { } }
+      if (!(typeof uiHaptic === 'function' && uiHaptic('done')) && navigator.vibrate) { try { navigator.vibrate(120); } catch { } }
       return true;
     } catch { return false; }
   }
@@ -11040,6 +11260,13 @@ function metricIcon(label) {
       }
     }
     button.classList.toggle('is-running', left > 0);
+    button.classList.toggle('is-final', left > 0 && left <= 10);
+    if (left === 0 && restWasRunning) {
+      button.classList.add('is-done');
+      uiHaptic('done');
+      setTimeout(() => button.classList.remove('is-done'), 360);
+    }
+    restWasRunning = left > 0;
     button.setAttribute('aria-label', left > 0
       ? `组间休息还剩 ${Math.floor(left / 60)} 分 ${left % 60} 秒，点一下结束`
       : `开始 ${restLength} 秒组间休息`);
@@ -11204,7 +11431,11 @@ feedback(message,'数据已导入。'+report);
       .filter(row => row && (!useRange || ((!validDate(start) || String(row.date) >= start) && (!validDate(end) || String(row.date) <= end))))
       .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
     box.innerHTML = rows.length
-      ? rows.map(row => `<div class="meal-row list-row" role="listitem"><div class="row-body"><div class="row-head"><strong>${esc(row.date || '')}</strong><span class="row-tag">${esc(slotNames[row.slot] || row.slot || '')}</span>${row.source === 'api' ? '<span class="row-tag">外部模型</span>' : row.source === 'skipped' ? '<span class="row-tag">已跳过</span>' : '<span class="row-tag">提醒</span>'}</div><div class="answer">${answerHtml(row.message || '')}</div></div></div>`).join('')
+      ? rows.map(row => {
+        const view = advicePresentation(row);
+        const full = view.full && view.full !== view.verdict ? `<details class="suggestion-full"><summary>展开全文</summary><div class="answer">${answerHtml(view.full)}</div></details>` : '';
+        return `<article class="meal-row list-row suggestion-card" role="listitem"><div class="row-body"><header class="row-head suggestion-head"><strong>${esc(row.date || '')}</strong><span class="row-tag">${esc(slotNames[row.slot] || row.slot || '')}</span>${row.source === 'api' ? '<span class="row-tag">外部模型</span>' : row.source === 'skipped' ? '<span class="row-tag">已跳过</span>' : '<span class="row-tag">提醒</span>'}</header><p class="suggestion-verdict">${esc(view.verdict)}</p>${view.actions.length ? `<div class="suggestion-actions">${view.actions.map(action => `<span class="suggestion-action">${uiIcon('growth')}${esc(action)}</span>`).join('')}</div>` : ''}${full}</div></article>`;
+      }).join('')
       : empty(useRange ? '这个日期范围内没有保存的生活建议。' : '还没有保存的推送建议。开启每日推送后，早晚建议会保存在这里。');
   }
   const BODY_METRICS = [
@@ -11275,9 +11506,9 @@ feedback(message,'数据已导入。'+report);
       const box = $('#chat-training-draft');
       if (box) {
         box.hidden = false;
-        box.innerHTML = `<div class="card training-draft"><div class="card-heading"><h2>已写入${esc(DRAFT_KINDS[draft.kind] || '记录')}</h2><span class="tag">${esc(draft.date)}</span></div>`
-          + `<p>${esc(draftSummary(draft))}</p><p class="fine-print">30 秒内可撤销。</p>`
-          + `<div class="button-row"><button type="button" class="button subtle" data-draft-undo="1">撤销</button></div></div>`;
+        box.innerHTML = `<div class="card training-draft draft-surface is-saved" data-draft-kind="${esc(draft.kind || '')}"><header class="draft-head"><span class="draft-signature" aria-hidden="true">${uiIcon(draft.kind === 'weight' ? 'body' : draft.kind === 'training' ? 'training' : 'growth')}</span><h2>已写入${esc(DRAFT_KINDS[draft.kind] || '记录')}</h2><span class="tag draft-status">已保存</span></header>`
+          + `<p>${esc(draftSummary(draft))}</p><p class="fine-print">${esc(draft.date)} · 30 秒内可撤销。</p>`
+          + `<div class="draft-actions"><button type="button" class="button subtle" data-draft-undo="1">撤销</button></div></div>`;
       }
       await loadState({quiet: true});
       notice('已写入 ' + draft.date + ' 的' + (DRAFT_KINDS[draft.kind] || '记录') + '。');
@@ -11314,7 +11545,6 @@ feedback(message,'数据已导入。'+report);
    * 记录在上、习惯在下，只有一个连续的开合动作可做（点餐次），不再有第二次切换。
    */
   setupCollapsibleSections(); installDietModule(); installHealthConnectControls(); installBodyDataControls(); installTodayMoreMenu(); restoreConsent(); installExternalConsent(); installExactAlarmControl();
-
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
   // ---- Motion layer ----------------------------------------------------------------------------
@@ -11557,11 +11787,11 @@ feedback(message,'数据已导入。'+report);
     if (!box || !bar || bar.dataset.wired) return;
     bar.dataset.wired = '1';
     box.addEventListener('focus', () => setTimeout(() => {
-      if (bar.isConnected) bar.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+      if (bar.isConnected) uiScrollIntoView(bar, {block: 'nearest'});
     }, 320));
     if (trainingInput) trainingInput.addEventListener('focus', () => {
       const submit = trainingInput.closest('form')?.querySelector('button[type="submit"]');
-      if (submit) setTimeout(() => submit.scrollIntoView({block: 'nearest', behavior: 'smooth'}), 320);
+      if (submit) setTimeout(() => uiScrollIntoView(submit, {block: 'nearest'}), 320);
     });
   }
 
@@ -11690,6 +11920,68 @@ feedback(message,'数据已导入。'+report);
     const items = sources.map((item, index) => `<li><a href="${esc(item.url)}" target="_blank" rel="noreferrer">[${index + 1}] ${esc(String(item.title || item.url).slice(0, 90))}</a></li>`).join('');
     return `<details class="row-sources"><summary>来源 ${sources.length} 条</summary><ol>${items}</ol></details>`;
   }
+  /** Evidence is a snapshot of local records, never numbers guessed from the model's prose. */
+  function insightEvidenceSnapshot() {
+    const out = [];
+    try {
+      const meals = (state.meals || []).filter(meal => meal && meal.date === activeDate);
+      const totals = typeof totalsFor === 'function' ? totalsFor(meals) : null;
+      const profile = typeof effectiveProfileForDate === 'function' ? effectiveProfileForDate(activeDate) : null;
+      const proteinNow = totals ? number(totals.protein) : null;
+      const proteinMin = profile ? number(profile.proteinMin) : null;
+      const habit = (state.habits || []).find(row => row && row.date === activeDate);
+      const trained = !!(habit && Array.isArray(habit.exercises) && habit.exercises.length);
+      if (proteinNow !== null && proteinMin !== null) {
+        out.push(`蛋白 ${fmt(proteinNow, proteinNow % 1 ? 1 : 0)}/${fmt(proteinMin, 0)} g`);
+        if (proteinNow < proteinMin) out.push(`差 ${fmt(proteinMin - proteinNow, 0)} g`);
+      }
+      out.push(trained ? '训练日' : (meals.length ? '尚未训练' : '今天未记录饮食'));
+      if (meals.length) out.push(`已记 ${meals.length} 餐`);
+    } catch {}
+    return [...new Set(out)].slice(0, 3);
+  }
+  function insightLabelFor(answer) {
+    const text = String(answer || '');
+    if (/建议|可以|不妨|试试/.test(text)) return '建议';
+    if (/注意|警惕|提醒|风险/.test(text)) return '提醒';
+    return '观察';
+  }
+  function insightTodayAction() {
+    try {
+      const agenda = typeof todayActionItems === 'function' ? todayActionItems() : [];
+      const model = todayFocusModel({
+        agenda,
+        trained: false,
+        hasFood: (state.meals || []).some(meal => meal && meal.date === activeDate),
+        trainingEnabled: typeof trainingEnabled === 'function' ? trainingEnabled() : false,
+        today: activeDate === localDate()
+      });
+      return FOCUS_ACTIONS[model.primaryKey] || FOCUS_ACTIONS.meal;
+    } catch { return FOCUS_ACTIONS.meal; }
+  }
+  /**
+   * One shared answer presentation. `long` keeps the existing clamped-answer toggle contract.
+   */
+  function insightCardHtml(options = {}) {
+    const raw = String(options.answer || '');
+    const label = options.label || insightLabelFor(raw);
+    const model = answerInsightModel(raw, label);
+    const evidence = insightEvidenceSnapshot();
+    const action = options.action || insightTodayAction();
+    const actionHtml = options.hideAction ? '' : (action ? `<button type="button" class="insight-action" data-insight-target="${esc(action.target)}">${uiIcon(action.icon)}<span>${esc(action.label)}</span></button>` : '');
+    const long = options.long === true;
+    const expanded = options.expanded === true;
+    const remaining = raw.trim() !== model.conclusion && raw.trim().replace(/\s+/g, ' ') !== model.conclusion;
+    const full = long
+      ? `<div class="answer insight-full-answer${expanded ? '' : ' is-clamped'}">${answerHtml(raw)}</div><button type="button" class="row-toggle-inline" data-chat-toggle="${esc(options.id || '')}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? '收起' : '展开全文'}</button>`
+      : remaining ? `<details class="insight-more"><summary>查看完整回答</summary><div class="answer insight-full-answer">${answerHtml(raw)}</div></details>` : '';
+    return `<article class="insight-card" data-insight-card><header class="insight-head"><span class="insight-label">${uiIcon('insight')}${esc(label)}</span><span class="insight-snapshot">本机快照 · ${esc(activeDate)}</span></header>`
+      + `<p class="insight-conclusion">${esc(model.conclusion)}</p>`
+      + `${evidence.length ? `<div class="insight-evidence" aria-label="依据">${evidence.map(item => `<span class="insight-evidence-tag">${esc(item)}</span>`).join('')}</div>` : ''}`
+      + full
+      + `<footer class="insight-foot">${actionHtml}${options.extraFoot || ''}<span class="insight-source">${uiIcon('evidence')}外部模型生成 · 依据以上本机记录</span></footer>`
+      + `</article>${options.after || ''}`;
+  }
   /** Rows the user marked as unhelpful; mirrored into /api/prefs so a new phone keeps them. */
   const unhelpfulChats = (() => {
     try {const saved = JSON.parse(localStorage.getItem(CHAT_UNHELPFUL_KEY) || '[]'); return new Set(Array.isArray(saved) ? saved.map(String) : []);} catch {return new Set();}
@@ -11707,7 +11999,7 @@ feedback(message,'数据已导入。'+report);
     if (!row) {notice('找不到这条记录，可能已被清除。', true); return;}
     const box = $('#chat-question');
     if (box) {box.value = String(row.question || ''); box.focus();}
-    window.scrollTo({top: 0, behavior: 'smooth'});
+    window.scrollTo({top: 0, behavior: uiScrollBehavior()});
     if (typeof externalConsent === 'function' && externalConsent()) {await sendChat();}
     else notice('问题已填回输入框；到「我的 → 数据与关于」开启外部模型授权后点「提问」即可重新生成。');
   }
@@ -11851,9 +12143,7 @@ feedback(message,'数据已导入。'+report);
         + `${row.favorite === true ? `<span class="fav-badge" aria-label="已收藏"><span class="inline-icon" aria-hidden="true">${SVG_ICONS['icon-bookmark.svg']}</span></span>` : ''}`
         + `${tags ? `<span class="row-tag">${esc(tags)}</span>` : ''}`
         + `</div>`
-        + `<div class="answer${long && !expanded ? ' is-clamped' : ''}">${answerHtml(answer)}</div>`
-        + `${long ? `<button type="button" class="row-toggle-inline" data-chat-toggle="${esc(id)}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? '收起' : '展开全文'}</button>` : ''}`
-        + citationBlock(row)
+        + insightCardHtml({id, answer, expanded, long, after: citationBlock(row)})
         + `</div></div>`;
     }).join("")).join("") + moreButton : empty(chatQuery ? "没有匹配「" + chatQuery + "」的记录。" : (favoriteOnlyChats ? "还没有收藏的问答记录。长按一条记录即可收藏。" : (chatDayFilter ? chatDayFilter + " 没有问答记录。" : "还没有问答记录。有疑问时，问一句。")));
     if (log && streamExpandedAnswer?.row) {
@@ -11910,10 +12200,12 @@ feedback(message,'数据已导入。'+report);
     if (!last || !box) return;
     box.hidden = false;
     box.innerHTML = answerHtml(last.answer);
-    box.scrollIntoView({block: 'start', behavior: 'smooth'});
+    uiScrollIntoView(box, {block: 'start'});
   });
   let chatImage = null, chatImageVersion = 0, chatImageBusy = false;
+  let adviceImage = null, adviceImageVersion = 0, adviceImageBusy = false, advicePhotoMeta = photoMeta(null);
   function clearChatImage() {lastCaptureId='';chatPhotoMeta=photoMeta(null);chatImageVersion++;chatImage=null;chatImageBusy=false;$('#chat-image').value='';$('#chat-gallery').value='';$('#chat-image-preview').hidden=true;$('#chat-image-view').removeAttribute('src');}
+  function clearAdviceImage() {adviceImageVersion++;adviceImage=null;adviceImageBusy=false;advicePhotoMeta=photoMeta(null);for(const id of ['#advice-image','#advice-gallery']){const node=$(id);if(node)node.value='';}$('#advice-image-preview').hidden=true;$('#advice-image-view')?.removeAttribute('src');}
   $('#chat-image').addEventListener('change', async event => {
     const file = event.target.files[0], message = $('#chat-feedback');
     if (!file) {clearChatImage(); return;}
@@ -11932,15 +12224,40 @@ feedback(message,'数据已导入。'+report);
     } finally {if (revision === chatImageVersion) chatImageBusy = false;}
   });
   $('#chat-image-remove').addEventListener('click',()=>{clearChatImage();feedback($('#chat-feedback'),'已移除照片。');});
+  function bindAdviceImage(inputId, messageId) {
+    const input = $(inputId);
+    if (!input) return;
+    input.addEventListener('change', async event => {
+      const file = event.target.files[0], message = $(messageId);
+      if (!file) {clearAdviceImage(); return;}
+      const revision = ++adviceImageVersion;
+      adviceImage = null; adviceImageBusy = true;
+      feedback(message,'正在本地压缩照片…');
+      try {
+        const result = await compressImage(file);
+        if (revision !== adviceImageVersion) return;
+        adviceImage = result; advicePhotoMeta=photoMeta(null); showPhotoTime('advice',advicePhotoMeta);
+        $('#advice-image-view').src = result;
+        $('#advice-image-preview').hidden = false;
+        feedback(message,'照片已压缩为 JPEG，原始元数据不会上传。');
+      } catch (error) {
+        if (revision === adviceImageVersion) {clearAdviceImage(); feedback(message,error.message,true);}
+      } finally {if (revision === adviceImageVersion) adviceImageBusy = false;}
+    });
+  }
+  bindAdviceImage('#advice-image', '#training-advice-feedback');
+  bindAdviceImage('#advice-gallery', '#training-advice-feedback');
+  $('#advice-image-remove')?.addEventListener('click',()=>{clearAdviceImage();feedback($('#training-advice-feedback'),'已移除照片。');});
   // Tell the native layer which field opened the camera, so a recovered capture lands in the right place.
   const declareImageTarget = target => {try {const bridge = window.QinghengNative; if (bridge && typeof bridge.imageTarget === 'function') bridge.imageTarget(target);} catch {}};
   ['#meal-image','#meal-gallery'].forEach(id=>$(id).addEventListener('click',()=>declareImageTarget('meal')));
   ['#chat-image','#chat-gallery'].forEach(id=>$(id).addEventListener('click',()=>declareImageTarget('chat')));
+  ['#advice-image','#advice-gallery'].forEach(id=>$(id)?.addEventListener('click',()=>declareImageTarget('advice')));
   // The Android layer hands a capture back here when the page had to reload while the camera was open.
   window.__qinghengPendingImage = payload => {
     let parsed;
     try {parsed = typeof payload === 'string' ? JSON.parse(payload) : payload;} catch {return false;}
-    if (!parsed || !['chat','meal'].includes(parsed.target) || typeof parsed.data !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(parsed.data)) return false;
+    if (!parsed || !['chat','meal','advice'].includes(parsed.target) || typeof parsed.data !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(parsed.data)) return false;
     if (parsed.id && parsed.id === lastCaptureId) return true;
     if (parsed.target === 'chat') {
       chatImageVersion++; chatImageBusy = false; chatImage = parsed.data; chatPhotoMeta=photoMeta(parsed); showPhotoTime('chat',chatPhotoMeta);
@@ -11948,6 +12265,13 @@ feedback(message,'数据已导入。'+report);
       switchTab('chat');
       feedback($('#chat-feedback'),'照片已就绪，已压缩并移除元数据。');
       $('#chat-image-preview').scrollIntoView({block:'nearest',behavior:'auto'});
+    } else if (parsed.target === 'advice') {
+      adviceImageVersion++; adviceImageBusy = false; adviceImage = parsed.data; advicePhotoMeta=photoMeta(parsed); showPhotoTime('advice',advicePhotoMeta);
+      $('#advice-image-view').src = parsed.data; $('#advice-image-preview').hidden = false;
+      switchTab('chat');
+      document.querySelector('[data-chat-panel="training"]')?.click();
+      feedback($('#training-advice-feedback'),'照片已就绪，已压缩并移除元数据。');
+      $('#advice-image-preview').scrollIntoView({block:'nearest',behavior:'auto'});
     } else {
       syncCalendarDay(); imageVersion++; imageBusy = false; imageData = parsed.data; mealPhotoMeta=photoMeta(parsed); showPhotoTime('meal',mealPhotoMeta);
       $('#meal-image-preview').src = parsed.data; $('#image-preview').hidden = false;
@@ -11978,6 +12302,7 @@ feedback(message,'数据已导入。'+report);
     if (!navigator.onLine) {feedback(message,'当前离线；可先记录数据，联网后再问。',true); return;}
     // 同一时刻只跑一条 AI 流（见 80-ai-chat 的 claimAiChatStream）：两条会互相覆盖回调。
     if (typeof claimAiChatStream === 'function' && !claimAiChatStream('chat')) {feedback(message,'另一条 AI 请求还在进行，等它结束后再问。',true); return;}
+    uiHaptic('light');
     syncCalendarDay();
     const submittedImage = chatImage, submittedPhotoMeta = photoMeta(chatPhotoMeta), submittedDate = activeDate;
     button.disabled = true; feedback(message, submittedImage ? '正在上传照片并思考，请稍候…' : '正在思考，请稍候…');
@@ -12556,18 +12881,23 @@ feedback(message,'数据已导入。'+report);
     });
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      const question = input.value.trim();
+      const question = input.value.trim() || (adviceImage ? '结合这张照片给今天的训练建议。' : '');
+      if (adviceImageBusy) {feedback(feedbackBox, '照片还在压缩，请稍等一下。', true); return;}
       if (!question) {feedback(feedbackBox, '先写一句要问的训练问题。', true); return;}
       if (!externalConsent()) {feedback(feedbackBox, '请先到「我的 → 数据与关于」开启外部模型授权。', true); return;}
+      if (adviceImage && (state.settings.apiConfigured !== true || state.settings.visionEnabled !== true || !state.settings.visionModel)) {feedback(feedbackBox, '带照片提问需要已启用的视觉模型：请先在「我的 → AI 模型与密钥」配置。', true); return;}
+      if (!navigator.onLine) {feedback(feedbackBox, '当前离线；可先记录数据，联网后再问。', true); return;}
       if (typeof claimAiChatStream === 'function' && !claimAiChatStream('advice')) {feedback(feedbackBox, '另一条 AI 请求还在进行，等它结束后再问。', true); return;}
+      uiHaptic('light');
       feedback(feedbackBox, '正在生成…');
       const button = form.querySelector('button[type="submit"]');
       if (button) button.disabled = true;
+      const submittedImage = adviceImage, submittedPhotoMeta = photoMeta(advicePhotoMeta);
       // P0：部位与「排今天」同源。dayTemplateNote 在没有周计划时给空串，问题照原样发。
       const templateNote = typeof dayTemplateNote === 'function' ? dayTemplateNote(localDate()) : '';
       const questionWithNote = templateNote ? templateNote + '\n' + question : question;
       // 训练建议走流式，和问答页一样能看到「正在思考…」与逐字输出；不支持时退回一次性接口。
-      const payload = {question: questionWithNote, focus: 'training', date: localDate(), allowExternal: true, anchors: anchorSummary(), preferences: readPreferences(), webSearch: false, logToHistory: false};
+      const payload = {question: questionWithNote, focus: 'training', date: localDate(), allowExternal: true, anchors: anchorSummary(), preferences: readPreferences(), webSearch: false, logToHistory: false, ...(submittedImage ? {image: submittedImage, ...submittedPhotoMeta} : {})};
       try {
         let data = null;
         if (answerBox) {answerBox.hidden = false; answerBox.innerHTML = '';}
@@ -12581,12 +12911,18 @@ feedback(message,'数据已导入。'+report);
         if (!reply) throw new Error('模型没有返回可读的回答，请重试。');
         if (answerBox) {
           answerBox.hidden = false;
-          answerBox.innerHTML = answerHtml(reply)
-            + '<div class="button-row" id="training-advice-addrow"><button type="button" class="button subtle" id="training-advice-add">把回答里的动作加入今天的训练</button></div>';
+          answerBox.innerHTML = insightCardHtml({
+            answer: reply,
+            label: '训练建议',
+            long: false,
+            hideAction: true,
+            extraFoot: '<div class="button-row" id="training-advice-addrow"><button type="button" class="button subtle" id="training-advice-add">把回答里的动作加入今天的训练</button></div>'
+          });
           lastTrainingReply = reply;
           if (typeof saveLastTrainingAdvice === 'function') saveLastTrainingAdvice(question, reply);
           if (typeof renderLastChat === 'function') renderLastChat();
-          nextFrame(() => {if (answerBox.isConnected) answerBox.scrollIntoView({block: 'start', behavior: 'smooth'});});
+          clearAdviceImage();
+          nextFrame(() => {if (answerBox.isConnected) uiScrollIntoView(answerBox, {block: 'start'});});
           const addButton = $("#training-advice-add");
           if (addButton) addButton.addEventListener("click", async () => {
             const parsed = parseExercisesFromText(lastTrainingReply);
@@ -12653,7 +12989,6 @@ feedback(message,'数据已导入。'+report);
       draftKinds: () => Object.keys(DRAFT_KINDS)
     });
   }
-
 /* Fragment 90-trends-settings -- 趋势与设置层（2026-11-27 Phase 3，从 70-rest 迁入）
  * 趋势面板、外观皮肤、我的页抽屉、数据管理与偏好编辑。
  */
@@ -12845,7 +13180,7 @@ feedback(message,'数据已导入。'+report);
       {key: 'training', label: '训练', headings: ['训练容量（渐进超负荷）']}
     ];
     const bar = document.createElement('div');
-    bar.className = 'segment-bar';
+    bar.className = 'segment-bar segment-bar--capsule';
     bar.id = 'trends-tabs';
     bar.setAttribute('role', 'tablist');
     bar.setAttribute('aria-label', '趋势分类');
@@ -12887,6 +13222,65 @@ feedback(message,'数据已导入。'+report);
       const button = event.target.closest('[data-trends-panel]');
       if (button) switchTrendPanel(button.dataset.trendsPanel);
     });
+    bar.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const buttons = $$('[data-trends-panel]', bar).filter(button => !button.hidden);
+      const current = buttons.indexOf(document.activeElement);
+      if (current < 0) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+        : (current + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+      buttons[next].focus();
+      switchTrendPanel(buttons[next].dataset.trendsPanel);
+    });
+    installTrendRangeCapsule();
+  }
+
+  function installTrendRangeCapsule() {
+    const select = $('#trend-range');
+    if (!select || $('#trend-range-capsules')) return;
+    const picker = select.closest('.range-picker') || select.parentElement;
+    if (!picker) return;
+    picker.classList.add('has-capsule');
+    const labels = {7: '7 天', 30: '30 天', 90: '90 天', all: '全部'};
+    const group = document.createElement('div');
+    group.id = 'trend-range-capsules';
+    group.className = 'capsule-segments';
+    group.setAttribute('role', 'radiogroup');
+    group.setAttribute('aria-label', '观察范围');
+    group.innerHTML = [...select.options].map(option => `<button type="button" class="capsule-segment" role="radio" data-range-value="${esc(option.value)}" aria-checked="false">${esc(labels[option.value] || option.textContent)}</button>`).join('');
+    picker.append(group);
+    const sync = () => {
+      const buttons = $$('.capsule-segment', group);
+      buttons.forEach(button => {
+        const active = button.dataset.rangeValue === select.value;
+        button.setAttribute('aria-checked', active ? 'true' : 'false');
+        button.classList.toggle('is-active', active);
+        button.tabIndex = active ? 0 : -1;
+      });
+      const index = Math.max(0, buttons.findIndex(button => button.classList.contains('is-active')));
+      group.style.setProperty('--seg-index', String(index));
+      group.style.setProperty('--seg-count', String(Math.max(1, buttons.length)));
+    };
+    group.addEventListener('click', event => {
+      const button = event.target.closest('[data-range-value]');
+      if (!button) return;
+      if (select.value !== button.dataset.rangeValue) {select.value = button.dataset.rangeValue; select.dispatchEvent(new Event('change', {bubbles:true}));}
+      sync();
+    });
+    group.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const buttons = $$('.capsule-segment', group);
+      const current = buttons.indexOf(document.activeElement);
+      if (current < 0) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+        : (current + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+      buttons[next].focus();
+      buttons[next].click();
+    });
+    select.addEventListener('change', sync);
+    sync();
   }
 
   function switchTrendPanel(key) {
@@ -12901,6 +13295,13 @@ feedback(message,'数据已导入。'+report);
       button.setAttribute('aria-selected', active ? 'true' : 'false');
       button.classList.toggle('active', active);
       if (button.dataset.trendsPanel === 'training') button.hidden = !trainingEnabled();
+    }
+    const bar = $('#trends-tabs');
+    if (bar) {
+      const visible = $$('[data-trends-panel]', bar).filter(button => !button.hidden);
+      const index = Math.max(0, visible.findIndex(button => button.dataset.trendsPanel === target));
+      bar.style.setProperty('--seg-index', String(index));
+      bar.style.setProperty('--seg-count', String(Math.max(1, visible.length)));
     }
     try { localStorage.setItem(TREND_PANEL_STORAGE, target); } catch {}
     if ($('#trend-panel-training')?.hidden !== false) { /* no-op, keeps the guard explicit */ }

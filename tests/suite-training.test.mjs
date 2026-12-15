@@ -51,7 +51,7 @@ check('it has three presets', rest.includes("'今天练什么最划算？'") && 
 check('it uses the shared external consent', !html.includes('training-advice-consent') && rest.includes('externalConsent()'));
 check('the consent choice lives in settings', html.includes('id="settings-consent"') && html.includes('id="ob-allow"'));
 check('it asks the chat route for training focus', rest.includes("focus: 'training'"));
-check('the answer renders as rich text', rest.includes('answerBox.innerHTML = answerHtml(reply)'));
+check('the answer renders as an insight card over rich text', rest.includes('answerBox.innerHTML = insightCardHtml(') && rest.includes('answer: reply') && app.includes("answerHtml(raw)"));
 check('the native side narrows the prompt for training', main.includes('"training".equals(b.optString("focus", ""))') && main.includes('本次只回答训练安排'));
 
 // --- habits lose friction ---------------------------------------------------------------------------

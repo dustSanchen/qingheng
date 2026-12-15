@@ -1,0 +1,118 @@
+/** Doc 42 visual refresh: behaviour contracts for the shared presentation layer. */
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+
+let fail = 0;
+const check = (name, ok, detail = '') => {
+  console.log((ok ? 'PASS  ' : 'FAIL  ') + name + (detail ? '  -> ' + detail : ''));
+  if (!ok) fail++;
+};
+
+const helperSource = fs.readFileSync('app/src/fragments/15-ui-refresh.fragment.js', 'utf8').replace(/\r\n/g, '\n');
+const helpers = new Function(helperSource + '\nreturn {UI_ICONS,uiIcon,todayFocusModel,answerInsightModel,advicePresentation,firstRecordInsightModel,FOCUS_ACTIONS};')();
+const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
+const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
+const css = fs.readFileSync('app/src/main/assets/styles.css', 'utf8');
+
+// V1/V3 focus is a pure projection over existing facts and always offers one primary.
+let focus = helpers.todayFocusModel({proteinNow: 98, proteinMin: 140, trained: true, hasFood: true, agenda: [], trainingEnabled: true, today: true});
+check('focus names the protein gap as the conclusion', focus.conclusion === '训练日 · 蛋白还差 42 g', focus.conclusion);
+check('no agenda item falls back to a calm meal action', focus.primaryKey === 'meal' && focus.actions.length === 3);
+check('exactly one of three actions is marked primary', focus.actions.filter(item => item.key === focus.primaryKey).length === 1);
+focus = helpers.todayFocusModel({proteinNow: null, proteinMin: null, trained: false, hasFood: true, agenda: [{label: '补记午餐', target: 'meal-text'}], trainingEnabled: true, today: true});
+check('meal-target agenda maps to meal', focus.primaryKey === 'meal' && focus.conclusion === '补记午餐');
+focus = helpers.todayFocusModel({agenda: [{label: '下一餐补蛋白', target: 'ai-plan'}], trainingEnabled: true});
+check('legacy ai-plan target maps to an existing training action', focus.primaryKey === 'training');
+focus = helpers.todayFocusModel({agenda: [{label: '下一餐补蛋白', target: 'meal-text'}], trainingEnabled: false, hasFood: false, today: true});
+check('no-training profile never gets a training action', !focus.actions.some(item => item.key === 'training') && focus.actions.length === 2);
+focus = helpers.todayFocusModel({hasFood: false, trainingEnabled: false, today: true});
+check('an empty day gets a calm first-record conclusion', /先记一餐/.test(focus.conclusion));
+
+// V5 card: no invented numbers, no mutation of the full answer.
+const full = '先看今天的蛋白。\n\n目前还差 42 g，下一餐可以补一份蛋白。';
+const insight = helpers.answerInsightModel(full, '建议');
+check('insight conclusion is the first sentence', insight.conclusion === '先看今天的蛋白。', insight.conclusion);
+check('insight keeps the full answer unchanged', insight.full === full);
+const tableOnly = '| 项目 | 数值 |\n|---|---|\n| 蛋白 | 99.7 |';
+check('a non-prose answer still has a readable card label', helpers.answerInsightModel(tableOnly).conclusion.length > 0);
+check('evidence comes from a local snapshot, not parsed model prose', app.includes('function insightEvidenceSnapshot()') && app.includes('蛋白 ${fmt(proteinNow') && !app.includes('parseFloat(answer)'));
+check('insight output escapes model text', app.includes('<p class="insight-conclusion">${esc(model.conclusion)}</p>') && app.includes('${esc(item)}</span>'));
+check('an action is only an existing validated target button', app.includes('data-insight-target="${esc(action.target)}"') && app.includes('openRecordTarget(insightAction.dataset.insightTarget)'));
+check('sources only accept https and render through citationBlock', app.includes("item && typeof item.url === 'string' && /^https:\\/\\//.test(item.url)"));
+
+// V15/V5 stateful motion only.
+check('AI breathing exists only on the streaming row', css.includes('.stream-row.is-streaming .stream-answer::before') && css.includes('@keyframes aiBreath') && css.includes('.stream-row.is-complete .stream-answer::before{display:none}'));
+check('stream completion removes the active class', app.includes("box.box.classList.remove('is-streaming')") && app.includes("box.box.classList.add('is-complete')"));
+check('energy ring only settles on a changed value', app.includes('lastEnergyValue !== null && lastEnergyValue !== energyText') && !css.includes('.energy-ring{animation:'));
+check('reduced motion turns off new loops and transforms', css.includes('.stream-row.is-streaming .stream-answer::before,.state-block[data-kind="loading"]::before') && css.includes('.insight-action:active{transform:none}') && app.includes("matchMedia('(prefers-reduced-motion: reduce)')"));
+check('smooth scrolling is downgraded through one helper', app.includes("return uiMotionAllowed() ? 'smooth' : 'auto'") && app.includes('uiScrollIntoView(bar, {block: \'nearest\'})'));
+
+// V7/V16/V17/V19 tokens and scoped surface policy.
+for (const token of ['--radius-chip','--radius-field','--radius-ai','--radius-sheet','--surface-ai','--glow-ai','--dur-expressive','--ease-spring']) {
+  check('token declared: ' + token, new RegExp(token.replace(/[-]/g, '\\-') + '\\s*:').test(css));
+}
+check('AI gradient colors match doc 42', css.includes('--mint-1:#eef7ee;--sand-1:#f8f3e8;--mint-2:#e9f2ef') && css.includes('var(--mint-1) 0%,var(--sand-1) 55%,var(--mint-2) 100%'));
+check('ledger overrides AI surface without gradient', /\[data-skin="ledger"\]\{[\s\S]{0,450}--surface-ai:var\(--surface-soft\);--glow-ai:none/.test(css));
+check('paper static data cards lose shadow and radius', css.includes('[data-skin="paper"] #view-today .card,') && /background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important/.test(css));
+check('AI and draft surfaces reuse the scoped tokens', css.includes('.insight-card{') && css.includes('background:var(--surface-ai)') && css.includes('.card.training-draft.draft-surface,#estimate-preview.draft-surface{'));
+check('page title, AI conclusion and tabular numbers are tokenised', css.includes('--text-page:31px') && css.includes('--text-ai:15.5px') && css.includes('font-variant-numeric:tabular-nums'));
+check('primary buttons are solid accent with a light top highlight', css.includes('.button.primary{background-image:linear-gradient(180deg') && css.includes('min-height:48px'));
+check('clear controls keep low visual weight with a 44px target', css.includes('.metric-clear,.habit-clear{display:inline-flex') && css.includes('min-height:44px;min-width:44px'));
+
+// V4 composer parity and native target whitelist.
+check('both composers have camera, gallery and voice capsules', (html.match(/data-voice-target="chat"/g) || []).length === 1 && (html.match(/data-voice-target="advice"/g) || []).length === 1 && html.includes('for="advice-image"') && html.includes('for="advice-gallery"'));
+check('both send controls are 44px round in the shared stylesheet', css.includes('#view-chat .chat-attach-button{display:grid;place-items:center;width:44px') && css.includes('#view-chat .chat-send-button{display:grid;place-items:center;width:44px'));
+check('voice targets map to the two AI inputs', app.includes("target === 'chat' ? $('#chat-question')") && app.includes("target === 'advice' ? $('#training-advice-input')"));
+check('advice image sends through the existing stream payload', app.includes("...(submittedImage ? {image: submittedImage, ...submittedPhotoMeta} : {})") && app.includes('bindAdviceImage(\'#advice-image\''));
+check('single-stream guard still surrounds both AI paths', (app.match(/claimAiChatStream\(/g) || []).length >= 4);
+
+// V6 drafts, V12 timer, V14 first-record capsule.
+check('draft cards have signature, surface and explicit statuses', app.includes('class="card training-draft draft-surface"') && app.includes('draft-signature') && app.includes('draft-signature') && app.includes('>已保存</span>'));
+check('rest timer has running glow, final pulse and done contraction', css.includes('.rest-pill.is-running{') && css.includes('.rest-pill.is-final .rest-ring{animation:restPulse') && css.includes('.rest-pill.is-done .rest-ring{animation:restContract') && app.includes("button.classList.toggle('is-final'"));
+check('first-record capsule only appears on a zero-to-one transition', app.includes('before.meals === 0 && after.meals > 0') && app.includes('before.measures === 0 && after.measures > 0') && app.includes('before.exercises === 0 && after.exercises > 0'));
+let first = helpers.firstRecordInsightModel({proteinNow: 32, proteinMin: 140, kind: 'meal'});
+check('first insight uses real local totals', first.text === '已记录蛋白质 32g，今天还差 108g', first.text);
+first = helpers.firstRecordInsightModel({proteinNow: 32, proteinMin: null, kind: 'meal'});
+check('missing target does not invent a difference', !/还差/.test(first.text) && /32g/.test(first.text), first.text);
+first = helpers.firstRecordInsightModel({proteinNow: null, kind: 'weight', weight: 64.2});
+check('weight first record copy stays factual', first.text === '已记录体重 64.2 kg，趋势从这里开始');
+
+// V8/V9 trends.
+check('trend headline shows latest value and delta capsule', app.includes('trend-latest') && app.includes('trend-delta-pill') && app.includes('较上次 ${latestDelta > 0') && app.includes('最新体重 · '));
+check('trend empty state is symbolised and has no extra entry', app.includes("title: '记录第一笔，趋势从这里开始'") && app.includes("symbol: 'leaf'") && !app.includes("action: {label: '去记录体重'"));
+check('trend loading only reacts to a real pending fetch', app.includes('if (window.__qinghengStatePending)') && app.includes('stateBlock({kind: \'loading\'') && app.includes('window.__qinghengStatePending = true'));
+check('trend tooltip is anchored near the point with bounds', app.includes("tooltip.style.left = left + 'px'") && app.includes('if (top < 4) top = y + 14') && css.includes('.trend-point-tip{position:absolute;top:auto'));
+check('trend segments expose sliding capsule geometry', css.includes('.capsule-segments::before') && app.includes("bar.className = 'segment-bar segment-bar--capsule'") && app.includes("group.className = 'capsule-segments'"));
+check('trend keyboard supports per-point arrows and Home/End', app.includes("['ArrowLeft','ArrowRight','Home','End']") && app.includes("hits[next].focus(); showTrendPoint(hits[next])"));
+
+// V10–V14.
+check('record input islands are paper-scoped', css.includes('[data-skin="paper"] #view-records .metric-card{') && css.includes('[data-skin="paper"] #view-records .habit-row{'));
+check('profile icon tiles are 40px with 14px radius and alternating tones', css.includes('.hub-icon{border-radius:14px') && css.includes('.hub-row:nth-child(even) .hub-icon{background:var(--sand-soft)'));
+check('three empty-state symbols are mapped', css.includes('[data-symbol="ring"]') && css.includes('[data-symbol="balance"]') && css.includes('[data-symbol="leaf"]'));
+check('onboarding uses the signature symbols', css.includes('.onboarding-step[data-step="1"]::before') && css.includes('.onboarding-step[data-step="3"]::before'));
+check('rest completion uses the haptic bridge and keeps one fallback', app.includes("uiHaptic('done')") && app.includes('navigator.vibrate(120)'));
+
+// V18 seven inline AI icon roles are present.
+for (const name of ['insight','evidence','calc','reminder','summary','growth']) check('AI icon: ' + name, Object.prototype.hasOwnProperty.call(helpers.UI_ICONS, name) && helpers.uiIcon(name).includes('stroke-width="1.5"'));
+
+// V21 structured daily advice: additive native field + legacy fallback + escaped rendering.
+const adviceText = fs.readFileSync('app/src/main/java/cn/qingheng/health/AdviceText.java', 'utf8');
+const alarm = fs.readFileSync('app/src/main/java/cn/qingheng/health/AlarmReceiver.java', 'utf8');
+const push = fs.readFileSync('app/src/main/java/cn/qingheng/health/PushNotify.java', 'utf8');
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+check('native structured parser caps actions and keeps legacy API', adviceText.includes('public static final class Presentation') && adviceText.includes('public static Presentation presentation(String reply)') && adviceText.includes('public static List<String> messages(String reply)'));
+check('alarm stores message and optional presentation side by side', alarm.includes('put("presentation"') && alarm.includes('"version", 1') && alarm.includes('"verdict"') && alarm.includes('"actions"') && alarm.includes('body = AdviceText.plain(advice)'));
+check('structured notification preserves BigText and legacy overload', push.includes('postStructured(') && push.includes('new Notification.BigTextStyle().bigText(expanded)') && push.includes('public static boolean post(Context context, String slot, String shortBody, String fullBody)'));
+check('structured notification never persists actionItems or writes data', !alarm.includes('put("actionItems"') && !push.includes('startService') && !push.includes('performClick'));
+check('native haptic bridge has no vibrator permission', main.includes('@JavascriptInterface public boolean haptic(String kind)') && main.includes('performHapticFeedback') && !fs.readFileSync('app/src/main/AndroidManifest.xml', 'utf8').includes('android.permission.VIBRATE'));
+check('native image/voice whitelists accept advice without dropping legacy targets', main.includes('safeImageTarget') && main.includes('safeVoiceTarget') && main.includes('"advice"') && main.includes('"chat"'));
+const modern = helpers.advicePresentation({message: '旧文本', presentation: {version: 1, verdict: '结论', actions: ['行动一', '行动二', '多余']}});
+check('native presentation wins when present and caps two actions', modern.verdict === '结论' && modern.actions.length === 2 && modern.actions[1] === '行动二');
+let legacy = helpers.advicePresentation({message: '结论。\n行动一\n行动二\n多余'});
+check('legacy push history falls back to line parsing', legacy.verdict === '结论。' && legacy.actions.length === 2);
+check('advice card escapes verdict and actions', app.includes('<p class="suggestion-verdict">${esc(view.verdict)}</p>') && app.includes('${esc(action)}</span>'));
+check('push cards are rendered in Today advice and history', app.includes("rows.map(row => {\n          const view = advicePresentation(row);") && app.includes("const view = advicePresentation(row);"));
+
+const total = fail;
+console.log('FAIL total: ' + total);
+process.exit(total ? 1 : 0);

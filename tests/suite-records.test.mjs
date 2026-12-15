@@ -78,7 +78,7 @@ check('energy summary keeps a responsive two-column layout', css.includes('.ener
 // 2026-11-18：首页「拍照」胶囊删除——「记一餐」那张卡里本来就有添加照片，重复一步。
 for (const label of ['记一餐', '训练', '身体']) check(`chip: ${label}`, app.includes(label));
 check('no camera chip on today', !app.includes("['icon-glyph-camera.svg', '拍照', 'photo']"));
-check('only 记一餐 keeps the primary chip weight', app.includes("['icon-meal.svg', '记一餐', 'meal-text', 'quick-chip-primary']") && !app.includes('quickPrimaryFocus'));
+check('one state-driven primary chip carries solid weight', app.includes("['meal', '记一餐', 'meal-text']") && app.includes('button.dataset.quickKey === model.primaryKey') && app.includes('quick-chip-primary is-primary'));
 check('chips route through the shared record target', app.includes('function openRecordTarget(target, options = {})') && app.includes('openRecordTarget(chip.dataset.quickFocus)'));
 check('the photo entry stays on the meal card', html.includes('id="photo-add"') && html.includes('id="photo-sheet"'));
 check('the training chip scrolls without focusing', app.includes("flashTarget(form.closest('.card'))") && app.includes("revealField(focus, {focus: false, block: 'start'});"));
@@ -132,7 +132,7 @@ check('quick record meal type is an in-dialog chip row, not a native select', ap
 check('today records empty state does not add a dashed inner frame', css.includes('#today-records-card .empty-state.is-empty{border:0;border-radius:0}'));
 
 // --- styles ---------------------------------------------------------------------------------------------
-check('the three core actions sit inside the card, above the suggestion stream', app.includes("anchor.after(row)") && !app.includes('energyCard.after(row)') && css.includes('.quick-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))') && !css.includes('.quick-actions{position:fixed'));
+check('the three core actions live in the Today focus before any data card', app.includes('if (old) old.replaceWith(row); else host.prepend(row);') && html.indexOf('id="today-focus"') < html.indexOf('class="card energy-card"') && css.includes('.quick-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))') && !css.includes('.quick-actions{position:fixed'));
 check('quick action targets stay at least 44px with 8px gaps', css.includes('gap:8px') && css.includes('min-height:52px'));
 check('bottom navigation keeps 52px targets and 8px spacing', /\.bottom-nav button\{[^}]*min-height:52px/.test(css) && /\.bottom-nav\{[^}]*gap:8px/.test(css));
 check('record and trend tabs keep 44px targets and 8px spacing', /\.segment-bar\{[^}]*gap:8px/.test(css) && /\.segment\{[^}]*min-height:44px/.test(css));
@@ -202,7 +202,7 @@ check('jumps pick the owning segment', app.includes('function recordPanelForFiel
 check('reveal switches before focusing', /switchRecordPanel\(recordPanelForField\(id\)\);/.test(app));
 check('the sleep chip lands in the body segment', app.includes("addSecondary({id: 'sleep', kind: 'sleep', label: '补睡眠', target: 'habit-sleep'})") && app.includes("['habit-sleep', 'habit-steps', 'habit-form', 'measurement-weight', 'measurement-form']"));
 check('a no-training profile never opens an empty records page', app.includes("if (target === 'training' && !trainingEnabled()) target = 'food';"));
-check('the training quick chip is hidden without a plan', app.includes(".filter(([, , focus]) => focus !== 'training-form' || trainingEnabled())"));
+check('the training quick chip is hidden without a plan', app.includes(".filter(([key]) => key !== 'training' || trainingEnabled())"));
 check('body composition is not hidden with training', read('app/src/main/assets/index.html').includes('id="body-comp-card"') && app.includes("headings: ['体重变化', '上周回看', '身体成分对照', '身体记录明细']"));
 check('the bar is sticky and styled', css.includes('.segment-bar{position:sticky') && css.includes('.segment[aria-selected="true"]'));
 check('both skins share the hairline segment bar', css.includes('#view-records .segment-bar,#view-trends .segment-bar{border:0;border-bottom:1px solid var(--line)') &&
@@ -341,7 +341,7 @@ const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 
 check('stateBlock supports empty/loading/error kinds', /const STATE_BLOCK_KINDS = \[[^\]]*'empty'[^\]]*'loading'[^\]]*'error'/.test(app));
 check('stateBlock exposes status and alert roles', app.includes('k === \'error\' ? \' role="alert"\'') && app.includes('k === \'loading\' ? \' role="status"'));
-check('empty trend state is explained without a second entry', app.includes("title: '记录第一笔体重'") && !app.includes("label: '去记录体重'"));
+check('empty trend state is explained without a second entry', app.includes("title: '记录第一笔，趋势从这里开始'") && app.includes("symbol: 'leaf'") && !app.includes("label: '去记录体重'"));
 check('empty trend state clears stale weekly copy', /weekly\.hidden = true/.test(app));
 check('long meal names can wrap', /#chat-log \.meal-row p\{white-space:pre-line;overflow-wrap:anywhere\}/.test(css));
 check('long preference rows can wrap', /preference-row|hub-summary/.test(css) && /overflow-wrap|text-wrap/.test(css));

@@ -66,11 +66,11 @@
     if (!box || !bar || bar.dataset.wired) return;
     bar.dataset.wired = '1';
     box.addEventListener('focus', () => setTimeout(() => {
-      if (bar.isConnected) bar.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+      if (bar.isConnected) uiScrollIntoView(bar, {block: 'nearest'});
     }, 320));
     if (trainingInput) trainingInput.addEventListener('focus', () => {
       const submit = trainingInput.closest('form')?.querySelector('button[type="submit"]');
-      if (submit) setTimeout(() => submit.scrollIntoView({block: 'nearest', behavior: 'smooth'}), 320);
+      if (submit) setTimeout(() => uiScrollIntoView(submit, {block: 'nearest'}), 320);
     });
   }
 
@@ -199,6 +199,68 @@
     const items = sources.map((item, index) => `<li><a href="${esc(item.url)}" target="_blank" rel="noreferrer">[${index + 1}] ${esc(String(item.title || item.url).slice(0, 90))}</a></li>`).join('');
     return `<details class="row-sources"><summary>来源 ${sources.length} 条</summary><ol>${items}</ol></details>`;
   }
+  /** Evidence is a snapshot of local records, never numbers guessed from the model's prose. */
+  function insightEvidenceSnapshot() {
+    const out = [];
+    try {
+      const meals = (state.meals || []).filter(meal => meal && meal.date === activeDate);
+      const totals = typeof totalsFor === 'function' ? totalsFor(meals) : null;
+      const profile = typeof effectiveProfileForDate === 'function' ? effectiveProfileForDate(activeDate) : null;
+      const proteinNow = totals ? number(totals.protein) : null;
+      const proteinMin = profile ? number(profile.proteinMin) : null;
+      const habit = (state.habits || []).find(row => row && row.date === activeDate);
+      const trained = !!(habit && Array.isArray(habit.exercises) && habit.exercises.length);
+      if (proteinNow !== null && proteinMin !== null) {
+        out.push(`蛋白 ${fmt(proteinNow, proteinNow % 1 ? 1 : 0)}/${fmt(proteinMin, 0)} g`);
+        if (proteinNow < proteinMin) out.push(`差 ${fmt(proteinMin - proteinNow, 0)} g`);
+      }
+      out.push(trained ? '训练日' : (meals.length ? '尚未训练' : '今天未记录饮食'));
+      if (meals.length) out.push(`已记 ${meals.length} 餐`);
+    } catch {}
+    return [...new Set(out)].slice(0, 3);
+  }
+  function insightLabelFor(answer) {
+    const text = String(answer || '');
+    if (/建议|可以|不妨|试试/.test(text)) return '建议';
+    if (/注意|警惕|提醒|风险/.test(text)) return '提醒';
+    return '观察';
+  }
+  function insightTodayAction() {
+    try {
+      const agenda = typeof todayActionItems === 'function' ? todayActionItems() : [];
+      const model = todayFocusModel({
+        agenda,
+        trained: false,
+        hasFood: (state.meals || []).some(meal => meal && meal.date === activeDate),
+        trainingEnabled: typeof trainingEnabled === 'function' ? trainingEnabled() : false,
+        today: activeDate === localDate()
+      });
+      return FOCUS_ACTIONS[model.primaryKey] || FOCUS_ACTIONS.meal;
+    } catch { return FOCUS_ACTIONS.meal; }
+  }
+  /**
+   * One shared answer presentation. `long` keeps the existing clamped-answer toggle contract.
+   */
+  function insightCardHtml(options = {}) {
+    const raw = String(options.answer || '');
+    const label = options.label || insightLabelFor(raw);
+    const model = answerInsightModel(raw, label);
+    const evidence = insightEvidenceSnapshot();
+    const action = options.action || insightTodayAction();
+    const actionHtml = options.hideAction ? '' : (action ? `<button type="button" class="insight-action" data-insight-target="${esc(action.target)}">${uiIcon(action.icon)}<span>${esc(action.label)}</span></button>` : '');
+    const long = options.long === true;
+    const expanded = options.expanded === true;
+    const remaining = raw.trim() !== model.conclusion && raw.trim().replace(/\s+/g, ' ') !== model.conclusion;
+    const full = long
+      ? `<div class="answer insight-full-answer${expanded ? '' : ' is-clamped'}">${answerHtml(raw)}</div><button type="button" class="row-toggle-inline" data-chat-toggle="${esc(options.id || '')}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? '收起' : '展开全文'}</button>`
+      : remaining ? `<details class="insight-more"><summary>查看完整回答</summary><div class="answer insight-full-answer">${answerHtml(raw)}</div></details>` : '';
+    return `<article class="insight-card" data-insight-card><header class="insight-head"><span class="insight-label">${uiIcon('insight')}${esc(label)}</span><span class="insight-snapshot">本机快照 · ${esc(activeDate)}</span></header>`
+      + `<p class="insight-conclusion">${esc(model.conclusion)}</p>`
+      + `${evidence.length ? `<div class="insight-evidence" aria-label="依据">${evidence.map(item => `<span class="insight-evidence-tag">${esc(item)}</span>`).join('')}</div>` : ''}`
+      + full
+      + `<footer class="insight-foot">${actionHtml}${options.extraFoot || ''}<span class="insight-source">${uiIcon('evidence')}外部模型生成 · 依据以上本机记录</span></footer>`
+      + `</article>${options.after || ''}`;
+  }
   /** Rows the user marked as unhelpful; mirrored into /api/prefs so a new phone keeps them. */
   const unhelpfulChats = (() => {
     try {const saved = JSON.parse(localStorage.getItem(CHAT_UNHELPFUL_KEY) || '[]'); return new Set(Array.isArray(saved) ? saved.map(String) : []);} catch {return new Set();}
@@ -216,7 +278,7 @@
     if (!row) {notice('找不到这条记录，可能已被清除。', true); return;}
     const box = $('#chat-question');
     if (box) {box.value = String(row.question || ''); box.focus();}
-    window.scrollTo({top: 0, behavior: 'smooth'});
+    window.scrollTo({top: 0, behavior: uiScrollBehavior()});
     if (typeof externalConsent === 'function' && externalConsent()) {await sendChat();}
     else notice('问题已填回输入框；到「我的 → 数据与关于」开启外部模型授权后点「提问」即可重新生成。');
   }
@@ -360,9 +422,7 @@
         + `${row.favorite === true ? `<span class="fav-badge" aria-label="已收藏"><span class="inline-icon" aria-hidden="true">${SVG_ICONS['icon-bookmark.svg']}</span></span>` : ''}`
         + `${tags ? `<span class="row-tag">${esc(tags)}</span>` : ''}`
         + `</div>`
-        + `<div class="answer${long && !expanded ? ' is-clamped' : ''}">${answerHtml(answer)}</div>`
-        + `${long ? `<button type="button" class="row-toggle-inline" data-chat-toggle="${esc(id)}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? '收起' : '展开全文'}</button>` : ''}`
-        + citationBlock(row)
+        + insightCardHtml({id, answer, expanded, long, after: citationBlock(row)})
         + `</div></div>`;
     }).join("")).join("") + moreButton : empty(chatQuery ? "没有匹配「" + chatQuery + "」的记录。" : (favoriteOnlyChats ? "还没有收藏的问答记录。长按一条记录即可收藏。" : (chatDayFilter ? chatDayFilter + " 没有问答记录。" : "还没有问答记录。有疑问时，问一句。")));
     if (log && streamExpandedAnswer?.row) {
@@ -419,10 +479,12 @@
     if (!last || !box) return;
     box.hidden = false;
     box.innerHTML = answerHtml(last.answer);
-    box.scrollIntoView({block: 'start', behavior: 'smooth'});
+    uiScrollIntoView(box, {block: 'start'});
   });
   let chatImage = null, chatImageVersion = 0, chatImageBusy = false;
+  let adviceImage = null, adviceImageVersion = 0, adviceImageBusy = false, advicePhotoMeta = photoMeta(null);
   function clearChatImage() {lastCaptureId='';chatPhotoMeta=photoMeta(null);chatImageVersion++;chatImage=null;chatImageBusy=false;$('#chat-image').value='';$('#chat-gallery').value='';$('#chat-image-preview').hidden=true;$('#chat-image-view').removeAttribute('src');}
+  function clearAdviceImage() {adviceImageVersion++;adviceImage=null;adviceImageBusy=false;advicePhotoMeta=photoMeta(null);for(const id of ['#advice-image','#advice-gallery']){const node=$(id);if(node)node.value='';}$('#advice-image-preview').hidden=true;$('#advice-image-view')?.removeAttribute('src');}
   $('#chat-image').addEventListener('change', async event => {
     const file = event.target.files[0], message = $('#chat-feedback');
     if (!file) {clearChatImage(); return;}
@@ -441,15 +503,40 @@
     } finally {if (revision === chatImageVersion) chatImageBusy = false;}
   });
   $('#chat-image-remove').addEventListener('click',()=>{clearChatImage();feedback($('#chat-feedback'),'已移除照片。');});
+  function bindAdviceImage(inputId, messageId) {
+    const input = $(inputId);
+    if (!input) return;
+    input.addEventListener('change', async event => {
+      const file = event.target.files[0], message = $(messageId);
+      if (!file) {clearAdviceImage(); return;}
+      const revision = ++adviceImageVersion;
+      adviceImage = null; adviceImageBusy = true;
+      feedback(message,'正在本地压缩照片…');
+      try {
+        const result = await compressImage(file);
+        if (revision !== adviceImageVersion) return;
+        adviceImage = result; advicePhotoMeta=photoMeta(null); showPhotoTime('advice',advicePhotoMeta);
+        $('#advice-image-view').src = result;
+        $('#advice-image-preview').hidden = false;
+        feedback(message,'照片已压缩为 JPEG，原始元数据不会上传。');
+      } catch (error) {
+        if (revision === adviceImageVersion) {clearAdviceImage(); feedback(message,error.message,true);}
+      } finally {if (revision === adviceImageVersion) adviceImageBusy = false;}
+    });
+  }
+  bindAdviceImage('#advice-image', '#training-advice-feedback');
+  bindAdviceImage('#advice-gallery', '#training-advice-feedback');
+  $('#advice-image-remove')?.addEventListener('click',()=>{clearAdviceImage();feedback($('#training-advice-feedback'),'已移除照片。');});
   // Tell the native layer which field opened the camera, so a recovered capture lands in the right place.
   const declareImageTarget = target => {try {const bridge = window.QinghengNative; if (bridge && typeof bridge.imageTarget === 'function') bridge.imageTarget(target);} catch {}};
   ['#meal-image','#meal-gallery'].forEach(id=>$(id).addEventListener('click',()=>declareImageTarget('meal')));
   ['#chat-image','#chat-gallery'].forEach(id=>$(id).addEventListener('click',()=>declareImageTarget('chat')));
+  ['#advice-image','#advice-gallery'].forEach(id=>$(id)?.addEventListener('click',()=>declareImageTarget('advice')));
   // The Android layer hands a capture back here when the page had to reload while the camera was open.
   window.__qinghengPendingImage = payload => {
     let parsed;
     try {parsed = typeof payload === 'string' ? JSON.parse(payload) : payload;} catch {return false;}
-    if (!parsed || !['chat','meal'].includes(parsed.target) || typeof parsed.data !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(parsed.data)) return false;
+    if (!parsed || !['chat','meal','advice'].includes(parsed.target) || typeof parsed.data !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(parsed.data)) return false;
     if (parsed.id && parsed.id === lastCaptureId) return true;
     if (parsed.target === 'chat') {
       chatImageVersion++; chatImageBusy = false; chatImage = parsed.data; chatPhotoMeta=photoMeta(parsed); showPhotoTime('chat',chatPhotoMeta);
@@ -457,6 +544,13 @@
       switchTab('chat');
       feedback($('#chat-feedback'),'照片已就绪，已压缩并移除元数据。');
       $('#chat-image-preview').scrollIntoView({block:'nearest',behavior:'auto'});
+    } else if (parsed.target === 'advice') {
+      adviceImageVersion++; adviceImageBusy = false; adviceImage = parsed.data; advicePhotoMeta=photoMeta(parsed); showPhotoTime('advice',advicePhotoMeta);
+      $('#advice-image-view').src = parsed.data; $('#advice-image-preview').hidden = false;
+      switchTab('chat');
+      document.querySelector('[data-chat-panel="training"]')?.click();
+      feedback($('#training-advice-feedback'),'照片已就绪，已压缩并移除元数据。');
+      $('#advice-image-preview').scrollIntoView({block:'nearest',behavior:'auto'});
     } else {
       syncCalendarDay(); imageVersion++; imageBusy = false; imageData = parsed.data; mealPhotoMeta=photoMeta(parsed); showPhotoTime('meal',mealPhotoMeta);
       $('#meal-image-preview').src = parsed.data; $('#image-preview').hidden = false;
@@ -487,6 +581,7 @@
     if (!navigator.onLine) {feedback(message,'当前离线；可先记录数据，联网后再问。',true); return;}
     // 同一时刻只跑一条 AI 流（见 80-ai-chat 的 claimAiChatStream）：两条会互相覆盖回调。
     if (typeof claimAiChatStream === 'function' && !claimAiChatStream('chat')) {feedback(message,'另一条 AI 请求还在进行，等它结束后再问。',true); return;}
+    uiHaptic('light');
     syncCalendarDay();
     const submittedImage = chatImage, submittedPhotoMeta = photoMeta(chatPhotoMeta), submittedDate = activeDate;
     button.disabled = true; feedback(message, submittedImage ? '正在上传照片并思考，请稍候…' : '正在思考，请稍候…');
@@ -1065,18 +1160,23 @@
     });
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      const question = input.value.trim();
+      const question = input.value.trim() || (adviceImage ? '结合这张照片给今天的训练建议。' : '');
+      if (adviceImageBusy) {feedback(feedbackBox, '照片还在压缩，请稍等一下。', true); return;}
       if (!question) {feedback(feedbackBox, '先写一句要问的训练问题。', true); return;}
       if (!externalConsent()) {feedback(feedbackBox, '请先到「我的 → 数据与关于」开启外部模型授权。', true); return;}
+      if (adviceImage && (state.settings.apiConfigured !== true || state.settings.visionEnabled !== true || !state.settings.visionModel)) {feedback(feedbackBox, '带照片提问需要已启用的视觉模型：请先在「我的 → AI 模型与密钥」配置。', true); return;}
+      if (!navigator.onLine) {feedback(feedbackBox, '当前离线；可先记录数据，联网后再问。', true); return;}
       if (typeof claimAiChatStream === 'function' && !claimAiChatStream('advice')) {feedback(feedbackBox, '另一条 AI 请求还在进行，等它结束后再问。', true); return;}
+      uiHaptic('light');
       feedback(feedbackBox, '正在生成…');
       const button = form.querySelector('button[type="submit"]');
       if (button) button.disabled = true;
+      const submittedImage = adviceImage, submittedPhotoMeta = photoMeta(advicePhotoMeta);
       // P0：部位与「排今天」同源。dayTemplateNote 在没有周计划时给空串，问题照原样发。
       const templateNote = typeof dayTemplateNote === 'function' ? dayTemplateNote(localDate()) : '';
       const questionWithNote = templateNote ? templateNote + '\n' + question : question;
       // 训练建议走流式，和问答页一样能看到「正在思考…」与逐字输出；不支持时退回一次性接口。
-      const payload = {question: questionWithNote, focus: 'training', date: localDate(), allowExternal: true, anchors: anchorSummary(), preferences: readPreferences(), webSearch: false, logToHistory: false};
+      const payload = {question: questionWithNote, focus: 'training', date: localDate(), allowExternal: true, anchors: anchorSummary(), preferences: readPreferences(), webSearch: false, logToHistory: false, ...(submittedImage ? {image: submittedImage, ...submittedPhotoMeta} : {})};
       try {
         let data = null;
         if (answerBox) {answerBox.hidden = false; answerBox.innerHTML = '';}
@@ -1090,12 +1190,18 @@
         if (!reply) throw new Error('模型没有返回可读的回答，请重试。');
         if (answerBox) {
           answerBox.hidden = false;
-          answerBox.innerHTML = answerHtml(reply)
-            + '<div class="button-row" id="training-advice-addrow"><button type="button" class="button subtle" id="training-advice-add">把回答里的动作加入今天的训练</button></div>';
+          answerBox.innerHTML = insightCardHtml({
+            answer: reply,
+            label: '训练建议',
+            long: false,
+            hideAction: true,
+            extraFoot: '<div class="button-row" id="training-advice-addrow"><button type="button" class="button subtle" id="training-advice-add">把回答里的动作加入今天的训练</button></div>'
+          });
           lastTrainingReply = reply;
           if (typeof saveLastTrainingAdvice === 'function') saveLastTrainingAdvice(question, reply);
           if (typeof renderLastChat === 'function') renderLastChat();
-          nextFrame(() => {if (answerBox.isConnected) answerBox.scrollIntoView({block: 'start', behavior: 'smooth'});});
+          clearAdviceImage();
+          nextFrame(() => {if (answerBox.isConnected) uiScrollIntoView(answerBox, {block: 'start'});});
           const addButton = $("#training-advice-add");
           if (addButton) addButton.addEventListener("click", async () => {
             const parsed = parseExercisesFromText(lastTrainingReply);
@@ -1162,4 +1268,3 @@
       draftKinds: () => Object.keys(DRAFT_KINDS)
     });
   }
-

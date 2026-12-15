@@ -47,7 +47,7 @@ check('the copy list and quick source list use it', app.includes('${stripQuickTa
 
 // --- 2. 首页不再有拍照胶囊 ---------------------------------------------------------------------------
 check('the camera chip is gone from today', !app.includes("['icon-glyph-camera.svg', '拍照', 'photo']") && !app.includes("focus === 'photo'"));
-check('three chips remain', app.includes("['icon-meal.svg', '记一餐', 'meal-text', 'quick-chip-primary']") && app.includes("['icon-glyph-balance.svg', '身体', 'measurement-weight', '']"));
+check('three chips remain', app.includes("['meal', '记一餐', 'meal-text']") && app.includes("['body', '身体', 'measurement-weight']") && app.includes("uiIcon(key)"));
 check('the chip row is a three-column grid', css.includes('.quick-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))'));
 check('adding a photo still lives on the meal card', html.includes('id="photo-add"') && html.includes('id="photo-sheet"') && html.includes('id="meal-image"'));
 
@@ -102,7 +102,7 @@ const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.
 // --- today's two things -----------------------------------------------------------------------------
 // 2026-11-18：三样卡并入体检后，记录页「身体」面板新增「今天两样」：体重 + 睡眠一次保存。
 // 2026-11-22（四模块清单之三）：收窄为「今天体重」单栏；睡眠迁进日常习惯；体重的唯一可编辑处是身体数据卡。
-check('the three things merged into the single action line', !html.includes('id="daily-three"') && app.includes("id: 'protein-gap'") && html.includes('id="today-action"'));
+check('the three things merged into the single focus region', !html.includes('id="daily-three"') && app.includes("id: 'protein-gap'") && html.includes('id="today-focus"'));
 check('today\'s weight is a single read-only card with a jump', html.includes('id="body-weight-jump"') && !html.includes('id="body-quick-form"'));
 check('weight is editable in exactly one place', ((html.slice(html.indexOf('id="view-records"'), html.indexOf('id="habit-card"')).match(/name="weight"/g)) || []).length === 1);
 check('the manual oil field is not duplicated outside the estimate flow', !html.includes('name="oilSpoons"'));
@@ -157,7 +157,7 @@ const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 
 check('the existing chat send button is the main action', /id="chat-send"/.test(html) && /class="chat-composer"/.test(html));
 check('the composer stays in the input card instead of covering history', !/#view-chat \.chat-composer\{position:fixed/.test(css) && css.includes('#view-chat .chat-composer{display:flex'));
-check('focus scrolls the composer into view after the keyboard settles', app.includes('installChatFocusReveal') && app.includes("bar.scrollIntoView({block: 'nearest', behavior: 'smooth'})"));
+check('focus scrolls the composer into view after the keyboard settles', app.includes('installChatFocusReveal') && app.includes("uiScrollIntoView(bar, {block: 'nearest'})"));
 check('photo entry points sit inside the composer', html.includes('class="chat-attach"') && html.indexOf('class="chat-attach"') < html.indexOf('id="chat-send"'));
 check('record form primary stays in flow and cannot cover body fields', !css.includes('#view-records .record-panel:not([hidden]) form>.button.primary[type=submit]'));
 check('there is only one chat send button', (html.match(/id="chat-send"/g) || []).length === 1);
@@ -199,7 +199,7 @@ check('protein gap turns into one next step, not a food ladder', app.includes('�
 check('excess fat gets a cooking change', app.includes('改白灼或清蒸'));
 check('excess calories gets a stop rule', app.includes('不再加餐，晚餐只吃蛋白加蔬菜'));
 check('a met protein target still gives guidance', app.includes('蛋白质已达标，剩下的额度分给主食与蔬菜即可'));
-check('the action line is only filled when there is data', app.includes('TODAY_SIGNALS.energy = parts.map(text => ({text, tone:') && html.includes('id="today-action"'));
+check('the action line is only filled when there is data', app.includes('TODAY_SIGNALS.energy = parts.map(text => ({text, tone:') && html.includes('id="today-focus-text"'));
 
 // --- P1-5: training insights ---------------------------------------------------------------------------
 check('insights reuse weeklyVolume', app.includes("typeof weeklyVolume === 'function' ? weeklyVolume() : []"));
@@ -366,12 +366,12 @@ agenda = build({isToday: false, meals: [{date: '2026-11-20'}]});
 check('a past day with records has no live urgency', agenda.primary === null && agenda.secondary.length === 0);
 
 check('the old false "补训练" copy is gone from the bundle', !app.includes('补训练'));
-check('the action line consumes the agenda', app.includes('todayAgendaState') && app.includes('bar.dataset.target = item.target'));
+check('the focus model consumes the agenda', app.includes('todayAgendaState') && app.includes('agenda: items') && app.includes('todayFocusModel({'));
 // 2026-11-24：体检里的「补睡眠」删除——睡眠入口只留正下方的小习惯格，同一屏不再两处跳转。
 check('the daily check no longer repeats the sleep jump', !app.includes('check-fix-row') && !app.includes("iconMarkup('icon-habit-sleep.svg') + '补睡眠'"));
 check('the sheet consumes the agenda secondaries', app.includes('agenda.secondary') && app.includes('data-brief-index'));
 check('a protein gap becomes the next step instead of a third reminder', app.includes("id: 'protein-gap'") && app.includes('下一餐补蛋白') && app.includes('proteinGap'));
-check('the action line names itself for screen readers', app.includes('`下一步：${item.label}') && app.includes('bar.setAttribute("aria-label"'));
+check('the focus sheet control names itself for screen readers', app.includes('今天的状况，${items.length') && app.includes('more.setAttribute("aria-label"'));
 check('the daily check no longer hardcodes its own sleep/weight fixes', !app.includes("if (sleepValue === null) fixes.push(chip('补睡眠'") && !app.includes("if (!weightLogged) fixes.push(chip('补体重'"));
 check('the rest control is bound to the existing habit row', app.includes("#training-rest") && app.includes('next.training = false'));
 check('the training log exposes a state tag', html.includes('id="training-tag"') && app.includes("restMarked ? '休息日'"));
@@ -427,13 +427,10 @@ const css = fs.readFileSync('app/src/main/assets/styles.css', 'utf8');
 
 // --- 只留一条 ---------------------------------------------------------------------------
 check('the two old surfaces are gone', !html.includes('id="status-strip"') && !html.includes('id="slot-hint"'));
-check('exactly one action line exists', (html.match(/id="today-action"/g) || []).length === 1);
-check('it sits between the quick entries and the macros', html.indexOf('class="energy-body"') < html.indexOf('id="today-action"') &&
-  html.indexOf('id="today-action"') < html.indexOf('id="macro-summary"') &&
-  html.indexOf('id="macro-summary"') < html.indexOf('id="energy-check"'));
-check('it starts hidden', /id="today-action"[^>]*hidden/.test(html));
-check('left half executes, right half opens the sheet', html.includes('id="today-action-main"') && html.includes('id="today-action-more"') &&
-  app.includes('openRecordTarget(target)') && app.includes('openDayBrief'));
+check('exactly one focus region exists and the legacy action row is gone', (html.match(/id="today-focus"/g) || []).length === 1 && !html.includes('id="today-action"') && !html.includes('id="today-action-main"'));
+check('focus precedes energy data and owns the quick actions', html.indexOf('id="today-focus"') < html.indexOf('class="card energy-card"') && html.indexOf('id="today-quick-actions"') < html.indexOf('class="card energy-card"') && html.indexOf('id="macro-summary"') < html.indexOf('id="energy-check"'));
+check('focus starts visible with a live conclusion', html.includes('id="today-focus-text" role="status" aria-live="polite"') && !/id="today-focus"[^>]*hidden/.test(html));
+check('capsule executes and the basis control opens the sheet', html.includes('id="today-action-more"') && app.includes('openRecordTarget(chip.dataset.quickFocus)') && app.includes('more.addEventListener("click", openDayBrief)'));
 
 // --- 数据源 -------------------------------------------------------------------------------
 check('the action line reads the agenda', app.includes('function todayActionItems()') && app.includes('todayAgendaState()'));
@@ -443,7 +440,7 @@ check('no auto rotation is left behind', !app.includes('statusTimer') && !app.in
 check('tapping the strip advances the sheet carousel', app.includes("strip.addEventListener(\"click\", advance)") && app.includes('briefCursor = (briefCursor + 1) % statuses.length'));
 
 // --- 动效 ---------------------------------------------------------------------------------
-check('the swap animation lives on the action text', app.includes('$("#today-action-text")') && app.includes('text.classList.add("is-swap")'));
+check('energy settle animation is one-shot and state-specific', app.includes("energyRing.classList.add('is-settling')") && css.includes('@keyframes ringSettle') && css.includes('.energy-ring.is-settling{animation:ringSettle .8s'));
 check('it swaps with a short fade', css.includes('.today-action-text.is-swap{animation:stripSwap 180ms'));
 check('reduced motion turns it off', css.includes('.today-action-text.is-swap{animation:none}'));
 check('press feedback stays at scale .98 on the chips', css.includes('#view-today .habit-cell:active,#view-today .quick-chip:active{transform:scale(.98)') ||

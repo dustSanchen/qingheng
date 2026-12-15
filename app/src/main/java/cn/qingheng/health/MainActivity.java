@@ -14,6 +14,7 @@ import android.os.Bundle;
 import android.speech.RecognizerIntent;
 import android.util.AtomicFile;
 import android.util.Base64;
+import android.view.HapticFeedbackConstants;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -188,7 +189,7 @@ import java.util.concurrent.Executors;
         super.onCreate(saved);
         prefs = getSharedPreferences("provider_secrets", MODE_PRIVATE);
         syncDatabase = new SyncDatabase(this);
-        imageTargetName = "chat".equals(prefs.getString("image_target_last", "meal")) ? "chat" : "meal";
+        imageTargetName = safeImageTarget(prefs.getString("image_target_last", "meal"));
         imageDeliveryBusy = false;
         reconcilePendingCapture();
         maybeShowHealthRationale(getIntent());
@@ -344,7 +345,7 @@ import java.util.concurrent.Executors;
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.SIMPLIFIED_CHINESE.toString());
             intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "说出食物和克重");
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-            pendingVoiceTarget = target;
+            pendingVoiceTarget = safeVoiceTarget(target);
             startActivityForResult(intent, VOICE);
         } catch (Exception e) {
             pendingVoiceTarget = null;
@@ -377,7 +378,7 @@ import java.util.concurrent.Executors;
                     recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
                     recognizer.setRecognitionListener(new VoiceListener());
                 }
-                voiceTarget = target;
+                voiceTarget = safeVoiceTarget(target);
                 Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.SIMPLIFIED_CHINESE.toString());
@@ -425,7 +426,7 @@ import java.util.concurrent.Executors;
     private void notifyVoicePartial(String text) {
         if (!alive || web == null || !pageReady) return;
         try {
-            JSONObject payload = new JSONObject().put("target", voiceTarget == null ? "meal" : voiceTarget).put("text", text == null ? "" : text);
+            JSONObject payload = new JSONObject().put("target", safeVoiceTarget(voiceTarget)).put("text", text == null ? "" : text);
             web.evaluateJavascript("window.__qinghengVoicePartial && window.__qinghengVoicePartial(" + JSONObject.quote(payload.toString()) + ");", null);
         } catch (Exception ignored) { }
     }
@@ -434,7 +435,7 @@ import java.util.concurrent.Executors;
     private final class VoiceListener implements android.speech.RecognitionListener {
         private void deliver(android.os.Bundle results) {
             String best = firstResult(results);
-            String target = voiceTarget == null ? "meal" : voiceTarget;
+            String target = safeVoiceTarget(voiceTarget);
             voiceTarget = null;
             if (best == null || best.trim().isEmpty()) {
                 notifyVoiceState("empty", "没有听清，可以再说一次或直接输入。");
@@ -602,7 +603,7 @@ import java.util.concurrent.Executors;
     private void deliverPendingImage() {
         if (!alive || web == null || !pageReady || imageDeliveryBusy || !prefs.getBoolean("pending_image_ready", false)) return;
         final String uri = prefs.getString("pending_image_uri", "");
-        final String target = prefs.getString("pending_image_target", "meal");
+        final String target = safeImageTarget(prefs.getString("pending_image_target", "meal"));
         if (uri == null || uri.isEmpty()) return;
         imageDeliveryBusy = true;
         worker.execute(() -> {
@@ -759,8 +760,34 @@ import java.util.concurrent.Executors;
         /** Records which photo field opened the camera, so a capture that survives activity recreation is routed back correctly. */
         @JavascriptInterface public void imageTarget(String target) {
             if (!alive) return;
-            imageTargetName = "chat".equals(target) ? "chat" : "meal";
+            imageTargetName = safeImageTarget(target);
             prefs.edit().putString("image_target_last", imageTargetName).apply();
+        }
+        /**
+         * Small haptic for primary in-page actions. Queued on the WebView UI thread; unknown kinds
+         * are rejected and API 30+ constants are referenced only behind a version guard.
+         */
+        @JavascriptInterface public boolean haptic(String kind) {
+            if (!alive || web == null || kind == null) return false;
+            final String mode = kind.trim().toLowerCase(Locale.ROOT);
+            final int effect;
+            if ("primary".equals(mode) || "confirm".equals(mode) || "done".equals(mode)) {
+                effect = Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.CONTEXT_CLICK;
+            } else if ("medium".equals(mode)) {
+                effect = HapticFeedbackConstants.CONTEXT_CLICK;
+            } else if ("light".equals(mode)) {
+                effect = Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CLOCK_TICK : HapticFeedbackConstants.VIRTUAL_KEY;
+            } else {
+                return false;
+            }
+            try {
+                return web.post(() -> {
+                    if (!alive || web == null) return;
+                    try { web.performHapticFeedback(effect); } catch (RuntimeException ignored) { }
+                });
+            } catch (RuntimeException e) {
+                return false;
+            }
         }
         @JavascriptInterface public void openExactAlarmSettings() {
             if (!alive) return;
@@ -771,7 +798,7 @@ import java.util.concurrent.Executors;
         }
         @JavascriptInterface public void startVoiceInput(String target) {
             if (!alive) return;
-            final String safeTarget = "quick".equals(target) ? "quick" : "meal";
+            final String safeTarget = safeVoiceTarget(target);
             pendingVoiceTarget = safeTarget;
             if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission("android.permission.RECORD_AUDIO") != PackageManager.PERMISSION_GRANTED) {
                 runOnUiThread(() -> requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, REQUEST_VOICE));
@@ -783,7 +810,7 @@ import java.util.concurrent.Executors;
         @JavascriptInterface public boolean inAppVoiceReady() { return alive && inAppVoiceAvailable(); }
         @JavascriptInterface public void startVoice(String target) {
             if (!alive) return;
-            final String safeTarget = "quick".equals(target) ? "quick" : "meal";
+            final String safeTarget = safeVoiceTarget(target);
             pendingVoiceTarget = safeTarget;
             if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission("android.permission.RECORD_AUDIO") != PackageManager.PERMISSION_GRANTED) {
                 runOnUiThread(() -> requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, REQUEST_VOICE));
@@ -934,6 +961,16 @@ import java.util.concurrent.Executors;
                 } catch (Exception ignored) { }
             });
         }
+    }
+
+    /** Image-target whitelist: chat/advice keep their own route; unknown values fall back to meal. */
+    private static String safeImageTarget(String target) {
+        return "chat".equals(target) || "advice".equals(target) ? target : "meal";
+    }
+
+    /** Voice-target whitelist: quick/chat/advice keep their own route; unknown values fall back to meal. */
+    private static String safeVoiceTarget(String target) {
+        return "quick".equals(target) || "chat".equals(target) || "advice".equals(target) ? target : "meal";
     }
     /** True while a save-document picker is already open, so two exports never race. */
     private boolean exportPending() { return pendingExport != null || pendingTextExport != null; }
@@ -4162,9 +4199,15 @@ import java.util.concurrent.Executors;
             if (!saved.isEmpty()) history = new JSONArray(saved);
         } catch (Exception ignored) { history = new JSONArray(); }
         String id = day + "-manual";
+        AdviceText.Presentation shown = AdviceText.presentation(sb.toString());
+        JSONArray presentationActions = new JSONArray();
+        for (String action : shown.actions) presentationActions.put(action);
+        JSONObject presentation = new JSONObject().put("version", 1)
+                .put("verdict", shown.verdict).put("actions", presentationActions);
         JSONObject record = new JSONObject();
         record.put("id", id).put("date", day).put("slot", "manual")
-                .put("createdAt", System.currentTimeMillis()).put("source", source).put("message", sb.toString());
+                .put("createdAt", System.currentTimeMillis()).put("source", source).put("message", sb.toString())
+                .put("presentation", presentation);
         JSONArray next = new JSONArray();
         boolean replaced = false;
         for (int i = 0; i < history.length(); i++) {
@@ -4342,7 +4385,7 @@ import java.util.concurrent.Executors;
             if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }
             deliverPendingImage();
         } else if (request == VOICE) {
-            String target = pendingVoiceTarget == null ? "meal" : pendingVoiceTarget;
+            String target = safeVoiceTarget(pendingVoiceTarget);
             pendingVoiceTarget = null;
             if (result != RESULT_OK || data == null) return;
             ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
@@ -4398,7 +4441,7 @@ import java.util.concurrent.Executors;
         }
         if (request == REQUEST_VOICE) {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
-            String target = pendingVoiceTarget == null ? "meal" : pendingVoiceTarget;
+            String target = safeVoiceTarget(pendingVoiceTarget);
             pendingVoiceTarget = null;
             if (granted) { if (!startInAppVoiceIfPossible(target)) launchVoiceInput(target); }
             else {

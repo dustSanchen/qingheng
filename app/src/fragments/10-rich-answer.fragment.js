@@ -254,6 +254,7 @@
    */
   // 可信度缓存键（只存内部；键名走常量，避免裸字面量散落）
   const INTAKE_CONFIDENCE_KEY = 'qingheng.intakeConfidence';
+  let lastEnergyValue = null;
   function renderBody() {
     arrangeEnergyCard();
     const count=state.meals.filter(row=>row.date===activeDate).length;
@@ -306,7 +307,14 @@
         trainingLine.textContent = '';
       }
     }
-    $('#calorie-value').textContent = fmt(totals.calories,0);
+    const energyText = fmt(totals.calories,0);
+    const energyNode = $('#calorie-value');
+    if (energyNode) energyNode.textContent = energyText;
+    const energyRing = $('#energy-ring');
+    if (energyRing && lastEnergyValue !== null && lastEnergyValue !== energyText) {
+      energyRing.classList.remove('is-settling'); void energyRing.offsetWidth; energyRing.classList.add('is-settling');
+    }
+    lastEnergyValue = energyText;
     // 没记饮食时把空环与宏量格收起来：一屏只留「还没记」和记一餐的入口，别用空数字占版面。
     const noFoodYet = !meals.length && totals.calories === null;
     const ringNode = $('#energy-ring'), macroNode = $('#macro-summary');
@@ -533,7 +541,7 @@
     const dayCount = document.createElement('span'); dayCount.textContent = '正在回答';
     dayHeader.appendChild(dayCount);
     const box = document.createElement('div');
-    box.className = 'meal-row list-row stream-row';
+    box.className = 'meal-row list-row stream-row is-streaming';
     box.setAttribute('role', 'listitem');
     box.innerHTML = '<div class="row-body"><div class="row-head"><strong></strong>'
       + `${hasImage ? '<span class="row-tag">含照片</span>' : ''}<span class="row-tag">正在回答</span></div>`
@@ -544,7 +552,7 @@
     log.prepend(box);
     log.prepend(dayHeader);
     // 回答长在页面下方：把日期行和气泡滚进视野，否则点了「提问」像没反应。
-    nextFrame(() => {if (dayHeader.isConnected) dayHeader.scrollIntoView({block: 'start', behavior: 'smooth'});});
+    nextFrame(() => {if (dayHeader.isConnected) {if (typeof uiScrollIntoView === 'function') uiScrollIntoView(dayHeader, {block: 'start'}); else dayHeader.scrollIntoView({block: 'start', behavior: 'auto'});}});
     const state = {box, dayHeader, text: '', renderedLength: 0, thinking: '', body: $('.stream-text', box),
       status: $('.stream-status', box), caret: $('.stream-caret', box), think: $('.stream-think', box),
       activeBlock: null, activeKind: '', started: false, frame: 0};
@@ -667,6 +675,7 @@
     clearTimeout(box.hint);
     if (box.status) box.status.hidden = true;
     if (box.caret) box.caret.hidden = true;
+    if (box.box?.classList?.remove) {box.box.classList.remove('is-streaming'); box.box.classList.add('is-complete');}
     box.finished = true;
   }
   function renderPush(push) {

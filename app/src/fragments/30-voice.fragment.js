@@ -7,7 +7,10 @@
   // when the platform has no in-app recogniser.
   const voice = {target:null, partial:'', active:false, retry:false, timer:null};
   const voiceBridge = () => window.QinghengNative || null;
-  const voiceInputFor = target => target === 'quick' ? $('#quick-record-text') : $('#meal-text');
+  const voiceInputFor = target => target === 'quick' ? $('#quick-record-text')
+    : target === 'chat' ? $('#chat-question')
+    : target === 'advice' ? $('#training-advice-input')
+    : $('#meal-text');
   function insertVoiceText(target, text) {
     const input = voiceInputFor(target), value = String(text || '').trim();
     if (!input || !value) return false;
@@ -52,7 +55,7 @@
   function openVoiceSheet(target) {
     const sheet = $('#voice-sheet');
     if (!sheet) return;
-    voice.target = target === 'quick' ? 'quick' : 'meal';
+    voice.target = ['quick','chat','advice'].includes(target) ? target : 'meal';
     voice.active = true; voice.partial = ''; voice.retry = false;
     sheet.hidden = false;
     beginListening();

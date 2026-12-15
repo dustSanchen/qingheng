@@ -549,7 +549,7 @@ assert(/\$\{values\}\$\{labels\}/.test(app), 'value labels are rendered above th
 
 assert(!/\.page-author/.test(css), 'the author-line styling went with the element');
 assert(/const weekly = \$\('#trend-weekly'\)[\s\S]{0,140}weekly\.hidden = true/.test(app), 'the empty trend chart clears stale weekly text');
-assert(!app.includes("action: {label: '去记录体重'") && app.includes("title: '记录第一笔体重'"), 'the empty trend chart is explained without a second entry');
+assert(!app.includes("action: {label: '去记录体重'") && app.includes("title: '记录第一笔，趋势从这里开始'") && app.includes("symbol: 'leaf'"), 'the empty trend chart is explained with a signature symbol and no second entry');
 console.log('PASS trends UI: 7-day range, single default, no personal credit in the footer, phone-sized axes, short-range value labels, empty-state action');
 ;return typeof fail === 'number' ? fail : 0;
 });

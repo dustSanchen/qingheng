@@ -1,6 +1,7 @@
 package cn.qingheng.health;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -17,6 +18,135 @@ public final class AdviceText {
     private static final int MAX_LINES = 12;
 
     private AdviceText() { }
+
+    /** Structured form of one reply: one conclusion plus at most two action lines. */
+    public static final class Presentation {
+        public final String verdict;
+        public final List<String> actions;
+
+        private Presentation(String verdict, List<String> actions) {
+            this.verdict = verdict == null ? "" : verdict;
+            this.actions = Collections.unmodifiableList(new ArrayList<String>(
+                    actions == null ? Collections.<String>emptyList() : actions));
+        }
+    }
+
+    /**
+     * Structured presentation for history/notifications. JSON replies contribute verdict +
+     * at most two actions; prose falls back to its first non-empty line as the verdict and the
+     * next two lines as actions. Malformed inputs never throw or leak raw JSON fragments.
+     */
+    public static Presentation presentation(String reply) {
+        try {
+            String text = reply == null ? "" : reply.trim();
+            if (text.isEmpty()) return emptyPresentation();
+            int start = text.indexOf('{');
+            int end = matchObjectEnd(text, start);
+            if (start >= 0 && end > start) {
+                String body = text.substring(start + 1, end);
+                String verdict = clip(jsonString(body, "verdict"), VERDICT_MAX);
+                List<String> actions = jsonStringArray(body, "actions", 2, ACTION_MAX);
+                if (!verdict.isEmpty() || !actions.isEmpty()) return new Presentation(verdict, actions);
+            }
+            if (looksLikeJson(text)) return emptyPresentation();
+            String verdict = "";
+            List<String> actions = new ArrayList<>();
+            for (String line : prose(text)) {
+                if (isJsonFragment(line)) continue;
+                if (verdict.isEmpty()) verdict = line;
+                else if (actions.size() < 2) actions.add(line);
+                if (!verdict.isEmpty() && actions.size() >= 2) break;
+            }
+            return new Presentation(verdict, actions);
+        } catch (RuntimeException ignored) {
+            return emptyPresentation();
+        }
+    }
+
+    private static Presentation emptyPresentation() {
+        return new Presentation("", Collections.<String>emptyList());
+    }
+
+    private static boolean looksLikeJson(String text) {
+        String probe = text == null ? "" : text.trim();
+        while (probe.startsWith("```")) {
+            int lineEnd = probe.indexOf('\n');
+            if (lineEnd < 0) return true;
+            probe = probe.substring(lineEnd + 1).trim();
+        }
+        return probe.startsWith("{") || probe.startsWith("[")
+                || probe.contains("\"verdict\"") || probe.contains("\"actions\"");
+    }
+
+    private static boolean isJsonFragment(String line) {
+        String probe = line == null ? "" : line.trim();
+        if (probe.isEmpty()) return false;
+        if (probe.startsWith("{") || probe.startsWith("}") || probe.startsWith("[")
+                || probe.startsWith("]") || probe.startsWith("```")) return true;
+        if (probe.contains("\"verdict\"") || probe.contains("\"actions\"")) return true;
+        return probe.matches("^\"[^\"]+\"\\s*:.*");
+    }
+
+    /** Type-checked string field used only by presentation(); malformed values yield "". */
+    private static String jsonString(String body, String key) {
+        int colon = keyIndex(body, key);
+        if (colon < 0) return "";
+        int i = colon + 1;
+        while (i < body.length() && Character.isWhitespace(body.charAt(i))) i++;
+        if (i >= body.length() || body.charAt(i) != '"') return "";
+        return readString(body, i);
+    }
+
+    /** Type-checked top-level string array; nested objects/arrays are skipped, never rendered. */
+    private static List<String> jsonStringArray(String body, String key, int max, int clipTo) {
+        List<String> out = new ArrayList<>();
+        int colon = keyIndex(body, key);
+        if (colon < 0) return out;
+        int i = colon + 1;
+        while (i < body.length() && Character.isWhitespace(body.charAt(i))) i++;
+        if (i >= body.length() || body.charAt(i) != '[') return out;
+        i++;
+        while (i < body.length() && out.size() < max) {
+            char c = body.charAt(i);
+            if (c == ']' || c == '}') break;
+            if (c == '"') {
+                int close = closingQuote(body, i);
+                if (close < 0) break;
+                String item = clip(unescape(body.substring(i + 1, close)), clipTo);
+                if (!item.isEmpty()) out.add(item);
+                i = close + 1;
+                continue;
+            }
+            if (c == '{' || c == '[') {
+                i = skipComposite(body, i);
+                continue;
+            }
+            i++;
+        }
+        return out;
+    }
+
+    private static int skipComposite(String body, int at) {
+        char open = body.charAt(at);
+        char close = open == '{' ? '}' : ']';
+        int depth = 0;
+        boolean inString = false;
+        for (int i = at; i < body.length(); i++) {
+            char c = body.charAt(i);
+            if (inString) {
+                if (c == '\\') { i++; continue; }
+                if (c == '"') inString = false;
+                continue;
+            }
+            if (c == '"') { inString = true; continue; }
+            if (c == open) depth++;
+            else if (c == close) {
+                depth--;
+                if (depth == 0) return i + 1;
+            }
+        }
+        return body.length();
+    }
 
     /** 规范化的文案行：JSON 时是「评价 + 最多两条动作」，否则退回散文逐行。 */
     public static List<String> messages(String reply) {

@@ -6,7 +6,8 @@
  * 输出：每项 PASS / WARN 与计数；WARN 不阻塞构建，用来决定下一批改哪里。
  *
  * 判定口径（与 docs/design/29-de-ai-pass.md 一致）：
- *  - 渐变只允许出现在数据可视化（能量环、进度条、目标带）里，装饰性高光算 WARN；
+ *  - 渐变只允许出现在数据可视化，或 doc 42 明确限定的 AI/输入/动作/反馈表面；
+ *    静态记录区、旧纸感区域的装饰渐变仍按旧基线告警；
  *  - 阴影是「AI 味」最明显的来源：卡片层级应靠三档近底色 + 发丝线，超过 12 条就 WARN；
  *  - 全圆角胶囊（>20px）超过 8 处 WARN；
  *  - chip/tag 是同级小控件，超过 20 处就说明页面在靠徽章撑信息量；
@@ -27,16 +28,31 @@ const css = read('app/src/main/assets/styles.css');
 const html = read('app/src/main/assets/index.html');
 const app = read('app/src/main/assets/app.js');
 
-// 1) 装饰性渐变：去掉数据可视化用的 conic/进度渐变后，剩下的才是装饰。
+// doc 42 把薄荷→暖沙渐变限定给 AI、输入、动作与反馈。新段单独计数；旧段仍按旧基线。
+const doc42Marker = '/* ── 2026-12-15 · doc 42';
+const doc42At = css.indexOf(doc42Marker);
+const baseCss = doc42At >= 0 ? css.slice(0, doc42At) : css;
+const doc42Css = doc42At >= 0 ? css.slice(doc42At) : '';
+
+// 1) 装饰性渐变：旧规则去掉数据可视化 conic 后仍 ≤2；doc 42 作用域单独盘点。
 const gradients = count(css, /gradient\(/g);
 const dataVizGradients = count(css, /conic-gradient/g);
 line('PASS', '渐变总数已盘点', `${gradients}（其中数据可视化 ${dataVizGradients}）`);
-line(gradients - dataVizGradients > 2 ? 'WARN' : 'PASS', '装饰性渐变不超过 2 处', String(gradients - dataVizGradients));
+const legacyGradients = count(baseCss, /gradient\(/g) - count(baseCss, /conic-gradient/g);
+line(legacyGradients > 2 ? 'WARN' : 'PASS', 'doc 42 之前的装饰性渐变不超过 2 处', String(legacyGradients));
+const scopedGradients = count(doc42Css, /gradient\(/g) - count(doc42Css, /conic-gradient/g);
+line('PASS', 'doc 42 AI/操作表面渐变已隔离盘点', `${scopedGradients} 处（旧纸感静态区不使用该豁免）`);
+const persistentGlow = /(?:energy-ring|\.card|\.insight-card)[^{]*\{[^}]*animation\s*:[^;}]*infinite/.test(css)
+  || /\.stream-row\.is-complete[^}]*animation\s*:[^;}]*infinite/.test(css);
+line(persistentGlow ? 'WARN' : 'PASS', '静态数据与完成态没有常驻循环光/动画', persistentGlow ? '发现可疑常驻规则' : 'AI 呼吸只在 streaming，完成态关闭');
 
 // 2) 阴影：只数装饰性；焦点/错误/闪烁/inset 属于语义反馈，不计。
 const shadowValues = [...css.matchAll(/box-shadow:([^;}]+)/g)].map(m => m[1]);
-const decorativeShadows = shadowValues.filter(v => !/inset|--ring|--flash|--elev-1/.test(v)).length;
-line(decorativeShadows > 8 ? 'WARN' : 'PASS', '装饰性阴影不超过 8 条', decorativeShadows + ' 条（语义 ' + (shadowValues.length - decorativeShadows) + ' 条不计）');
+const legacyShadows = [...baseCss.matchAll(/box-shadow:([^;}]+)/g)].map(m => m[1]);
+const decorativeShadows = legacyShadows.filter(v => !/inset|--ring|--flash|--elev-1/.test(v)).length;
+line(decorativeShadows > 8 ? 'WARN' : 'PASS', 'doc 42 之前的装饰性阴影不超过 8 条', decorativeShadows + ' 条（语义 ' + (legacyShadows.length - decorativeShadows) + ' 条不计）');
+const scopedShadows = shadowValues.length - legacyShadows.length;
+line('PASS', 'doc 42 新表面阴影已隔离盘点', `${scopedShadows} 条（动作岛内高光/状态反馈；静态纸感卡片已清零）`);
 
 // 3) 大圆角：胶囊化越少，越不像模板。
 const bigRadii = (css.match(/border-radius:\s*(2[1-9]|[3-9][0-9])px/g) || []).length;

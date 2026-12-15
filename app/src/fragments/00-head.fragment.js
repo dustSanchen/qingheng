@@ -274,6 +274,14 @@
     // 带动作的提示留久一点（20 s），否则用户还没点到按钮它就消失了。
     if (message) noticeTimer = setTimeout(hideNotice, noticeAction ? 20000 : 10000);
   };
+  function noticeInsight(model) {
+    if (!model || !model.text) return;
+    notice(`${model.tag || '首次洞察'} · ${model.text}`);
+    const node = $('#global-notice');
+    if (!node) return;
+    node.classList.add('is-insight');
+    setTimeout(() => node.classList.remove('is-insight'), 4200);
+  }
   $('#global-notice-action')?.addEventListener('click', () => {
     const action = noticeAction;
     hideNotice();
@@ -996,11 +1004,42 @@
       await loadState({quiet: true});
     }
   }
+  function firstRecordSnapshot(date) {
+    const meals = (state?.meals || []).filter(row => row && row.date === date);
+    const measures = (state?.measurements || []).filter(row => row && row.date === date);
+    const habits = (state?.habits || []).filter(row => row && row.date === date);
+    const habit = habits[0] || {};
+    const exercises = habits.reduce((sum, row) => sum + (Array.isArray(row.exercises) ? row.exercises.length : 0), 0);
+    const totals = meals.length && typeof totalsFor === 'function' ? totalsFor(meals) : null;
+    const profile = typeof effectiveProfileForDate === 'function' ? effectiveProfileForDate(date) : null;
+    return {
+      meals: meals.length, measures: measures.length, habits: habits.length, exercises,
+      proteinNow: totals ? number(totals.protein) : null,
+      proteinMin: profile ? number(profile.proteinMin) : null,
+      weight: number((measures[0] || {}).weight), sleep: number(habit.sleep), water: number(habit.water), steps: number(habit.steps),
+      date
+    };
+  }
+  function firstRecordTransition(before, after) {
+    if (!before || !after || before.date !== after.date) return null;
+    const today = after.date === localDate();
+    if (today && before.meals === 0 && after.meals > 0) return {...after, kind: 'meal'};
+    if (today && before.measures === 0 && after.measures > 0) return {...after, kind: 'weight'};
+    if (today && before.exercises === 0 && after.exercises > 0) return {...after, kind: 'training'};
+    if (today && before.habits === 0 && after.habits > 0) {
+      if (after.sleep !== null && after.sleep > 0) return {...after, kind: 'sleep'};
+      if (after.water !== null && after.water > 0) return {...after, kind: 'water'};
+    }
+    return null;
+  }
   async function loadState(options = {}) {    const revision = ++requestRevision;
+    window.__qinghengStatePending = true;
+    const firstBefore = loaded && !loadFailed ? firstRecordSnapshot(activeDate) : null;
     try {
       const data = await api('/api/state');
       if (!data || !data.profile || !Array.isArray(data.measurements) || !Array.isArray(data.meals) || !Array.isArray(data.habits)) throw new Error('手机本地数据结构不完整，请检查备份或重新打开应用。');
       if (revision !== requestRevision) return;
+      window.__qinghengStatePending = false;
       // /api/state carries records only. Replacing settings with {} here used to erase the
       // saved model config, which silently disabled photo analysis until the app restarted.
       const keptSettings = (state && typeof state.settings === 'object' && state.settings) || {};
@@ -1014,6 +1053,9 @@
       }
       render(); connection();
       renderUndatedMeals();
+      const firstAfter = firstRecordSnapshot(activeDate);
+      const firstTransition = firstRecordTransition(firstBefore, firstAfter);
+      if (firstTransition && firstTransition.date === localDate()) setTimeout(() => {try {noticeInsight(firstRecordInsightModel(firstTransition));} catch {}}, 0);
       if (!options.quiet) notice('');
       const repair = state.mealDateRepair;
       if (repair && number(repair.count) > 0) {
@@ -1031,7 +1073,7 @@
       // 一次性清掉旧版本把「AI 排今天」工具调用误存成问答的条目；只删这个固定开头的机器提示。
       setTimeout(() => { cleanupPlanChatEntries().catch(() => {}); }, 800);
       if (options.offerTargetAdjustment !== false) setTimeout(() => {maybeOfferTargetAdjustment().catch(() => {});}, 0);
-    } catch (error) {loaded = false; loadFailed = true; connection(); if (typeof showRenderError === 'function') showRenderError(error); notice(error.message,true); throw error;}
+    } catch (error) {window.__qinghengStatePending = false; loaded = false; loadFailed = true; connection(); if (typeof showRenderError === 'function') showRenderError(error); notice(error.message,true); throw error;}
   }
   // ---- Profile hub and its sub-pages -----------------------------------------------------------
   // "我的" is a list of entries; each one opens a sub-page under #profile/<name>. Everything stays
@@ -1109,14 +1151,15 @@
    */
   const STATE_BLOCK_KINDS = ['empty', 'loading', 'error', 'overflow', 'edge'];
   const STATE_BLOCK_GLYPH = {error: '!', overflow: '…', edge: '~'};
-  function stateBlock({kind = 'empty', title = '', body = '', action = null} = {}) {
+  function stateBlock({kind = 'empty', title = '', body = '', action = null, symbol = ''} = {}) {
     const k = STATE_BLOCK_KINDS.includes(kind) ? kind : 'empty';
     const role = k === 'error' ? ' role="alert"' : k === 'loading' ? ' role="status" aria-live="polite"' : '';
     const glyph = STATE_BLOCK_GLYPH[k] ? `<span class="state-block-icon" aria-hidden="true">${STATE_BLOCK_GLYPH[k]}</span>` : '';
+    const skeleton = k === 'loading' ? '<span class="state-block-skeleton" aria-hidden="true"><i></i><i></i><i></i></span>' : '';
     const button = action && action.label
       ? `<button type="button" class="text-button state-block-action"${action.go ? ` data-go="${esc(action.go)}"` : ''}${action.focus ? ` data-focus="${esc(action.focus)}"` : ''}>${esc(action.label)}</button>`
       : '';
-    return `<div class="state-block" data-kind="${k}"${role}>${glyph}${title ? `<p class="state-block-title">${esc(title)}</p>` : ''}${body ? `<p class="state-block-body">${esc(body)}</p>` : ''}${button}</div>`;
+    return `<div class="state-block" data-kind="${k}"${symbol ? ` data-symbol="${esc(symbol)}"` : ''}${role}>${glyph}${skeleton}${title ? `<p class="state-block-title">${esc(title)}</p>` : ''}${body ? `<p class="state-block-body">${esc(body)}</p>` : ''}${button}</div>`;
   }
   function latestField(records, key) {return records.find(record => number(record[key]) !== null);}
   function targetAdjustmentForDate(date = activeDate) {
@@ -1228,36 +1271,47 @@
     return items;
   }
   function renderTodayAction() {
-    const bar = $("#today-action");
-    if (!bar) return;
+    const text = $("#today-focus-text"), basis = $("#today-focus-basis"), more = $("#today-action-more");
+    if (!text) return;
     const items = todayActionItems();
-    const main = $("#today-action-main"), text = $("#today-action-text"), count = $("#today-action-count");
-    if (!items.length) {
-      // 没有缺口也不藏起来：退回一行安静的当日状态，位置固定，避免首屏高度来回跳。
-      bar.hidden = false;
-      bar.classList.remove("is-warn");
-      bar.dataset.target = "";
-      if (text) text.textContent = "今天没有要补的缺口，按计划走就好";
-      if (count) count.textContent = "";
-      if (main) main.disabled = false;
-      return;
+    let trained = false, hasFood = false, proteinNow = null, proteinMin = null;
+    try {
+      const meals = (state.meals || []).filter(meal => meal && meal.date === activeDate);
+      hasFood = meals.length > 0;
+      const totals = typeof totalsFor === "function" ? totalsFor(meals) : null;
+      proteinNow = totals ? number(totals.protein) : null;
+      const profile = typeof effectiveProfileForDate === "function" ? effectiveProfileForDate(activeDate) : null;
+      proteinMin = profile ? number(profile.proteinMin) : null;
+      const habit = (state.habits || []).find(row => row && row.date === activeDate);
+      trained = !!(habit && Array.isArray(habit.exercises) && habit.exercises.length);
+    } catch {}
+    const model = todayFocusModel({
+      agenda: items,
+      trained,
+      hasFood,
+      proteinNow,
+      proteinMin,
+      trainingEnabled: typeof trainingEnabled === "function" ? trainingEnabled() : false,
+      today: activeDate === localDate(),
+      reasons: todayStatusList().map(item => item.text)
+    });
+    text.textContent = model.conclusion;
+    const basisLines = [...model.reasons];
+    for (const id of ["#calorie-caption", "#calorie-basis"]) {
+      const line = $(id)?.textContent?.trim();
+      if (line && !basisLines.includes(line)) basisLines.push(line);
     }
-    if (todayActionCursor >= items.length) todayActionCursor = 0;
-    const item = items[todayActionCursor];
-    bar.hidden = false;
-    bar.classList.toggle("is-warn", item.tone === "warn");
-    bar.dataset.target = item.target || "";
-    if (text) {
-      text.textContent = item.label;
-      // 换条时轻微上浮淡入（180ms，reduced-motion 下由 CSS 关掉）。
-      text.classList.remove("is-swap");
-      void text.offsetWidth;
-      text.classList.add("is-swap");
-    }
-    if (count) count.textContent = items.length > 1 ? `${todayActionCursor + 1}/${items.length} ›` : "›";
-    bar.setAttribute("aria-label", items.length > 1
-      ? `下一步：${item.label}。右边可以看今天的状况，共 ${items.length} 条`
-      : `下一步：${item.label}`);
+    if (basis) basis.innerHTML = basisLines.slice(0, 5).map(line => `<p>${esc(line)}</p>`).join("") || '<p class="fine-print">记录还不多，先留下一笔，依据会跟着更新。</p>';
+    const count = $("#today-action-count");
+    if (count) count.textContent = items.length ? `${items.length} 条线索 ›` : "›";
+    if (more) more.setAttribute("aria-label", `今天的状况，${items.length ? items.length + " 条线索" : "暂无待补项"}`);
+    $$("#today-quick-actions .quick-chip").forEach(button => {
+      const primary = button.dataset.quickKey === model.primaryKey;
+      button.classList.toggle("quick-chip-primary", primary);
+      button.classList.toggle("is-primary", primary);
+      if (primary) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
+    });
   }
   /** 半屏「今天的状况」：状态轮播（手动翻，不自动转）+ 还要补的建议；只读，不改任何数据。 */
   function openDayBrief() {
@@ -1316,15 +1370,10 @@
   }
   let briefCursor = 0;
   function installTodayAction() {
-    const bar = $("#today-action");
-    if (!bar || bar.dataset.wired === "1") return;
-    bar.dataset.wired = "1";
-    $("#today-action-main")?.addEventListener("click", () => {
-      const target = bar.dataset.target;
-      if (!target) return;
-      if (typeof openRecordTarget === "function") openRecordTarget(target);
-    });
-    $("#today-action-more")?.addEventListener("click", openDayBrief);
+    const more = $("#today-action-more");
+    if (!more || more.dataset.wired === "1") return;
+    more.dataset.wired = "1";
+    more.addEventListener("click", openDayBrief);
     $("#brief-close")?.addEventListener("click", closeDayBrief);
     $("#day-brief-sheet")?.addEventListener("click", event => {
       if (event.target === $("#day-brief-sheet")) closeDayBrief();
@@ -1458,4 +1507,3 @@ function applyTrainingVisibility() {
       if (prefs) prefs.hidden = true;
     }
   }
-

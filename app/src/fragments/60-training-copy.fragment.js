@@ -21,9 +21,10 @@
           : '<p class="fine-print">信息齐全，确认后会写入当天的训练记录。</p>'
         : '<p class="fine-print">确认后会写入当天的记录；写错了可以在卡片上撤销。</p>';
     box.hidden = false;
-    box.innerHTML = `<div class="card training-draft"><div class="card-heading"><h2>${title}</h2><span class="tag">待确认</span></div>`
+    const draftIcon = ({weight:'body', sleep:'reminder', water:'growth', meal:'meal', training:'training', steps:'growth', plan:'summary'})[draft.kind] || 'summary';
+    box.innerHTML = `<div class="card training-draft draft-surface" data-draft-kind="${esc(draft.kind || '')}"><header class="draft-head"><span class="draft-signature" aria-hidden="true">${uiIcon(draftIcon)}</span><h2>${title}</h2><span class="tag draft-status">待确认</span></header>`
       + `<p><strong>${esc(draft.date)}</strong> · ${esc(draftSummary(draft))}</p>` + missing
-      + `<div class="button-row"><button type="button" class="button primary" data-draft-confirm="1">${isMeal ? '去确认餐食' : '写入记录'}</button>`
+      + `<div class="draft-actions"><button type="button" class="button primary" data-draft-confirm="1">${isMeal ? '去确认餐食' : '写入记录'}</button>`
       + `<button type="button" class="button subtle" data-draft-cancel="1">取消</button></div></div>`;
   }
 
@@ -1124,6 +1125,7 @@
     button.disabled=true; feedback(message,'正在保存…');
     try {
       const payload=build(form); if (payload===null) return;
+      uiHaptic('medium');
       await api(path,payload);
       feedback(message,'已保存。');
       // 领域事件：今天页由 25-today-hub 订阅后按帧合并刷新，保存路径不再各自硬编码重画。
@@ -1233,4 +1235,3 @@ function metricIcon(label) {
   const markup = glyphs[label];
   return markup ? `<span class="metric-glyph">${markup}</span>` : '';
 }
-

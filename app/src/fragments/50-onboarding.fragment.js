@@ -347,6 +347,12 @@
   }
   function renderTrends() {
     if (trendTooltipTimer) {clearTimeout(trendTooltipTimer); trendTooltipTimer = null;}
+    if (window.__qinghengStatePending) {
+      const headline = $('#trend-headline'); if (headline) headline.hidden = true;
+      $('#trend-stats').innerHTML = '';
+      $('#weight-chart').innerHTML = stateBlock({kind: 'loading', title: '正在整理趋势', body: '本机数据载入后会自动画出来。', symbol: 'ring'});
+      return;
+    }
     const range = $('#trend-range').value;
     const cutoff = range === 'all' ? -Infinity : dayTime(activeDate)-(Number(range)-1)*86400000;
     const records = state.measurements.filter(record => validDate(record.date) && record.date <= activeDate && dayTime(record.date)>=cutoff).sort((a,b) => a.date.localeCompare(b.date));
@@ -360,7 +366,8 @@
     if (!points.length) {
       const weekly = $('#trend-weekly');
       if (weekly) {weekly.hidden = true; weekly.textContent = '';}
-      $('#weight-chart').innerHTML = stateBlock({kind: 'empty', title: '记录第一笔体重', body: '趋势从这里开始；之后每次记录都会画进折线。'});
+      const headline = $('#trend-headline'); if (headline) {headline.hidden = true; headline.innerHTML = '';}
+      $('#weight-chart').innerHTML = stateBlock({kind: 'empty', title: '记录第一笔，趋势从这里开始', body: '之后每次称重都会画进这条折线；不需要先填满坐标轴。', symbol: 'leaf'});
       $('#trend-stats').innerHTML = '';
       return;
     }
@@ -421,10 +428,24 @@ const values = points.length<=7 ? points.map((item,i) => {
       const difference = previous === null ? '首笔记录' : `${Number(item.weight) - previous > 0 ? '+' : ''}${fmt(Number(item.weight) - previous)} kg`;
       return `<circle class="chart-hit-area" cx="${coords[index][0]}" cy="${coords[index][1]}" r="22" fill="currentColor" fill-opacity="0.001" data-trend-point="${index}" data-date="${esc(item.date)}" data-weight="${fmt(item.weight)}" data-delta="${esc(difference)}" tabindex="0" role="button" aria-label="查看 ${esc(item.date)} 体重 ${fmt(item.weight)} kg"/>`;
     }).join('');
-    $('#weight-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="group" aria-labelledby="chart-title chart-desc"><title id="chart-title">按真实日期绘制的体重趋势</title><desc id="chart-desc">${esc(points.map(item => `${item.date}：${fmt(item.weight)}公斤`).join('；'))}${weeklyNote ? `；${esc(weeklyNote)}` : ''}</desc><defs><linearGradient id="weight-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#a7c2a3" stop-opacity=".3"/><stop offset="100%" stop-color="#a7c2a3" stop-opacity=".015"/></linearGradient></defs>${grid}${targetBand}${points.length>1 ? `<path class="chart-area" d="${path} L${coords[coords.length-1][0]},${H-B} L${coords[0][0]},${H-B} Z"/><path class="chart-line" d="${path}"/>` : ''}${meanPath}${points.map((item,i) => `<circle class="chart-point" cx="${coords[i][0]}" cy="${coords[i][1]}" r="5"><title>${esc(item.date)} · ${fmt(item.weight)} kg</title></circle>`).join('')}${hitAreas}${values}${labels}</svg><p class="trend-point-tip" id="trend-point-tip" role="status" aria-live="polite" hidden></p>`;
+    $('#weight-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="group" aria-labelledby="chart-title chart-desc"><title id="chart-title">按真实日期绘制的体重趋势</title><desc id="chart-desc">${esc(points.map(item => `${item.date}：${fmt(item.weight)}公斤`).join('；'))}${weeklyNote ? `；${esc(weeklyNote)}` : ''}</desc><defs><linearGradient id="weight-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--chart-area-top)" stop-opacity=".3"/><stop offset="100%" stop-color="var(--chart-area-bottom)" stop-opacity=".015"/></linearGradient></defs>${grid}${targetBand}${points.length>1 ? `<path class="chart-area" d="${path} L${coords[coords.length-1][0]},${H-B} L${coords[0][0]},${H-B} Z"/><path class="chart-line" d="${path}"/>` : ''}${meanPath}${points.map((item,i) => `<circle class="chart-point" cx="${coords[i][0]}" cy="${coords[i][1]}" r="5"><title>${esc(item.date)} · ${fmt(item.weight)} kg</title></circle>`).join('')}${hitAreas}${values}${labels}</svg><p class="trend-point-tip" id="trend-point-tip" role="status" aria-live="polite" hidden></p>`;
+    const headline = $('#trend-headline');
+    if (headline) {
+      const prev = points.length > 1 ? Number(points[points.length - 2].weight) : null;
+      const latestDelta = prev === null ? null : Number(last.weight) - prev;
+      headline.hidden = false;
+      headline.innerHTML = `<span class="trend-latest"><strong>${fmt(last.weight)}</strong><small>kg</small></span><span class="trend-latest-meta">最新体重 · ${esc(last.date)}</span>${latestDelta === null ? '<span class="trend-delta-pill is-neutral">首次记录</span>' : `<span class="trend-delta-pill${Math.abs(latestDelta) < 0.05 ? ' is-neutral' : ''}">较上次 ${latestDelta > 0 ? '+' : ''}${fmt(latestDelta)} kg</span>`}`;
+    }
     $('#weight-chart').querySelectorAll('.chart-hit-area').forEach(hit => {
       hit.addEventListener('pointerup', () => showTrendPoint(hit));
       hit.addEventListener('keydown', event => {
+        if (['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) {
+          const hits = [...$('#weight-chart').querySelectorAll('.chart-hit-area')];
+          const index = hits.indexOf(hit);
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? hits.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + hits.length) % hits.length;
+          event.preventDefault(); hits[next].focus(); showTrendPoint(hits[next]); return;
+        }
+        if (event.key === 'Escape') {const tip=$('#trend-point-tip'); if(tip) tip.hidden=true; return;}
         if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
         showTrendPoint(hit);
@@ -462,11 +483,24 @@ const values = points.length<=7 ? points.map((item,i) => {
     if (!hit || !hit.hasAttribute('data-trend-point') || !tooltip) return;
     tooltip.textContent = `${hit.dataset.date} / ${hit.dataset.weight} kg / 差值 ${hit.dataset.delta}`;
     tooltip.hidden = false;
+    try {
+      const wrap = tooltip.closest('.chart-wrap').getBoundingClientRect();
+      const svg = hit.ownerSVGElement.getBoundingClientRect();
+      const cx = Number(hit.getAttribute('cx')), cy = Number(hit.getAttribute('cy'));
+      const x = svg.left - wrap.left + cx * svg.width / 330;
+      const y = svg.top - wrap.top + cy * svg.height / 215;
+      const left = Math.max(4, Math.min(wrap.width - tooltip.offsetWidth - 4, x - tooltip.offsetWidth / 2));
+      let top = y - tooltip.offsetHeight - 12;
+      if (top < 4) top = y + 14;
+      tooltip.style.left = left + 'px';
+      tooltip.style.top = top + 'px';
+      tooltip.style.right = 'auto';
+    } catch {}
     if (trendTooltipTimer) clearTimeout(trendTooltipTimer);
     trendTooltipTimer = setTimeout(() => {
       tooltip.hidden = true;
       trendTooltipTimer = null;
-    }, 3000);
+    }, 5000);
   }
   /**
    * The measurement row for a date. 同一天只该有一行：写之前先拿到它，
@@ -477,4 +511,3 @@ const values = points.length<=7 ? points.map((item,i) => {
     if (rows.length <= 1) return rows[0] || null;
     return rows.slice().sort((a, b) => JSON.stringify(b).length - JSON.stringify(a).length)[0];
   }
-

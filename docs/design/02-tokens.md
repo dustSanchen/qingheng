@@ -150,3 +150,16 @@ G01、G05~G08 并入**既有** token（`--accent`、`--warn`、`--danger`、`--p
 
 | `--warn-ink` | #8f6a39 | 警示文字（离线状态、数值偏高） |
 | `--danger-ink` | #7d2a22 | 危险文字（删除操作、渲染错误） |
+
+## 5. 2026-12-15 · doc 42 视觉刷新补登记
+
+| token | 纸感 | 账本 / 夜间 | 说明 |
+|---|---|---|---|
+| `--mint-1` / `--sand-1` / `--mint-2` | `#eef7ee` / `#f8f3e8` / `#e9f2ef` | 夜间 `#1f2a24` / `#2a251d` / `#1c2928`；账本表面改为 `--surface-soft` | 仅用于 `--surface-ai` 的薄荷→暖沙→薄荷渐变，不用于静态数据 |
+| `--surface-ai` | `linear-gradient(135deg, var(--mint-1), var(--sand-1) 55%, var(--mint-2))` | 账本/夜间 `var(--surface-soft)`，无渐变 | AI 洞察卡、composer、草稿/建议卡和操作岛专用表面 |
+| `--glow-ai` | `radial-gradient(closest-side, rgba(63,107,74,.18), transparent 70%)` | 账本/夜间 `none` | 只在 AI 运行/流式状态显示，结束即隐藏 |
+| `--ai-border` / `--sand-soft` | 9% 墨透明 / `--sand-1` 与纸底混合 | 账本用 `--line` / `--warn-soft` | 发丝边与暖沙色调图标容器 |
+| `--chart-area-top` / `--chart-area-bottom` | `var(--diet-in)` | 随主题语义色 | 体重趋势面积渐变，不再在 SVG 中写死 hex |
+| `--radius-chip` / `--radius-field` / `--radius-ai` / `--radius-sheet` | `999px` / `16px` / `24px` / `28px` | 账本 `8px` / `10px` / `12px` / `14px` | 只用于动作、输入、AI 卡与弹层；静态数据仍无圆角 |
+| `--dur-expressive` / `--ease-spring` | `.32s` / `cubic-bezier(.22,1,.36,1)` | 同左 | 面板进入与胶囊滑动；减少动态时全部关闭 |
+| `--text-ai` / `--text-page` | `15.5px` / 手机 `30px`、桌面 `31px` | 标题仍用账本无衬线 | AI 结论半粗；页面标题 30–32 档 |

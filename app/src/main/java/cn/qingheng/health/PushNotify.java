@@ -7,6 +7,8 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * One place that builds the daily-analysis notification, shared by the alarm receiver and the
@@ -21,6 +23,9 @@ public final class PushNotify {
     public static final String ACTION_OPEN_CHAT = "cn.qingheng.health.OPEN_CHAT";
 
     private PushNotify() { }
+
+    /** Same one-line shade budget as AlarmReceiver; the full conclusion stays in expanded text. */
+    private static final int SHADE_TEXT_LIMIT = 58;
 
     /** POST_NOTIFICATIONS only exists from API 33; older releases post without a runtime grant. */
     public static boolean notificationsGranted(Context context) {
@@ -60,6 +65,36 @@ public final class PushNotify {
     }
 
     public static boolean post(Context context, String slot, String shortBody, String fullBody) {
+        CharSequence text = shortBody == null || shortBody.isEmpty() ? fullBody : shortBody;
+        CharSequence expanded = fullBody == null || fullBody.isEmpty() ? text : fullBody;
+        return postPrepared(context, slot, text, expanded);
+    }
+
+    /**
+     * Structured daily advice: collapsed shade shows the condensed conclusion, expanded text is
+     * the conclusion followed by one line per action. Rendering and tap routing stay identical
+     * to post(); Android's notification shade still controls the final visual appearance.
+     */
+    public static boolean postStructured(Context context, String slot, String verdict, List<String> actions, String fullBody) {
+        String conclusion = verdict == null ? "" : verdict.trim();
+        String fallback = fullBody == null ? "" : fullBody;
+        String shortText = AdviceText.condensed(conclusion.isEmpty() ? fallback : conclusion, SHADE_TEXT_LIMIT);
+        StringBuilder expanded = new StringBuilder();
+        if (!conclusion.isEmpty()) expanded.append(conclusion);
+        if (actions != null) {
+            for (String action : actions) {
+                if (action == null) continue;
+                String line = action.trim();
+                if (line.isEmpty()) continue;
+                if (expanded.length() > 0) expanded.append('\n');
+                expanded.append(line);
+            }
+        }
+        if (expanded.length() == 0) expanded.append(fallback);
+        return postPrepared(context, slot, shortText, expanded.toString());
+    }
+
+    private static boolean postPrepared(Context context, String slot, CharSequence text, CharSequence expanded) {
         if (!notificationsGranted(context)) return false;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return false;
@@ -71,8 +106,6 @@ public final class PushNotify {
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
         PendingIntent contentIntent = PendingIntent.getActivity(context, slotId(slot), open, flags);
-        CharSequence text = shortBody == null || shortBody.isEmpty() ? fullBody : shortBody;
-        CharSequence expanded = fullBody == null || fullBody.isEmpty() ? text : fullBody;
         Notification.Builder builder = new Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_launcher)
                 .setContentTitle(title)
@@ -87,8 +120,11 @@ public final class PushNotify {
 
     /** Sample notification used by the settings UI to confirm that push actually reaches the shade. */
     public static boolean postSelfTest(Context context) {
-        return post(context, "test", "通知渠道正常，到点会给你一条简短建议。",
-                "这是一条测试通知。到点后轻衡会用当天已记录的餐食做一次分析，展开这条通知可以看到完整内容，"
-                        + "点开则进入问答页。");
+        String verdict = "通知渠道正常，到点会给你一条简短建议。";
+        List<String> actions = Arrays.asList(
+                "到点会结合当天已记录的餐食生成简短分析。",
+                "点开通知可进入问答查看完整内容。");
+        String fullBody = verdict + "\n" + actions.get(0) + "\n" + actions.get(1);
+        return postStructured(context, "test", verdict, actions, fullBody);
     }
 }
