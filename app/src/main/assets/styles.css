@@ -3015,3 +3015,15 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .meal-memory-meta{font-size:11px;line-height:1.4;color:var(--muted);font-variant-numeric:tabular-nums}
 .meal-memory-count{font-size:11px;line-height:1.4;color:var(--accent-deep);font-weight:500;font-variant-numeric:tabular-nums}
 [data-skin="ledger"] .meal-memory-card{border-radius:var(--radius-ai);background:var(--surface)}
+
+/* 1.5.59 · 训练自调节建议（阶段 4）：只用实际组次/体感/缺席事实，显示即将怎么调。 */
+.training-autoreg{margin:0 0 14px;padding:11px 13px 12px;border:1px solid var(--ai-border);border-radius:var(--radius-field);background:var(--surface-soft)}
+.autoreg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 4px}
+.autoreg-kicker{font-size:var(--text-xs);font-weight:600;letter-spacing:.05em;color:var(--muted)}
+.autoreg-tag{display:inline-flex;align-items:center;min-height:24px;padding:0 8px;border-radius:var(--radius-chip);background:color-mix(in srgb,var(--accent) 10%,var(--paper));color:var(--accent-deep);font-size:11px;font-weight:600;white-space:nowrap}
+.training-autoreg.is-deload .autoreg-tag{background:var(--warn-soft);color:var(--warn-ink)}
+.training-autoreg.is-resume .autoreg-tag,.training-autoreg.is-keep .autoreg-tag{background:var(--surface);color:var(--muted)}
+.autoreg-title{margin:0 0 3px;font-size:var(--text-lg);font-weight:600;line-height:1.4;color:var(--ink);letter-spacing:0}
+.autoreg-detail{margin:0 0 5px;font-size:var(--text-sm);line-height:1.6;color:var(--ink-soft)}
+.autoreg-evidence{margin:0;font-size:11px;line-height:1.55;color:var(--muted);font-variant-numeric:tabular-nums}
+[data-skin="ledger"] .training-autoreg{border-radius:var(--radius-field);background:var(--surface)}

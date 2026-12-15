@@ -2337,3 +2337,10 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 记录·饮食「最近的餐食记录」上方新增 `#meal-memory`「常吃的一餐」横向卡片（无匹配时隐藏）；点击打开现有快速记录弹窗并预选该餐、沿用其餐次，仍由用户确认份量与保存，不直接写库；`renderBody` 每次渲染刷新，不改存储结构。
 - 纸感/账本适配；测试 `suite-visual-refresh` +2（分组/排序/忽略一次性、预选打开且不直写）；13 套件 / 2,608 条 PASS；真机 3cba2bdc 装 1.5.58，smoke 无 JS 错误。当前真机餐食无重复/收藏，卡片在真机自动隐藏；未写入真实餐食测试数据。
 - 版本 1.5.58 / 558，APK `dist/qingheng-1.5.58.apk` 765,152 B；仅本地提交/安装，未推远端、未发 Release。
+
+## 2026-12-15 追加（1.5.59 / 559 · 路线图阶段 4 首轮：训练自调节建议）
+
+- 新增第 26 个片段 `18-ui-training-autoreg`：`buildTrainingAutoregulation` 纯本地读取近 7 天体感、最近实际训练组数/容量、近 7 天错过计划日：太累/累≥2→减载一档（负重约×0.9、组数−1）；太轻≥2 且无累→首个主动作+1组；错过→不补课照原计划；刚好→保持；返回 action/title/detail/reasons/evidence/hasSignal，无信号时隐藏。
+- `renderWeekPlan` 在今日训练封面下渲染 `.training-autoreg`「下次训练 · 自动调整」：标题、怎么调、原因+实际负荷一行、状态标签（减载暖沙/加一档薄荷/其余中性）；不写数据、不造 Readiness 分数。AI 排今天既有 applyEffortSignalToPlan 保持。
+- 测试：`suite-visual-refresh` +5（减载/加档/缺席恢复/无信号隐藏/计划接线）；13 套件 / 2,613 条 PASS；真机 3cba2bdc 装 1.5.59，smoke 无 JS 错误，当前无训练反馈故自调节块按设计隐藏。
+- 版本 1.5.59 / 559，APK `dist/qingheng-1.5.59.apk` 769,247 B；仅本地提交/安装，未推远端/未发 Release。

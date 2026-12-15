@@ -1033,8 +1033,18 @@
     const generatedHtml = '<details class="plan-generated-more"><summary>计划说明 · 为什么这样排？</summary>'
       + '<div class="plan-generated-body">' + planQualityLine(plan) + driftHtml + whyBody
       + (Array.isArray(plan.reasons) && plan.reasons.length ? '' : '') + '</div></details>';
-    // 今日封面 → 一周节奏 → 可折叠的生成依据；长说明不再占据卡面。
-    box.innerHTML = annotateTerms(coverHtml + thisWeekHtml + generatedHtml);
+    // 阶段 4：用实际组次/体感/缺席情况给下一次训练一个确定性的自调节建议；无数据时整块隐藏。
+    const autoreg = typeof buildTrainingAutoregulation === 'function'
+      ? buildTrainingAutoregulation({planned: plan.days || [], habits: state.habits || [], refDate: activeDate}) : null;
+    const autoLabel = {deload: '减载一档', push: '加一档', resume: '照原计划', keep: '保持'};
+    const autoHtml = autoreg && autoreg.hasSignal
+      ? `<section class="training-autoreg is-${esc(autoreg.action)}" aria-label="下次训练自动调整">`
+        + `<div class="autoreg-head"><span class="autoreg-kicker">下次训练 · 自动调整</span><span class="autoreg-tag">${esc(autoLabel[autoreg.action] || '保持')}</span></div>`
+        + `<p class="autoreg-title">${esc(autoreg.title)}</p><p class="autoreg-detail">${esc(autoreg.detail)}</p>`
+        + `<p class="autoreg-evidence">${esc([...(autoreg.reasons || []), ...(autoreg.evidence || [])].join(' · '))}</p></section>`
+      : '';
+    // 今日封面 → 自调节建议 → 一周节奏 → 可折叠的生成依据；长说明不再占据卡面。
+    box.innerHTML = annotateTerms(coverHtml + autoHtml + thisWeekHtml + generatedHtml);
     // 徽记默认收起（重画后显式关一次，避免浏览器把新插入的 details 当展开态）。
     box.querySelectorAll('details.plan-generated-more').forEach(node => { node.open = false; });
     // 2026-11-24：刚生成的那一版，标题与说明各播一次 220ms 上浮淡入，再平稳滚到卡头——

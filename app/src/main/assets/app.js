@@ -2894,6 +2894,80 @@ function applyTrainingVisibility() {
         };
       });
   }
+/* Fragment 18-ui-training-autoreg -- local training auto-regulation advice.
+ * Reads actual effort tags, completed exercises and missed planned days; explains one adjustment
+ * for the next session. No diagnosis, no readiness score, no writes. */
+  function buildTrainingAutoregulation(input) {
+    const src = input || {};
+    const habits = Array.isArray(src.habits) ? src.habits : [];
+    const planned = Array.isArray(src.planned) ? src.planned.filter(day => day && day.date) : [];
+    const refDate = /^\d{4}-\d{2}-\d{2}$/.test(String(src.refDate || '')) ? String(src.refDate) : '';
+    const dayMs = 86400000;
+    const refTime = refDate ? new Date(refDate + 'T00:00:00').getTime() : Date.now();
+    const gapOf = date => Math.round((refTime - new Date(String(date) + 'T00:00:00').getTime()) / dayMs);
+    const validDate = date => /^\d{4}-\d{2}-\d{2}$/.test(String(date || ''));
+    const hasMoves = row => !!(row && Array.isArray(row.exercises) && row.exercises.some(item => item && item.name));
+    const recent = habits.filter(row => row && validDate(row.date) && row.date <= refDate && gapOf(row.date) >= 0 && gapOf(row.date) <= 7)
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const effortRows = recent.filter(row => ['tooLight', 'justRight', 'tired', 'tooMuch'].includes(String(row.effort || '')));
+    const heavy = effortRows.filter(row => row.effort === 'tired' || row.effort === 'tooMuch').length;
+    const light = effortRows.filter(row => row.effort === 'tooLight').length;
+    const lastEffort = effortRows[0] ? effortRows[0].effort : null;
+    const lastWorkout = habits.filter(row => row && validDate(row.date) && row.date <= refDate && hasMoves(row))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null;
+    let lastSets = 0, lastVolume = 0;
+    if (lastWorkout) {
+      for (const item of lastWorkout.exercises) {
+        if (!item || !item.name) continue;
+        const details = Array.isArray(item.setDetails) && item.setDetails.length ? item.setDetails : [];
+        if (details.length) {
+          lastSets += details.length;
+          for (const set of details) {
+            const reps = Number(set && set.reps), kg = Number(set && set.weight);
+            if (Number.isFinite(reps) && Number.isFinite(kg) && reps > 0 && kg > 0) lastVolume += reps * kg;
+          }
+        } else {
+          const sets = Math.max(1, Math.round(Number(item.sets) || 1));
+          const reps = Number(item.reps), kg = Number(item.weight);
+          lastSets += sets;
+          if (Number.isFinite(reps) && Number.isFinite(kg) && reps > 0 && kg > 0) lastVolume += reps * kg * sets;
+        }
+      }
+    }
+    const missed = planned.filter(day => validDate(day.date) && day.date < refDate && gapOf(day.date) >= 0 && gapOf(day.date) <= 7
+      && !habits.some(row => row && row.date === day.date && hasMoves(row)));
+    const reasons = [], evidence = [];
+    if (lastWorkout) evidence.push('最近一次训练 · ' + lastWorkout.date + (lastSets ? ' · ' + lastSets + ' 组' : '') + (lastVolume > 0 ? ' · ' + Math.round(lastVolume) + ' kg' : ''));
+    if (effortRows.length) evidence.push('近 7 天反馈 · ' + effortRows.length + ' 次');
+    if (missed.length) evidence.push('近 7 天错过计划 · ' + missed.length + ' 次');
+    let action = 'keep', title = '保持当前安排', detail = '最近训练反馈刚好，按下一节原计划继续；不需要补课或加量。';
+    if (lastEffort === 'tooMuch' || heavy >= 2) {
+      action = 'deload';
+      title = '下一次训练 · 减载一档';
+      detail = '下一次同类训练总量下调：负重约 ×0.9、组数 −1；有氧先不加量。';
+      reasons.push(heavy >= 2 ? '近 7 天有 ' + heavy + ' 次练到累' : '最近一次训练反馈为太累');
+    } else if (light >= 2 && heavy === 0) {
+      action = 'push';
+      title = '下一次训练 · 加一档';
+      detail = '第一个主动作 +1 组，其余动作保持；下次仍按实际完成质量再决定是否加负重。';
+      reasons.push('近 7 天有 ' + light + ' 次觉得太轻');
+    } else if (missed.length >= 1) {
+      action = 'resume';
+      title = '下一次训练 · 照原计划继续';
+      detail = '错过的训练不补课、不叠加，直接做下一节原计划。';
+      reasons.push('近 7 天错过 ' + missed.length + ' 次计划');
+    } else if (lastEffort === 'justRight') {
+      reasons.push('最近一次训练反馈为刚好');
+    }
+    if (missed.length && action !== 'resume') reasons.push('近 7 天另有 ' + missed.length + ' 次计划未记录，不追补');
+    return {
+      action, title, detail, reasons,
+      evidence,
+      hasSignal: !!(lastWorkout || effortRows.length || missed.length),
+      lastEffort, heavy, light, missedCount: missed.length,
+      lastSets, lastVolume: Math.round(lastVolume)
+    };
+  }
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
   // ---- The things that decide whether reminders and watch data actually work ----------------
@@ -8956,8 +9030,18 @@ const values = points.length<=7 ? points.map((item,i) => {
     const generatedHtml = '<details class="plan-generated-more"><summary>计划说明 · 为什么这样排？</summary>'
       + '<div class="plan-generated-body">' + planQualityLine(plan) + driftHtml + whyBody
       + (Array.isArray(plan.reasons) && plan.reasons.length ? '' : '') + '</div></details>';
-    // 今日封面 → 一周节奏 → 可折叠的生成依据；长说明不再占据卡面。
-    box.innerHTML = annotateTerms(coverHtml + thisWeekHtml + generatedHtml);
+    // 阶段 4：用实际组次/体感/缺席情况给下一次训练一个确定性的自调节建议；无数据时整块隐藏。
+    const autoreg = typeof buildTrainingAutoregulation === 'function'
+      ? buildTrainingAutoregulation({planned: plan.days || [], habits: state.habits || [], refDate: activeDate}) : null;
+    const autoLabel = {deload: '减载一档', push: '加一档', resume: '照原计划', keep: '保持'};
+    const autoHtml = autoreg && autoreg.hasSignal
+      ? `<section class="training-autoreg is-${esc(autoreg.action)}" aria-label="下次训练自动调整">`
+        + `<div class="autoreg-head"><span class="autoreg-kicker">下次训练 · 自动调整</span><span class="autoreg-tag">${esc(autoLabel[autoreg.action] || '保持')}</span></div>`
+        + `<p class="autoreg-title">${esc(autoreg.title)}</p><p class="autoreg-detail">${esc(autoreg.detail)}</p>`
+        + `<p class="autoreg-evidence">${esc([...(autoreg.reasons || []), ...(autoreg.evidence || [])].join(' · '))}</p></section>`
+      : '';
+    // 今日封面 → 自调节建议 → 一周节奏 → 可折叠的生成依据；长说明不再占据卡面。
+    box.innerHTML = annotateTerms(coverHtml + autoHtml + thisWeekHtml + generatedHtml);
     // 徽记默认收起（重画后显式关一次，避免浏览器把新插入的 details 当展开态）。
     box.querySelectorAll('details.plan-generated-more').forEach(node => { node.open = false; });
     // 2026-11-24：刚生成的那一版，标题与说明各播一次 220ms 上浮淡入，再平稳滚到卡头——
@@ -11062,7 +11146,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.58';
+  const APP_VERSION = '1.5.59';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}

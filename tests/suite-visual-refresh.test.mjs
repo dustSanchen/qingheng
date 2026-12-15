@@ -167,6 +167,22 @@ const remembered = buildMealMemory([
 ], 3);
 check('meal memory groups repeated/favorite meals and ignores one-off dishes', remembered.length === 2 && remembered[0].name === '鸡蛋豆浆' && remembered[0].count === 2 && remembered[0].id === 'a2' && remembered[0].kcal === 340 && remembered[1].name === '鸡胸肉沙拉' && remembered[1].favorite === true, JSON.stringify(remembered));
 check('meal memory recall opens the quick record dialog preselected without direct writes', app.includes('renderMealMemory') && app.includes('data-meal-memory="${esc(row.id)}"') && app.includes('openQuickRecord(card.dataset.mealMemory)') && app.includes("const preferredKey = typeof preferredId === 'string' ? preferredId : '';") && app.includes('quickRecordSelected = preferred ? Math.max(0, merged.findIndex') && app.includes("setQuickRecordType(preferred && preferred.mealType ? preferred.mealType") && css.includes('.meal-memory-card{'));
+const autoregSource = fs.readFileSync('app/src/fragments/18-ui-training-autoreg.fragment.js', 'utf8');
+const buildTrainingAutoregulation = new Function(autoregSource + '\nreturn buildTrainingAutoregulation;')();
+let auto = buildTrainingAutoregulation({refDate: '2026-12-15', habits: [
+  {date: '2026-12-14', effort: 'tooMuch', exercises: [{name: '卧推', setDetails: [{reps: 8, weight: 40}, {reps: 8, weight: 40}]}]},
+  {date: '2026-12-12', effort: 'tired', exercises: [{name: '划船', sets: 3, reps: 10, weight: 30}]}
+], planned: []});
+check('autoreg deloads from heavy effort feedback and reports actual workload', auto.action === 'deload' && /减载一档/.test(auto.title) && auto.reasons.some(x => x.includes('2 次练到累')) && auto.lastSets === 2 && auto.lastVolume === 640 && auto.hasSignal === true, JSON.stringify(auto));
+auto = buildTrainingAutoregulation({refDate: '2026-12-15', habits: [
+  {date: '2026-12-13', effort: 'tooLight'}, {date: '2026-12-11', effort: 'tooLight'}
+], planned: []});
+check('autoreg pushes one tier after repeated too-light feedback', auto.action === 'push' && /加一档/.test(auto.title) && auto.light === 2 && auto.evidence.some(x => x.includes('反馈')));
+auto = buildTrainingAutoregulation({refDate: '2026-12-15', habits: [], planned: [{date: '2026-12-14', template: 'push'}]});
+check('missed planned days resume instead of doubling up', auto.action === 'resume' && /照原计划继续/.test(auto.title) && /不补课/.test(auto.detail) && auto.missedCount === 1);
+auto = buildTrainingAutoregulation({refDate: '2026-12-15', habits: [], planned: []});
+check('autoreg hides itself when there is no training signal', auto.hasSignal === false && auto.action === 'keep');
+check('training plan renders the autoregulation block after the cover only when signals exist', app.includes('buildTrainingAutoregulation({planned: plan.days || [], habits: state.habits || [], refDate: activeDate})') && app.includes('coverHtml + autoHtml + thisWeekHtml + generatedHtml') && app.includes('autoreg && autoreg.hasSignal') && css.includes('.training-autoreg{'));
 check('rest day cover is calm and writes nothing', app.includes('today-train-cover is-rest') && app.includes('今天休息') && !/data-plan-cta="1">[^<]*休息/.test(app));
 check('week strip cells expose a short kind and compact state', app.includes('<span class="week-kind">') && app.includes('day.slice(8)') && css.includes('.week-cell.is-today{border-color:var(--accent-line)') && css.includes('.week-cell.is-plan .week-kind'));
 check('long generation notes fold into one details block', app.includes('class="plan-generated-more"') && app.includes('计划说明 · 为什么这样排？') && app.indexOf('plan-generated-more') < app.indexOf('plan-generated-body') && !app.includes('thisWeekHtml + planQualityLine(plan) + planWhyBadgeHtml(plan)'));
