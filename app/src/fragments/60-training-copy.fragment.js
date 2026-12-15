@@ -909,6 +909,13 @@
     if (planBox && !planBox.dataset.adoptWired) {
       planBox.dataset.adoptWired = "1";
       planBox.addEventListener("click", event => {
+        const autoApply = event.target.closest("[data-autoreg-apply]");
+        if (autoApply) {
+          if (typeof applyTrainingAutoregulation === "function") {
+            applyTrainingAutoregulation(autoApply.dataset.autoregApply).catch(error => notice("调整训练排班失败：" + (error && error.message ? error.message : "未知错误"), true));
+          }
+          return;
+        }
         const start = event.target.closest("[data-plan-cta]");
         if (start) {
           const log = $('#training-log');
@@ -1041,7 +1048,9 @@
       ? `<section class="training-autoreg is-${esc(autoreg.action)}" aria-label="下次训练自动调整">`
         + `<div class="autoreg-head"><span class="autoreg-kicker">下次训练 · 自动调整</span><span class="autoreg-tag">${esc(autoLabel[autoreg.action] || '保持')}</span></div>`
         + `<p class="autoreg-title">${esc(autoreg.title)}</p><p class="autoreg-detail">${esc(autoreg.detail)}</p>`
-        + `<p class="autoreg-evidence">${esc([...(autoreg.reasons || []), ...(autoreg.evidence || [])].join(' · '))}</p></section>`
+        + `<p class="autoreg-evidence">${esc([...(autoreg.reasons || []), ...(autoreg.evidence || [])].join(' · '))}</p>`
+        + ((autoreg.action === 'deload' || autoreg.action === 'push') ? `<button type="button" class="text-button autoreg-apply" data-autoreg-apply="${esc(autoreg.action)}">按建议调整今天</button>` : '')
+        + '</section>'
       : '';
     // 今日封面 → 自调节建议 → 一周节奏 → 可折叠的生成依据；长说明不再占据卡面。
     box.innerHTML = annotateTerms(coverHtml + autoHtml + thisWeekHtml + generatedHtml);

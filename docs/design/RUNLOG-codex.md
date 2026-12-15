@@ -2344,3 +2344,11 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - `renderWeekPlan` 在今日训练封面下渲染 `.training-autoreg`「下次训练 · 自动调整」：标题、怎么调、原因+实际负荷一行、状态标签（减载暖沙/加一档薄荷/其余中性）；不写数据、不造 Readiness 分数。AI 排今天既有 applyEffortSignalToPlan 保持。
 - 测试：`suite-visual-refresh` +5（减载/加档/缺席恢复/无信号隐藏/计划接线）；13 套件 / 2,613 条 PASS；真机 3cba2bdc 装 1.5.59，smoke 无 JS 错误，当前无训练反馈故自调节块按设计隐藏。
 - 版本 1.5.59 / 559，APK `dist/qingheng-1.5.59.apk` 769,247 B；仅本地提交/安装，未推远端/未发 Release。
+
+## 2026-12-15 追加（1.5.60 / 560 · 路线图阶段 4 执行闭环：按建议调整今天排班）
+
+- 新增 `adjustExercisesForAutoreg(items, action)` 纯函数：deload 对非有氧动作去一组（保底1）、负重×0.9取0.5kg、setDetails 的 done 重置；push 首个非有氧动作+1组或复制末组为未完成；有氧/保持/恢复不变。
+- 新增 `applyTrainingAutoregulation(action)`：确认卡展示每个动作「调整前→调整后」；今天无已保存训练时只改 aiPlanStore 并清训练草稿/重绘（保存训练前不写健康记录），已有记录时确认后写回 `/api/habits` 并提供全局「撤销」恢复原 exercises + 原 aiPlanStore；取消/失败不写。
+- `.training-autoreg` 卡在减载/加档时增加「按建议调整今天」按钮，`renderWeekPlan` 委托到 apply；resume/keep 不显示调整按钮。
+- 测试：`suite-visual-refresh` +3（减载/加档纯调整、有氧不变、确认/写回/撤销与未保存仅改缓存）；13 套件 / 2,616 条 PASS；真机 3cba2bdc 装 1.5.60，smoke 无 JS 错误。未实际点确认调整真实训练。
+- 版本 1.5.60 / 560，APK `dist/qingheng-1.5.60.apk` 769,245 B；仅本地提交/安装，未推远端/未发 Release。

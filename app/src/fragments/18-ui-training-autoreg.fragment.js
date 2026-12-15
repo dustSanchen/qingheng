@@ -72,3 +72,44 @@
       lastSets, lastVolume: Math.round(lastVolume)
     };
   }
+  /** Pure display adjustment for the next/today session; never writes or drops recorded sets. */
+  function adjustExercisesForAutoreg(items, action) {
+    if (!Array.isArray(items)) return [];
+    const mode = action === 'deload' ? 'deload' : action === 'push' ? 'push' : '';
+    let pushed = false;
+    return items.map(item => {
+      if (!item || !item.name) return {...(item || {})};
+      const copy = {...item};
+      const name = String(item.name || '');
+      const cardio = Number(item.distanceKm) > 0 || Number(item.durationMin) > 0 || /跑步|慢跑|快走|骑行|游泳|椭圆|划船机/.test(name);
+      if (cardio || !mode) return copy;
+      if (Array.isArray(item.setDetails) && item.setDetails.length) {
+        let details = item.setDetails.map(set => ({...(set || {})}));
+        if (mode === 'deload') {
+          details = details.slice(0, Math.max(1, details.length - 1));
+          details = details.map(set => {
+            const kg = Number(set.weight);
+            return {...set, weight: Number.isFinite(kg) && kg > 0 ? Math.round(kg * 0.9 * 2) / 2 : set.weight, done: false};
+          });
+        } else if (!pushed) {
+          const last = details[details.length - 1] || {reps: null, weight: null};
+          details.push({...last, done: false});
+          pushed = true;
+        }
+        copy.setDetails = details;
+        copy.sets = details.length;
+        if (details[0] && Number.isFinite(Number(details[0].weight))) copy.weight = Number(details[0].weight);
+      } else {
+        const sets = Math.max(1, Math.round(Number(item.sets) || 1));
+        if (mode === 'deload') {
+          copy.sets = Math.max(1, sets - 1);
+          const kg = Number(item.weight);
+          if (Number.isFinite(kg) && kg > 0) copy.weight = Math.round(kg * 0.9 * 2) / 2;
+        } else if (!pushed) {
+          copy.sets = sets + 1;
+          pushed = true;
+        }
+      }
+      return copy;
+    });
+  }

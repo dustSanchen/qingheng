@@ -2968,6 +2968,47 @@ function applyTrainingVisibility() {
       lastSets, lastVolume: Math.round(lastVolume)
     };
   }
+  /** Pure display adjustment for the next/today session; never writes or drops recorded sets. */
+  function adjustExercisesForAutoreg(items, action) {
+    if (!Array.isArray(items)) return [];
+    const mode = action === 'deload' ? 'deload' : action === 'push' ? 'push' : '';
+    let pushed = false;
+    return items.map(item => {
+      if (!item || !item.name) return {...(item || {})};
+      const copy = {...item};
+      const name = String(item.name || '');
+      const cardio = Number(item.distanceKm) > 0 || Number(item.durationMin) > 0 || /跑步|慢跑|快走|骑行|游泳|椭圆|划船机/.test(name);
+      if (cardio || !mode) return copy;
+      if (Array.isArray(item.setDetails) && item.setDetails.length) {
+        let details = item.setDetails.map(set => ({...(set || {})}));
+        if (mode === 'deload') {
+          details = details.slice(0, Math.max(1, details.length - 1));
+          details = details.map(set => {
+            const kg = Number(set.weight);
+            return {...set, weight: Number.isFinite(kg) && kg > 0 ? Math.round(kg * 0.9 * 2) / 2 : set.weight, done: false};
+          });
+        } else if (!pushed) {
+          const last = details[details.length - 1] || {reps: null, weight: null};
+          details.push({...last, done: false});
+          pushed = true;
+        }
+        copy.setDetails = details;
+        copy.sets = details.length;
+        if (details[0] && Number.isFinite(Number(details[0].weight))) copy.weight = Number(details[0].weight);
+      } else {
+        const sets = Math.max(1, Math.round(Number(item.sets) || 1));
+        if (mode === 'deload') {
+          copy.sets = Math.max(1, sets - 1);
+          const kg = Number(item.weight);
+          if (Number.isFinite(kg) && kg > 0) copy.weight = Math.round(kg * 0.9 * 2) / 2;
+        } else if (!pushed) {
+          copy.sets = sets + 1;
+          pushed = true;
+        }
+      }
+      return copy;
+    });
+  }
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
   // ---- The things that decide whether reminders and watch data actually work ----------------
@@ -8906,6 +8947,13 @@ const values = points.length<=7 ? points.map((item,i) => {
     if (planBox && !planBox.dataset.adoptWired) {
       planBox.dataset.adoptWired = "1";
       planBox.addEventListener("click", event => {
+        const autoApply = event.target.closest("[data-autoreg-apply]");
+        if (autoApply) {
+          if (typeof applyTrainingAutoregulation === "function") {
+            applyTrainingAutoregulation(autoApply.dataset.autoregApply).catch(error => notice("调整训练排班失败：" + (error && error.message ? error.message : "未知错误"), true));
+          }
+          return;
+        }
         const start = event.target.closest("[data-plan-cta]");
         if (start) {
           const log = $('#training-log');
@@ -9038,7 +9086,9 @@ const values = points.length<=7 ? points.map((item,i) => {
       ? `<section class="training-autoreg is-${esc(autoreg.action)}" aria-label="下次训练自动调整">`
         + `<div class="autoreg-head"><span class="autoreg-kicker">下次训练 · 自动调整</span><span class="autoreg-tag">${esc(autoLabel[autoreg.action] || '保持')}</span></div>`
         + `<p class="autoreg-title">${esc(autoreg.title)}</p><p class="autoreg-detail">${esc(autoreg.detail)}</p>`
-        + `<p class="autoreg-evidence">${esc([...(autoreg.reasons || []), ...(autoreg.evidence || [])].join(' · '))}</p></section>`
+        + `<p class="autoreg-evidence">${esc([...(autoreg.reasons || []), ...(autoreg.evidence || [])].join(' · '))}</p>`
+        + ((autoreg.action === 'deload' || autoreg.action === 'push') ? `<button type="button" class="text-button autoreg-apply" data-autoreg-apply="${esc(autoreg.action)}">按建议调整今天</button>` : '')
+        + '</section>'
       : '';
     // 今日封面 → 自调节建议 → 一周节奏 → 可折叠的生成依据；长说明不再占据卡面。
     box.innerHTML = annotateTerms(coverHtml + autoHtml + thisWeekHtml + generatedHtml);
@@ -10859,6 +10909,75 @@ function metricIcon(label) {
   }
 
   /**
+   * 阶段 4：把自调节建议经确认应用到今天的排班。
+   * 未保存训练 → 只改 aiPlanStore/草稿，训练保存前不写健康记录；已有记录 → 确认后写回并可撤销。
+   */
+  async function applyTrainingAutoregulation(action) {
+    const mode = action === 'deload' ? 'deload' : action === 'push' ? 'push' : '';
+    if (!mode) {notice('当前建议无需调整今天的训练排班。'); return;}
+    const saved = exercisesFor(activeDate).filter(item => item && item.name);
+    const source = saved.length
+      ? saved
+      : ((typeof draftRowsFromForm === 'function' ? draftRowsFromForm() : null) || seedExercisesFromPlan(activeDate) || []).filter(item => item && item.name);
+    if (!source.length) {notice('今天还没有可调整的训练动作，先在训练日志里排入动作。', true); return;}
+    const adjusted = adjustExercisesForAutoreg(source, mode);
+    const doseOf = item => {
+      const details = Array.isArray(item.setDetails) && item.setDetails.length ? item.setDetails : [];
+      const sets = details.length || Math.max(1, Math.round(Number(item.sets) || 1));
+      const kg = details[0] ? Number(details[0].weight) : Number(item.weight);
+      return sets + ' 组' + (Number.isFinite(kg) && kg > 0 ? ' × ' + kg + ' kg' : '');
+    };
+    const rowsHtml = source.map((item, index) => {
+      const next = adjusted[index] || item;
+      return `<li><div><strong>${esc(item.name)}</strong><span class="training-apply-dose">${esc(doseOf(item))} → ${esc(doseOf(next))}</span></div></li>`;
+    }).join('');
+    const bodyHtml = `<div class="training-apply-schedule"><p class="training-apply-kicker">${mode === 'deload' ? '减载一档 · 负重约 ×0.9、组数 −1' : '加一档 · 首个主动作 +1 组'}${saved.length ? '' : ' · 尚未保存，先改今天排班'}</p><ol class="training-apply-list">${rowsHtml}</ol>${saved.length ? '<p class="training-apply-current">今天已有训练记录，确认后会更新这些动作的组次/负重；可撤销恢复。</p>' : '<p class="training-apply-note">调整先写入今天排班，保存训练后才会成为记录。</p>'}</div>`;
+    const go = await askConfirm('将按你的实际训练反馈调整今天的排班：', {
+      title: mode === 'deload' ? '减载今天的训练' : '加一档今天的训练',
+      ok: '按建议调整', cancel: '先不改', bodyHtml
+    });
+    if (!go) return;
+    const previousPlan = typeof aiPlanStore === 'function' ? aiPlanStore(activeDate) : null;
+    if (saved.length) {
+      const existing = habitRowFor(activeDate) || {};
+      const previousExercises = saved.map(item => ({...item}));
+      try {
+        await api('/api/habits', {...existing, date: activeDate, exercises: adjusted});
+        await loadState({quiet: true});
+        notice('已按建议调整今天的训练排班。', false, {
+          label: '撤销',
+          run: async () => {
+            try {
+              await api('/api/habits', {...existing, date: activeDate, exercises: previousExercises});
+              await loadState({quiet: true});
+              if (typeof aiPlanStore === 'function') aiPlanStore(activeDate, Array.isArray(previousPlan) ? previousPlan : []);
+              if (typeof renderAiPlan === 'function') renderAiPlan();
+              if (typeof renderAdviceOrder === 'function') renderAdviceOrder();
+              notice('已恢复调整前的训练排班。');
+            } catch (error) {notice('撤销失败：' + (error && error.message ? error.message : '未知错误'), true);}
+          }
+        });
+      } catch (error) {notice('调整训练排班失败：' + (error && error.message ? error.message : '未知错误'), true);}
+      return;
+    }
+    try {
+      if (typeof aiPlanStore === 'function') aiPlanStore(activeDate, adjusted.map(item => ({...item, fromPlan: true, done: false})));
+      trainingDrafts.delete(activeDate);
+      if (typeof renderTrainingLog === 'function') renderTrainingLog();
+      if (typeof renderWeekPlan === 'function') renderWeekPlan();
+      notice('已按建议调整今天的排班，保存训练后写入记录。', false, {
+        label: '撤销',
+        run: () => {
+          if (typeof aiPlanStore === 'function') aiPlanStore(activeDate, Array.isArray(previousPlan) ? previousPlan : null);
+          trainingDrafts.delete(activeDate);
+          if (typeof renderTrainingLog === 'function') renderTrainingLog();
+          if (typeof renderWeekPlan === 'function') renderWeekPlan();
+          notice('已恢复调整前的排班。');
+        }
+      });
+    } catch (error) {notice('调整训练排班失败：' + (error && error.message ? error.message : '未知错误'), true);}
+  }
+  /**
    * 勾选即记录（2026-11-22 第七轮）：清单勾一个就落一条训练记录，不再要求二次导入。
    * 只对今天生效、只在有组次时写库；取消勾选只回收「自己加进来且没动过」的行。
    */
@@ -11146,7 +11265,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.59';
+  const APP_VERSION = '1.5.60';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}

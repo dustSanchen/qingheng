@@ -1224,6 +1224,75 @@
   }
 
   /**
+   * 阶段 4：把自调节建议经确认应用到今天的排班。
+   * 未保存训练 → 只改 aiPlanStore/草稿，训练保存前不写健康记录；已有记录 → 确认后写回并可撤销。
+   */
+  async function applyTrainingAutoregulation(action) {
+    const mode = action === 'deload' ? 'deload' : action === 'push' ? 'push' : '';
+    if (!mode) {notice('当前建议无需调整今天的训练排班。'); return;}
+    const saved = exercisesFor(activeDate).filter(item => item && item.name);
+    const source = saved.length
+      ? saved
+      : ((typeof draftRowsFromForm === 'function' ? draftRowsFromForm() : null) || seedExercisesFromPlan(activeDate) || []).filter(item => item && item.name);
+    if (!source.length) {notice('今天还没有可调整的训练动作，先在训练日志里排入动作。', true); return;}
+    const adjusted = adjustExercisesForAutoreg(source, mode);
+    const doseOf = item => {
+      const details = Array.isArray(item.setDetails) && item.setDetails.length ? item.setDetails : [];
+      const sets = details.length || Math.max(1, Math.round(Number(item.sets) || 1));
+      const kg = details[0] ? Number(details[0].weight) : Number(item.weight);
+      return sets + ' 组' + (Number.isFinite(kg) && kg > 0 ? ' × ' + kg + ' kg' : '');
+    };
+    const rowsHtml = source.map((item, index) => {
+      const next = adjusted[index] || item;
+      return `<li><div><strong>${esc(item.name)}</strong><span class="training-apply-dose">${esc(doseOf(item))} → ${esc(doseOf(next))}</span></div></li>`;
+    }).join('');
+    const bodyHtml = `<div class="training-apply-schedule"><p class="training-apply-kicker">${mode === 'deload' ? '减载一档 · 负重约 ×0.9、组数 −1' : '加一档 · 首个主动作 +1 组'}${saved.length ? '' : ' · 尚未保存，先改今天排班'}</p><ol class="training-apply-list">${rowsHtml}</ol>${saved.length ? '<p class="training-apply-current">今天已有训练记录，确认后会更新这些动作的组次/负重；可撤销恢复。</p>' : '<p class="training-apply-note">调整先写入今天排班，保存训练后才会成为记录。</p>'}</div>`;
+    const go = await askConfirm('将按你的实际训练反馈调整今天的排班：', {
+      title: mode === 'deload' ? '减载今天的训练' : '加一档今天的训练',
+      ok: '按建议调整', cancel: '先不改', bodyHtml
+    });
+    if (!go) return;
+    const previousPlan = typeof aiPlanStore === 'function' ? aiPlanStore(activeDate) : null;
+    if (saved.length) {
+      const existing = habitRowFor(activeDate) || {};
+      const previousExercises = saved.map(item => ({...item}));
+      try {
+        await api('/api/habits', {...existing, date: activeDate, exercises: adjusted});
+        await loadState({quiet: true});
+        notice('已按建议调整今天的训练排班。', false, {
+          label: '撤销',
+          run: async () => {
+            try {
+              await api('/api/habits', {...existing, date: activeDate, exercises: previousExercises});
+              await loadState({quiet: true});
+              if (typeof aiPlanStore === 'function') aiPlanStore(activeDate, Array.isArray(previousPlan) ? previousPlan : []);
+              if (typeof renderAiPlan === 'function') renderAiPlan();
+              if (typeof renderAdviceOrder === 'function') renderAdviceOrder();
+              notice('已恢复调整前的训练排班。');
+            } catch (error) {notice('撤销失败：' + (error && error.message ? error.message : '未知错误'), true);}
+          }
+        });
+      } catch (error) {notice('调整训练排班失败：' + (error && error.message ? error.message : '未知错误'), true);}
+      return;
+    }
+    try {
+      if (typeof aiPlanStore === 'function') aiPlanStore(activeDate, adjusted.map(item => ({...item, fromPlan: true, done: false})));
+      trainingDrafts.delete(activeDate);
+      if (typeof renderTrainingLog === 'function') renderTrainingLog();
+      if (typeof renderWeekPlan === 'function') renderWeekPlan();
+      notice('已按建议调整今天的排班，保存训练后写入记录。', false, {
+        label: '撤销',
+        run: () => {
+          if (typeof aiPlanStore === 'function') aiPlanStore(activeDate, Array.isArray(previousPlan) ? previousPlan : null);
+          trainingDrafts.delete(activeDate);
+          if (typeof renderTrainingLog === 'function') renderTrainingLog();
+          if (typeof renderWeekPlan === 'function') renderWeekPlan();
+          notice('已恢复调整前的排班。');
+        }
+      });
+    } catch (error) {notice('调整训练排班失败：' + (error && error.message ? error.message : '未知错误'), true);}
+  }
+  /**
    * 勾选即记录（2026-11-22 第七轮）：清单勾一个就落一条训练记录，不再要求二次导入。
    * 只对今天生效、只在有组次时写库；取消勾选只回收「自己加进来且没动过」的行。
    */
