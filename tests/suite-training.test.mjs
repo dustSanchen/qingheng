@@ -1725,7 +1725,7 @@ check('the overview is always expanded, not a collapsible', html.includes('<sect
   !html.includes('<details class="train-overview"') && css.includes('.train-overview{margin:var(--space-2) 0 var(--space-3);border-top:1px solid var(--line)}'));
 check('the plan list is gone; the toolbar and the one primary remain', !html.includes('id="ai-plan-fold"') && !html.includes('id="ai-plan-list"') &&
   html.includes('id="training-toolbar"') && html.includes('id="ai-plan-ask"') &&
-  /<div class="log-actions"><button class="button primary" type="submit">保存训练<\/button><\/div>/.test(html));
+  /<div class="log-actions"><button class="button primary" type="submit">结束训练<\/button><\/div>/.test(html));
 check('the toolbar carries AI re-order and add-exercise; postpone/clear sit on the actions row', html.includes('id="ai-plan-ask"') && html.includes('id="training-add"') && !html.includes('id="training-more"') &&
   html.includes('id="ai-plan-postpone"') && html.includes('id="training-clear"') && !html.includes('id="training-more-sheet"') && html.includes('class="log-tools"'));
 

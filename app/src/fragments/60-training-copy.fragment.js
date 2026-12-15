@@ -189,6 +189,8 @@
     if (!day) return '';
     // 「今天」只留给日历上的今天：周条已经能切到别的一天，这里再无条件写「今天」就会自相矛盾。
     const prefix = (day === localDate() ? '今天' : day.slice(5)) + ' · ';
+    // 今天的动作已经在上方训练封面里逐项列出，周条下方只留指路，不重复一遍长句。
+    if (day === activeDate) return prefix + '训练内容已列在上方；点其他日期预览当天安排';
     const items = exercisesFor(day).filter(item => item && item.name);
     const planDay = (plan && Array.isArray(plan.days) ? plan.days : []).find(item => item.date === day) || null;
     if (items.length) {
@@ -907,6 +909,14 @@
     if (planBox && !planBox.dataset.adoptWired) {
       planBox.dataset.adoptWired = "1";
       planBox.addEventListener("click", event => {
+        const start = event.target.closest("[data-plan-cta]");
+        if (start) {
+          const log = $('#training-log');
+          if (log) uiScrollIntoView(log, {block: 'start'});
+          const first = $('#training-exercises [data-exercise-row]');
+          if (first) {first.classList.add('is-current-brief'); setTimeout(() => first.classList.remove('is-current-brief'), 1200);}
+          return;
+        }
         const cell = event.target.closest("[data-week-day]");
         if (cell) {
           // 2026-11-19（用户：点 21 号页面不要跳，能点回 19；下方显示那天练什么 + 那天的动作要点）：
@@ -957,6 +967,7 @@
           + '" data-week-day="' + day + '" aria-pressed="' + (selected ? "true" : "false") + '" aria-label="' + esc(day.slice(5)) + " " + esc(label) + '">'
           + '<span class="week-dow">' + dow + '</span>'
           + '<span class="week-num">' + esc(day.slice(8)) + '</span>'
+          + '<span class="week-kind">' + esc(planDay ? label + (planDay.light ? '·轻' : '') : '休') + '</span>'
           + '<span class="week-bar" aria-hidden="true"></span></button>');
       }
       thisWeekHtml = '<h3 class="plan-sub">本周安排 · ' + esc(weekStartPlan.slice(5)) + ' 起</h3>'
@@ -986,10 +997,46 @@
     const relationHtml = plan.days.length
       ? '<p class="fine-print plan-relation">上面按偏好与最近记录排周框架；实际执行顺序以你在训练日志里确认的那份为准，两者不一致时以日志为准。</p>'
       : '';
-    // 卡面只剩本周安排与「记录有更新」一行；其余说明一次性渲染进抽屉，不再靠 move 搬家。
-    box.innerHTML = annotateTerms(thisWeekHtml + planQualityLine(plan) + planWhyBadgeHtml(plan) + driftHtml);
+    // 今日训练封面：先回答「今天练什么」，再把周条与生成依据退为上下文。
+    const todayPlanDay = plan.days.find(item => item.date === activeDate) || null;
+    const loggedToday = exercisesFor(activeDate).filter(item => item && item.name);
+    const dayWord = activeDate === localDate() ? '今天' : activeDate.slice(5);
+    const partNames = {push: '胸肩三头', pull: '背与二头', legs: '下肢与核心', upper: '上肢', lower: '下肢', full: '全身', other: '综合'};
+    const tplKey = (todayPlanDay && todayPlanDay.template) || 'other';
+    const tplLabel = todayPlanDay ? (TRAINING_TEMPLATES[todayPlanDay.template] || todayPlanDay.template) : '休息';
+    let coverHtml = '';
+    if (loggedToday.length) {
+      const volume = typeof trainingVolumeOf === 'function' ? trainingVolumeOf(loggedToday) : 0;
+      coverHtml = '<section class="today-train-cover is-logged" aria-label="' + esc(dayWord) + '训练">'
+        + '<p class="train-cover-kicker">' + esc(dayWord) + '训练 · 已记录</p>'
+        + '<h3 class="train-cover-title">' + esc(tplLabel) + '日' + (partNames[tplKey] ? ' · ' + esc(partNames[tplKey]) : '') + '</h3>'
+        + '<p class="train-cover-meta">已记录 ' + loggedToday.length + ' 个动作' + (volume > 0 ? ' · 容量 ' + fmt(volume, 0) + ' kg' : '') + '</p>'
+        + '<p class="train-cover-moves">' + loggedToday.slice(0, 4).map(item => esc(item.name)).join(' · ') + (loggedToday.length > 4 ? ' 等' : '') + '</p>'
+        + '<button type="button" class="button primary train-cover-cta" data-plan-cta="1">继续今天的训练</button></section>';
+    } else if (todayPlanDay) {
+      const moves = (todayPlanDay.exercises || []).filter(item => item && item.name);
+      const setTotal = moves.reduce((sum, item) => sum + (Number(item.sets) || 0), 0);
+      const minutes = Number((plan.applied && plan.applied.minutes) || (planPref.minutes) || 45);
+      const meta = [`约 ${minutes} 分钟`, `${moves.length} 个动作`].concat(setTotal ? [`${setTotal} 组`] : []).join(' · ');
+      coverHtml = '<section class="today-train-cover' + (todayPlanDay.light ? ' is-light' : '') + '" aria-label="' + esc(dayWord) + '训练">'
+        + '<p class="train-cover-kicker">' + esc(dayWord) + '训练' + (todayPlanDay.light ? ' · 轻量日' : '') + '</p>'
+        + '<h3 class="train-cover-title">' + esc(tplLabel) + '日 · ' + esc(partNames[tplKey] || '按计划训练') + '</h3>'
+        + '<p class="train-cover-meta">' + esc(meta) + '</p>'
+        + '<ol class="train-cover-moves">' + moves.slice(0, 3).map((item, i) => '<li><span>' + (i + 1) + '</span>' + esc(item.name) + (item.weightApprox ? '<small>约</small>' : '') + '</li>').join('')
+        + (moves.length > 3 ? '<li class="is-more"><span>＋</span>还有 ' + (moves.length - 3) + ' 个动作</li>' : '') + '</ol>'
+        + '<button type="button" class="button primary train-cover-cta" data-plan-cta="1">开始今天的训练</button></section>';
+    } else {
+      coverHtml = '<section class="today-train-cover is-rest" aria-label="' + esc(dayWord) + '训练">'
+        + '<p class="train-cover-kicker">' + esc(dayWord) + '训练</p><h3 class="train-cover-title">今天休息</h3>'
+        + '<p class="train-cover-meta">按本周安排给恢复留一天；想调整就改偏好或换一套。</p></section>';
+    }
+    const generatedHtml = '<details class="plan-generated-more"><summary>计划说明 · 为什么这样排？</summary>'
+      + '<div class="plan-generated-body">' + planQualityLine(plan) + driftHtml + whyBody
+      + (Array.isArray(plan.reasons) && plan.reasons.length ? '' : '') + '</div></details>';
+    // 今日封面 → 一周节奏 → 可折叠的生成依据；长说明不再占据卡面。
+    box.innerHTML = annotateTerms(coverHtml + thisWeekHtml + generatedHtml);
     // 徽记默认收起（重画后显式关一次，避免浏览器把新插入的 details 当展开态）。
-    box.querySelectorAll('details.plan-why-badge').forEach(node => { node.open = false; });
+    box.querySelectorAll('details.plan-generated-more').forEach(node => { node.open = false; });
     // 2026-11-24：刚生成的那一版，标题与说明各播一次 220ms 上浮淡入，再平稳滚到卡头——
     // 「列表已经按新偏好重算过」这件事要有可见动作，而不只是数字变了。
     if (planFresh) {

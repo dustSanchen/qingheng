@@ -164,7 +164,7 @@
   function exerciseRowHtml(item, index) {
     const n = index + 1;
     const cardio = isCardioItem(item);
-    const body = cardio ? cardioRowHtml(item) : trainingSetDetails(item).map(setRowHtml).join('');
+    const body = cardio ? cardioRowHtml(item) : '<div class="set-table-head" aria-hidden="true"><span></span><span>组</span><span>次数 × 负重</span><span></span></div>' + trainingSetDetails(item).map(setRowHtml).join('');
     const foot = cardio
       ? '<span class="row-meta">有氧记录</span>'
       : '<button type="button" class="text-button" data-set-add>＋ 加一组</button><span class="row-meta">容量 <b data-set-volume>—</b></span>';

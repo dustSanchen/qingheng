@@ -193,7 +193,7 @@ check('plan preferences can be collapsed again', app.includes('edit.textContent 
 check('entering records keeps the last segment instead of forcing food', !app.includes("tab === 'records' && currentTab !== 'records' && !sub") &&
   app.includes("localStorage.setItem(RECORD_PANEL_STORAGE, target)") &&
   app.includes('switchRecordPanel(RECORD_PANELS.some(p => p.key === saved) ? saved : \'food\')'));
-check('training save outranks week planning', html.includes('class="button subtle" id="pref-save"') && html.includes('class="button primary" type="submit">保存训练'));
+check('training save outranks week planning', html.includes('class="button subtle" id="pref-save"') && html.includes('class="button primary" type="submit">结束训练'));
 check('the installer runs at boot', app.includes('installRecordPanels();'));
 check('segments are buttons with role=tab', app.includes('role="tab" data-records-panel='));
 check('one segment is visible at a time', app.includes("node.hidden = panel.key !== target"));

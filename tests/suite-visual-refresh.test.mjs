@@ -121,6 +121,15 @@ check('meal rows use title + kcal top line, quiet meta line and compact numeric 
 check('meal row edit/delete are borderless 44px icon actions in one aligned group', app.includes("${uiIcon('edit')}</button>") && app.includes('class="icon-button danger row-delete"') && css.includes('.meal-entry .row-actions .icon-button{display:inline-grid!important;place-items:center;width:44px!important;height:44px!important') && css.includes('.meal-entry .row-actions{display:inline-flex;align-items:center;flex:0 0 auto;gap:0;margin-left:auto}'));
 check('meal item detail toggle is a quiet disclosure and updates its label', css.includes('.meal-entry .meal-items-toggle{display:inline-flex!important') && app.includes('toggle.textContent = open ? `收起 ${count} 项明细`'));
 
+// 1.5.49 doc 43 training visualization.
+check('today training cover leads with the session and one primary action', app.includes('class="today-train-cover') && app.includes('class="train-cover-title"') && app.includes('data-plan-cta="1"') && app.includes('开始今天的训练') && app.includes('继续今天的训练'));
+check('rest day cover is calm and writes nothing', app.includes('today-train-cover is-rest') && app.includes('今天休息') && !/data-plan-cta="1">[^<]*休息/.test(app));
+check('week strip cells expose a short kind and compact state', app.includes('<span class="week-kind">') && app.includes('day.slice(8)') && css.includes('.week-cell.is-today{border-color:var(--accent-line)') && css.includes('.week-cell.is-plan .week-kind'));
+check('long generation notes fold into one details block', app.includes('class="plan-generated-more"') && app.includes('计划说明 · 为什么这样排？') && app.indexOf('plan-generated-more') < app.indexOf('plan-generated-body') && !app.includes('thisWeekHtml + planQualityLine(plan) + planWhyBadgeHtml(plan)'));
+check('training log gains a column header, focus-only active row and quiet end action', app.includes('class="set-table-head"') && css.includes('#training-exercises .training-row:focus-within{padding-left:12px') && css.includes('.set-table-head{display:grid;grid-template-columns:30px 20px minmax(0,1fr) 34px') && html.includes('type="submit">结束训练'));
+check('today preview line does not repeat the cover moves', app.includes("if (day === activeDate) return prefix + '训练内容已列在上方；点其他日期预览当天安排'") && css.includes('#week-detail{font-size:var(--text-md)'));
+check('preference chips use grouped vertical pills instead of boxed form rows', css.includes('.plan-prefs .pref-group{padding:11px 0;border-top:1px solid var(--line)}') && css.includes('.plan-prefs .pref-chip[aria-pressed="true"]') && css.includes('border-radius:var(--radius-chip)'));
+
 const total = fail;
 console.log('FAIL total: ' + total);
 process.exit(total ? 1 : 0);
