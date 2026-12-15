@@ -506,7 +506,9 @@
     }
     if (/(哑铃|飞鸟|侧平举|前平举|锤式|弯举|保加利亚)/.test(text)) return Math.max(2.5, Math.round(kg / 2.5) * 2.5);
     if (/(器械|绳索|下拉|腿举|腿屈伸|腿弯举|夹胸|史密斯|龙门)/.test(text)) return Math.max(5, Math.round(kg / 5) * 5);
-    return Math.round(kg * 2) / 2;
+    // 器械没写清的动作（如「仰卧臂屈伸」「坐姿推胸」）：按最小常见配重片/哑铃 2.5 kg 档落地，
+    // 不再保留 0.5 kg 的“半公斤小数”——健身房通常装不出 17 kg、46 kg 这类数。
+    return Math.max(2.5, Math.round(kg / 2.5) * 2.5);
   }
 
   /**

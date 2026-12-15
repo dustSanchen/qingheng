@@ -2423,3 +2423,11 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 生成计划含可选跑步日：默认 sessions≤5 时在第一个未使用的休息日加 `template:'cardio'` 轻有氧日（light=false 不影响力量轻量日统计），一个 `跑步` 项目：durationMin 20、distanceKm null、cardio true、sets 0、weight null、reason 可选轻有氧可跳过；6练周不额外加；`TRAINING_TEMPLATES` 加 cardio:'有氧'；`partNames.cardio='恢复与心肺'`；封面对有 durationMin 的有氧日按实际时长显示（约20分钟·1个动作），周条/详情显示有氧/跑步；`scheduleWeekPlan` 追加记录时携带 distanceKm/durationMin/cardio，播种/卡片/保存沿用既有有氧距离+时长表单（至少填距离或时长，计划预填20分钟，距离可空白后补，不编造距离）。
 - 测试：更新旧契约（哑铃重量16→15、减载14→12.5、周计划天数5→5力量+1有氧、次数/RIR范围排除有氧、轻量日索引排除有氧）；新增断言（哑铃2.5档与减载、双进阶次数先升/到顶加重、5组后次数+1、生成计划含可记录跑步日、schedule携带有氧字段等）；13 套件 / 2,653 条 PASS；真机 3cba2bdc 装 1.5.69，smoke 无 JS 错误。未在真机实际写入有氧记录，避免改真实健康数据。
 - 版本 1.5.69 / 569，APK `dist/qingheng-1.5.69.apk` 785,629 B；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-15 追加（1.5.70 / 570 · 修复 AI 重排计划残留 46kg / 17kg 不可装重量）
+
+- 现场真机截图（`build/ai-plan-issue-current.png` / `ai-plan-issue-lower.png`）：今日训练日志出现「哑铃上斜卧推 12次×46kg」「仰卧臂屈伸 12次×17kg」，均为未带器械前缀/未走对档位的重量。
+- 原因一：`loadableWeightKg` 最后兜底仍是 `Math.round(kg*2)/2`（0.5kg 步进），对未命中哑铃/杠铃/器械关键词的动作名（如「仰卧臂屈伸」「坐姿推胸」）会放行 17kg、46kg 这类半公斤零数；改为按最小常见配重 2.5kg 档落地（17→17.5、46→45）。
+- 原因二：`aiPlanStore` 只对新建/最终校验的计划做重量落档，读 localStorage 里旧版本/流式过程中写入的缓存计划不再归一，所以即使前端已升级，历史 46kg/17kg 仍会显示并播种到训练日志。新增 `sanitizeAiPlanWeights(plan)`：对 weight>0 的每一项重新调用 `loadableWeightKg`，改变过重量的非 log 来源补 `weightApprox:true`，自重/有效 log 保留原值；`aiPlanStore` 的 getter/setter 都经过该归一，旧计划打开即修正并随下次保存回写。
+- AI 提示词补强：要求动作名必须带器械前缀（如「哑铃仰卧臂屈伸」「哑铃上斜卧推」），不要只写看不出器械的名字；说明哑铃常见档位不给 46 这类零数。
+- 测试：`suite-visual-refresh` 新增/扩展（哑铃上斜卧推46→45、仰卧臂屈伸17→17.5、坐姿推胸46→45、旧缓存 sanitize 后 46→45/17→17.5/有效50与自重null不变）；更新旧生成计划断言以适配双进阶与跑步日（1.5.69 已入）；13 套件 / 2,654 条 PASS；真机 3cba2bdc 装 1.5.70，smoke 无 JS 错误；当前真机训练日志截面已不再出现46/17（`build/ai-plan-fixed.png`）。
+- 版本 1.5.70 / 570，APK `dist/qingheng-1.5.70.apk` 785,630 B；仅本地提交/安装，未推远端/未发 Release。

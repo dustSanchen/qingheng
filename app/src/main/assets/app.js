@@ -7521,7 +7521,9 @@ const values = points.length<=7 ? points.map((item,i) => {
     }
     if (/(哑铃|飞鸟|侧平举|前平举|锤式|弯举|保加利亚)/.test(text)) return Math.max(2.5, Math.round(kg / 2.5) * 2.5);
     if (/(器械|绳索|下拉|腿举|腿屈伸|腿弯举|夹胸|史密斯|龙门)/.test(text)) return Math.max(5, Math.round(kg / 5) * 5);
-    return Math.round(kg * 2) / 2;
+    // 器械没写清的动作（如「仰卧臂屈伸」「坐姿推胸」）：按最小常见配重片/哑铃 2.5 kg 档落地，
+    // 不再保留 0.5 kg 的“半公斤小数”——健身房通常装不出 17 kg、46 kg 这类数。
+    return Math.max(2.5, Math.round(kg / 2.5) * 2.5);
   }
 
   /**
@@ -11667,7 +11669,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.69';
+  const APP_VERSION = '1.5.70';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -13346,10 +13348,20 @@ feedback(message,'数据已导入。'+report);
 
   // ---- 智能教练（Phase 2c 从 70-rest 迁入，2026-11-27）------------------------------------------
   // 今日清单存储、排课上下文编译、笔记/重量规则、askAiPlan 流式排课、训练建议窗口与三条洞察。
+  /** 旧缓存/AI 流式/最终清单共用的落档兜底：读出来也重新过一遍可装重量，历史遗留的 46kg、17kg 会立即被修正。 */
+  function sanitizeAiPlanWeights(plan) {
+    if (!Array.isArray(plan) || typeof loadableWeightKg !== 'function') return plan;
+    return plan.map(item => {
+      if (!item || !(Number(item.weight) > 0)) return item;
+      const kg = loadableWeightKg(item.name, Number(item.weight));
+      if (!(kg > 0) || kg === Number(item.weight)) return item;
+      return {...item, weight: kg, weightApprox: item.weightApprox === true || item.weightSource !== 'log'};
+    });
+  }
   function aiPlanStore(date, value) {
     try {
-      if (value === undefined) return JSON.parse(localStorage.getItem(AI_PLAN_KEY(date)) || "null");
-      localStorage.setItem(AI_PLAN_KEY(date), JSON.stringify(value));
+      if (value === undefined) return sanitizeAiPlanWeights(JSON.parse(localStorage.getItem(AI_PLAN_KEY(date)) || "null"));
+      localStorage.setItem(AI_PLAN_KEY(date), JSON.stringify(sanitizeAiPlanWeights(value)));
       // 收进 state.json：备份/迁移带着走（保存时立即同步，清除时同样落库）。
       if (typeof schedulePrefsSync === 'function') schedulePrefsSync({aiPlans: collectedAiPlans()});
     } catch { return null; }
@@ -13631,7 +13643,8 @@ feedback(message,'数据已导入。'+report);
         requestText ? "判断原则：先保目标口径（部位轮换、每周组数、时长预算）与安全。要求合理就照办；会挤爆时长、违背轮换或增加受伤风险就不照办，改成更合适的安排，并把一句不超过 40 字的原因写进第一个动作的 note 字段。没有上述情况时不要输出 note。" : "",
         "每个动作的 reason 只写一句、不超过 8 个字，写为什么排它；动作总数按上面的时长装，宁少勿多。",
         "负重（每个配重动作都必须给 weight，不要留空）：①上面有同名记录就按渐进给——上次做到 8 次以上进一档（上肢 +2.5 kg、下肢 +5 kg），6~7 次持平，5 次以下退一档；②只有同族动作的记录就按它的 85% 估；③完全没记录就按体重起步：杠铃卧推 0.5 倍体重、深蹲 0.6、硬拉 0.7、划船 0.45、肩推 0.3，哑铃按单手减半，器械取杠铃的 0.8 倍。",
-      "重量要按实际健身房配重装得出来：通常杠铃 = 20 kg 空杆 + 两边对称加片（如总重 60、65、70，不给 62.5 这种装不出的数）；哑铃按常见档位（如 2.5、5、7.5、10 kg），器械按实际配重档；宁可给常见整档也不要给无法装载的零数。",
+      "动作名必须带器械前缀（如「杠铃卧推」「哑铃上斜卧推」「哑铃仰卧臂屈伸」「绳索下压」），不要只写「仰卧臂屈伸」这种看不出器械、容易算错配重的名字。",
+      "重量要按实际健身房配重装得出来：通常杠铃 = 20 kg 空杆 + 两边对称加片（如总重 60、65、70，不给 62.5 这种装不出的数）；哑铃按常见档位（如 2.5、5、7.5、10、12.5…，不给 46 这种零数）；器械按实际配重档；宁可给常见整档也不要给无法装载的零数。",
         "自重动作（引体向上、俯卧撑、双杠臂屈伸、平板支撑、卷腹）weight 留空，用次数表达进步。",
         "只输出 JSON 数组，第一个字符是 [，不要解释、不要代码块标记。"
       ].filter(Boolean).join("\n");
