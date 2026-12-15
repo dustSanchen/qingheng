@@ -37,10 +37,10 @@ const prompts = read('app/src/main/java/cn/qingheng/health/ai/Prompts.java');
 // --- today's advice is the default ---------------------------------------------------------------
 check('a today-advice card exists', html.includes('id="push-today-card"') && html.includes('id="push-today"'));
 check('the history card is labelled as history', html.includes('<h2>历史建议</h2>'));
-check('opening the push subpage loads today', head.includes("if (sub === 'push') {loadTodayAdvice().catch(() => {});}"));
+check('opening the push subpage loads today', head.includes("if (sub === 'push' || sub === 'model') {loadTodayAdvice().catch(() => {});}"));
 check('the loader filters to today', rest.includes('String(row.date) === today'));
-check('today is grouped by slot order with manual advice first', rest.includes("const order = {manual: 0, morning: 1, meal: 2, evening: 3, weekly: 4}"));
-check('slot names are human', rest.includes("morning: '白天建议'") && rest.includes("evening: '晚间复盘'"));
+check('today is grouped by slot order with manual advice first', rest.includes("const order = {manual: 0, meal: 1, morning: 2, evening: 3, weekly: 4}"));
+check('slot names are human', app.includes("morning: '白天建议'") && app.includes("meal: '餐后反馈'") && app.includes("evening: '晚间复盘'"));
 check('an empty day is explained', rest.includes('今天还没有生成建议'));
 
 // --- the training window ---------------------------------------------------------------------------

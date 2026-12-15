@@ -13,7 +13,7 @@
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.74';
+  const APP_VERSION = '1.5.75';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -632,7 +632,6 @@ feedback(message,'数据已导入。'+report);
     const box = $('#push-history'); if (!box) return;
     const start = $('#push-history-start').value, end = $('#push-history-end').value;
     const data = await api('/api/push-history');
-    const slotNames = {morning:'白天', evening:'晚上', manual:'手动获取'};
     const rows = (Array.isArray(data && data.records) ? data.records : [])
       .filter(row => row && (!useRange || ((!validDate(start) || String(row.date) >= start) && (!validDate(end) || String(row.date) <= end))))
       .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
@@ -640,7 +639,7 @@ feedback(message,'数据已导入。'+report);
       ? rows.map(row => {
         const view = advicePresentation(row);
         const full = view.full && view.full !== view.verdict ? `<details class="suggestion-full"><summary>展开全文</summary><div class="answer">${answerHtml(view.full)}</div></details>` : '';
-        return `<article class="meal-row list-row suggestion-card" role="listitem"><div class="row-body"><header class="row-head suggestion-head"><strong>${esc(row.date || '')}</strong><span class="row-tag">${esc(slotNames[row.slot] || row.slot || '')}</span>${row.source === 'api' ? '<span class="row-tag">外部模型</span>' : row.source === 'skipped' ? '<span class="row-tag">已跳过</span>' : '<span class="row-tag">提醒</span>'}</header><p class="suggestion-verdict">${esc(view.verdict)}</p>${view.actions.length ? `<div class="suggestion-actions">${view.actions.map(action => `<span class="suggestion-action">${uiIcon('growth')}${esc(action)}</span>`).join('')}</div>` : ''}${full}</div></article>`;
+        return `<article class="meal-row list-row suggestion-card" role="listitem"><div class="row-body"><header class="row-head suggestion-head"><strong>${esc(row.date || '')}</strong><span class="row-tag">${esc(adviceSlotLabel(row.slot))}</span><span class="row-tag">${esc(adviceSourceLabel(row))}</span></header><p class="suggestion-verdict">${esc(view.verdict)}</p>${view.actions.length ? `<div class="suggestion-actions">${view.actions.map(action => `<span class="suggestion-action">${uiIcon('growth')}${esc(action)}</span>`).join('')}</div>` : ''}${full}</div></article>`;
       }).join('')
       : empty(useRange ? '这个日期范围内没有保存的生活建议。' : '还没有保存的推送建议。开启每日推送后，早晚建议会保存在这里。');
   }

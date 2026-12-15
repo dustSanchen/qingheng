@@ -1258,20 +1258,24 @@
       if (date !== activeDate || !container.isConnected) return;
       if (container.dataset.freshAdviceDate === date) return;
       const rows = (Array.isArray(data && data.records) ? data.records : [])
-        .filter(row => row && String(row.date) === date && row.slot === 'manual')
+        .filter(row => row && String(row.date) === date && row.source !== 'skipped' && (row.message || row.presentation))
         .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
       const row = rows[0];
       if (!row) return;
       const view = advicePresentation(row);
       const messages = [view.verdict, ...view.actions].filter(Boolean);
       if (!messages.length) return;
-      renderAdvice(messages, date, []);
+      renderAdvice(messages, date, [], {slot: row.slot, source: row.source});
       container.dataset.savedAdvice = '1';
+      // The restored snapshot is current by definition; pin the fingerprint and clear any false stale banner.
+      container.dataset.fingerprint = validDate(date) ? mealsFingerprint(date) : '';
+      const staleNode = $('#advice-stale');
+      if (staleNode) staleNode.hidden = true;
     } catch { delete container.dataset.adviceLoadedDate; }
   }
   async function refreshAdvice() {
     const button=$('#refresh-advice'), container=$('#advice-content');
-    button.disabled=true; container.removeAttribute('data-date');
+    button.disabled=true; container.removeAttribute('data-date'); delete container.dataset.savedAdvice;
     syncCalendarDay();
     const date=activeDate,useAI=externalConsent();
     adviceBusy(container);
@@ -1281,7 +1285,7 @@
       const line=container.querySelector('[data-advice-wait]');
       if (line) line.textContent=`正在读今天的记录…已等 ${Math.round((Date.now()-adviceStartedAt)/1000)}s`;
     },800);
-    try {const relax=relaxDayInfoFor(date); const data=await api('/api/advice',{date,relaxDay:!!relax.relax,preferences:readPreferences(),...(useAI?{useAI:true,allowExternal:true}:{})}); if(date!==activeDate) return; if(!Array.isArray(data?.messages)) throw new Error('建议数据格式不正确。'); renderAdvice(data.messages,date,data.actionItems);
+    try {const relax=relaxDayInfoFor(date); const data=await api('/api/advice',{date,relaxDay:!!relax.relax,preferences:readPreferences(),...(useAI?{useAI:true,allowExternal:true}:{})}); if(date!==activeDate) return; if(!Array.isArray(data?.messages)) throw new Error('建议数据格式不正确。'); renderAdvice(data.messages,date,data.actionItems,{slot:'manual',source:data.source||'api'});
       container.dataset.freshAdviceDate = date; container.dataset.adviceLoadedDate = date;
       if (typeof loadTodayAdvice === 'function') loadTodayAdvice().catch(() => {});
     }
@@ -1290,7 +1294,7 @@
       try {
         const local=await api('/api/advice',{date});
         if(date!==activeDate) return;
-        if(Array.isArray(local?.messages) && local.messages.length) {renderAdvice(local.messages,date,local.actionItems); container.dataset.fallback='1'; container.dataset.freshAdviceDate = date; container.dataset.adviceLoadedDate = date; container.setAttribute('data-note','模型暂时不可用，以下是本地建议。'); return;}
+        if(Array.isArray(local?.messages) && local.messages.length) {renderAdvice(local.messages,date,local.actionItems,{slot:'manual',source:'local'}); container.dataset.fallback='1'; container.dataset.freshAdviceDate = date; container.dataset.adviceLoadedDate = date; container.setAttribute('data-note','模型暂时不可用，以下是本地建议。'); return;}
       } catch {}
       container.textContent=error.message;
     }

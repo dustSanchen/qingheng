@@ -107,18 +107,17 @@
     if (tag) tag.textContent = today;
     try {
       const data = await api('/api/push-history');
-      const order = {manual: 0, morning: 1, meal: 2, evening: 3, weekly: 4};
-      const slotNames = {manual: '手动获取', morning: '白天建议', meal: '餐后反馈', evening: '晚间复盘', weekly: '每周复盘'};
+      const order = {manual: 0, meal: 1, morning: 2, evening: 3, weekly: 4};
       const rows = (Array.isArray(data && data.records) ? data.records : [])
-        .filter(row => row && String(row.date) === today)
-        .sort((a, b) => (order[a.slot] ?? 9) - (order[b.slot] ?? 9) || Number(a.createdAt || 0) - Number(b.createdAt || 0));
+        .filter(row => row && String(row.date) === today && row.source !== 'skipped')
+        .sort((a, b) => (order[a.slot] ?? 9) - (order[b.slot] ?? 9) || Number(b.createdAt || 0) - Number(a.createdAt || 0));
       box.innerHTML = rows.length
         ? rows.map(row => {
           const view = advicePresentation(row);
           const full = view.full && view.full !== view.verdict ? `<details class="suggestion-full"><summary>展开全文</summary><div class="answer">${answerHtml(view.full)}</div></details>` : '';
-          return `<article class="meal-row list-row suggestion-card" role="listitem"><header class="suggestion-head"><strong>${esc(slotNames[row.slot] || row.slot || '建议')}</strong><span class="row-tag">${row.source === 'api' ? '外部模型' : row.source === 'skipped' ? '已跳过' : '提醒'}</span><span class="row-date">${esc(String(row.date || ''))}</span></header><p class="suggestion-verdict">${esc(view.verdict)}</p>${view.actions.length ? `<div class="suggestion-actions">${view.actions.map(action => `<span class="suggestion-action">${uiIcon('growth')}${esc(action)}</span>`).join('')}</div>` : ''}${full}</article>`;
+          return `<article class="meal-row list-row suggestion-card" role="listitem"><header class="suggestion-head"><strong>${esc(adviceSlotLabel(row.slot))}</strong><span class="row-tag">${esc(adviceSourceLabel(row))}</span><span class="row-date">${esc(String(row.date || ''))}</span></header><p class="suggestion-verdict">${esc(view.verdict)}</p>${view.actions.length ? `<div class="suggestion-actions">${view.actions.map(action => `<span class="suggestion-action">${uiIcon('growth')}${esc(action)}</span>`).join('')}</div>` : ''}${full}</article>`;
         }).join('')
-        : empty('今天还没有生成建议。开启每日推送后，07:30 与 20:30 的分析会出现在这里；也可以直接在问答页问一句。');
+        : empty('今天还没有生成建议。可以在「今天 → 给今天的一点建议」点获取建议，或开启每日推送。');
     } catch (error) {
       box.textContent = error.message;
     }

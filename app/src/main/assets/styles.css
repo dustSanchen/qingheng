@@ -1469,6 +1469,9 @@ details.plan-why>summary{min-height:40px}
 .advice-action-row{margin-top:10px}
 .advice-action{min-height:44px}
 .advice-pref-note{margin:10px 0 0}
+.advice-meta-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+.advice-meta{display:inline-flex;align-items:center;min-height:24px;padding:0 8px;border-radius:999px;background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--accent);font-size:var(--text-xs);font-weight:var(--fw-semibold)}
+.advice-meta-row .text-button{min-height:28px;font-size:var(--text-sm)}
 
 /* plan rows: one-tap log entry */
 .adv-plan-li{display:flex;flex-direction:row;align-items:center;gap:8px}

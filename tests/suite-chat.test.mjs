@@ -102,7 +102,7 @@ check('the backend prompt documents actionItems', prompts.includes('actionItems'
 check('the backend validates action types', main.includes('adviceActionItemsFromReply') && main.includes('"record_weight".equals(type)') && main.includes('"record_meal".equals(type)'));
 check('the backend does not accept arbitrary URLs', !main.includes('https://example.com') && main.includes('Arrays.asList("breakfast", "lunch", "dinner", "snack")'));
 check('advice response keeps messages and adds actionItems', main.includes('.put("messages", output).put("actionItems", actionItems)'));
-check('the app passes actionItems into renderAdvice', app.includes('renderAdvice(data.messages,date,data.actionItems)') && app.includes('local.actionItems'));
+check('the app passes actionItems into renderAdvice', app.includes("renderAdvice(data.messages,date,data.actionItems,{slot:'manual',source:data.source||'api'})") && app.includes('local.actionItems'));
 check('the frontend renders a delegated button group', app.includes('advice-action-row') && app.includes('data-advice-action') && app.includes('openRecordTarget(button.dataset.adviceTarget'));
 check('old string-only advice still renders without actions', app.includes('const safeActions = normalizeAdviceActions(actionItems, rows'));
 

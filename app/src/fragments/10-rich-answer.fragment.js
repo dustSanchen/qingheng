@@ -145,7 +145,7 @@
     }
     return out;
   }
-  function renderAdvice(messages, date, actionItems = []) {
+  function renderAdvice(messages, date, actionItems = [], meta = null) {
     const container = $('#advice-content');
     const rows = Array.isArray(messages) ? messages.map(value => String(value || '').trim()).filter(Boolean) : [];
     const rich = messages.some(message => /\n|^\s*\||^#{1,6}\s|^【/.test(String(message || '')));
@@ -172,9 +172,24 @@
         + (actions.length ? `<ul class="answer-list advice-actions">${actions.map(message => `<li>${adviceHtml(message)}</li>`).join('')}</ul>` : '')
         + `</div>${actionRow}${prefNote}`;
     }
+    if (meta && (meta.slot || meta.source)) {
+      const label = [meta.slot ? adviceSlotLabel(meta.slot) : '', meta.source ? adviceSourceLabel({source: meta.source}) : ''].filter(Boolean).join(' · ');
+      container.insertAdjacentHTML('afterbegin', `<div class="advice-meta-row"><span class="fine-print advice-meta" data-advice-meta="${esc(label)}">${esc(label)}</span><button type="button" class="text-button" data-advice-history-open="1">查看今天的建议 →</button></div>`);
+    }
     if (!container.dataset.adviceActionWired) {
       container.dataset.adviceActionWired = '1';
       container.addEventListener('click', event => {
+        const historyButton = event.target.closest('[data-advice-history-open]');
+        if (historyButton) {
+          if (typeof openSubpage === 'function') openSubpage('model');
+          setTimeout(() => {
+            if (typeof loadTodayAdvice === 'function') loadTodayAdvice().catch(() => {});
+            const card = $('#push-today-card');
+            if (card && typeof uiScrollIntoView === 'function') uiScrollIntoView(card, {block: 'start'});
+            else if (card) card.scrollIntoView({block: 'start'});
+          }, 160);
+          return;
+        }
         const button = event.target.closest('[data-advice-action]');
         if (!button) return;
         if (typeof openRecordTarget === 'function') {
@@ -308,7 +323,9 @@
     const adviceNode=$('#advice-content'), stale=$('#advice-stale');
     if (stale) {
       const baked=adviceNode?.dataset?.fingerprint, shown=adviceNode?.dataset?.date;
-      const isStale=!!baked && shown===activeDate && baked!==mealsFingerprint(activeDate);
+      // Restored history advice has no generation-time meal snapshot from the backend; don't flash a false stale banner after reload.
+      // Freshly generated advice clears data-saved-advice, so its within-session fingerprint check still warns when records change.
+      const isStale=adviceNode?.dataset?.savedAdvice !== '1' && !!baked && shown===activeDate && baked!==mealsFingerprint(activeDate);
       stale.hidden=!isStale;
       if (isStale) stale.textContent='这条建议是按当时的记录生成的，之后记录有变化。请点「获取建议」重新生成。';
     }

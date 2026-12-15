@@ -975,7 +975,7 @@ assert.match(app, /installChatDayFilter\(\);/, 'the day filter is wired at boot'
 // --- Advice is invalidated when the records change ---------------------------------------------
 assert.match(app, /function mealsFingerprint\(date\)/, 'the advice is tied to a record fingerprint');
 assert.match(app, /container\.dataset\.fingerprint = validDate\(date\) \? mealsFingerprint\(date\) : '';/, 'the fingerprint is stored with the advice');
-assert.match(app, /const isStale=!!baked && shown===activeDate && baked!==mealsFingerprint\(activeDate\);/, 'a changed day marks the advice as stale');
+assert.match(app, /const isStale=adviceNode\?\.dataset\?\.savedAdvice !== '1' && !!baked && shown===activeDate && baked!==mealsFingerprint\(activeDate\);/, 'a changed day marks fresh advice as stale but restored history does not false-warn');
 for (const id of ['advice-stale']) assert(ids.includes(id), `the page defines #${id}`);
 
 console.log('PASS meal date context: capture time is kept or declared unknown, never fabricated; the analysed day is explicit and editable in the photo, chat and advice paths.');
@@ -1120,7 +1120,7 @@ check('entering a sub-page pushes history for the system back button', app.inclu
 check('restoring the tab ignores the sub-page', /function restoreTab\(\) \{\s*const fromHash = parseHash\(\)\.tab;/.test(app));
 check('hub summaries are refreshed from state', app.includes('function renderHub()') && app.includes('renderHub();'));
 check('the storage panel is driven by the new route', app.includes("api(remirror ? '/api/storage-remirror' : '/api/storage-status'"));
-check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.74'"));
+check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.75'"));
 check('the shown version matches the build script', (() => {
   const shown = /const APP_VERSION = '([0-9.]+)'/.exec(app);
   const built = /\$Version='([0-9.]+)'/.exec(fs.readFileSync('build.ps1', 'utf8'));
@@ -1151,7 +1151,7 @@ check('condensing prefers a sentence ending inside the limit', alarm.includes('A
 check('the conclusion and full text are both posted through the structured path', push.includes('public static boolean postStructured(') && push.includes('new Notification.BigTextStyle().bigText(expanded)') && alarm.includes('PushNotify.postStructured(context, slot, shown.verdict, shown.actions, body)'));
 check('the model is asked for a very short reply', prompts.includes('每条不超过 30 个汉字') && prompts.includes('actions'));
 check('a skip is written to the history', alarm.includes('static void recordSkip(Context context, String today, String slot)') && alarm.includes('本次提醒已跳过'));
-check('the app labels a skipped reminder', app.includes("row.source === 'skipped' ? '<span class=\"row-tag\">已跳过</span>'"));
+check('the app labels a skipped reminder', app.includes("if (source === 'skipped') return '已跳过';") && app.includes('adviceSourceLabel(row)'));
 check('the push panel explains the gap and the one-line body', app.includes('两次之间至少间隔 3 小时') && app.includes('通知正文会自动精简到一行'));
 
 

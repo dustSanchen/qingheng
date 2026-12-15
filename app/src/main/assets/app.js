@@ -1094,7 +1094,7 @@
     // The storage panel is the only card that needs a read when it appears.
     if (sub === 'data') {loadStorageStatus(false).catch(() => {}); loadVersions().catch(() => {});}
     // 每日推送与建议 must open on today's advice, not on an empty query form.
-    if (sub === 'push') {loadTodayAdvice().catch(() => {});}
+    if (sub === 'push' || sub === 'model') {loadTodayAdvice().catch(() => {});}
     if (sub) window.scrollTo({top:0, behavior:'auto'});
   }
   function openSubpage(id) {
@@ -1908,7 +1908,7 @@ function applyTrainingVisibility() {
     }
     return out;
   }
-  function renderAdvice(messages, date, actionItems = []) {
+  function renderAdvice(messages, date, actionItems = [], meta = null) {
     const container = $('#advice-content');
     const rows = Array.isArray(messages) ? messages.map(value => String(value || '').trim()).filter(Boolean) : [];
     const rich = messages.some(message => /\n|^\s*\||^#{1,6}\s|^【/.test(String(message || '')));
@@ -1935,9 +1935,24 @@ function applyTrainingVisibility() {
         + (actions.length ? `<ul class="answer-list advice-actions">${actions.map(message => `<li>${adviceHtml(message)}</li>`).join('')}</ul>` : '')
         + `</div>${actionRow}${prefNote}`;
     }
+    if (meta && (meta.slot || meta.source)) {
+      const label = [meta.slot ? adviceSlotLabel(meta.slot) : '', meta.source ? adviceSourceLabel({source: meta.source}) : ''].filter(Boolean).join(' · ');
+      container.insertAdjacentHTML('afterbegin', `<div class="advice-meta-row"><span class="fine-print advice-meta" data-advice-meta="${esc(label)}">${esc(label)}</span><button type="button" class="text-button" data-advice-history-open="1">查看今天的建议 →</button></div>`);
+    }
     if (!container.dataset.adviceActionWired) {
       container.dataset.adviceActionWired = '1';
       container.addEventListener('click', event => {
+        const historyButton = event.target.closest('[data-advice-history-open]');
+        if (historyButton) {
+          if (typeof openSubpage === 'function') openSubpage('model');
+          setTimeout(() => {
+            if (typeof loadTodayAdvice === 'function') loadTodayAdvice().catch(() => {});
+            const card = $('#push-today-card');
+            if (card && typeof uiScrollIntoView === 'function') uiScrollIntoView(card, {block: 'start'});
+            else if (card) card.scrollIntoView({block: 'start'});
+          }, 160);
+          return;
+        }
         const button = event.target.closest('[data-advice-action]');
         if (!button) return;
         if (typeof openRecordTarget === 'function') {
@@ -2071,7 +2086,9 @@ function applyTrainingVisibility() {
     const adviceNode=$('#advice-content'), stale=$('#advice-stale');
     if (stale) {
       const baked=adviceNode?.dataset?.fingerprint, shown=adviceNode?.dataset?.date;
-      const isStale=!!baked && shown===activeDate && baked!==mealsFingerprint(activeDate);
+      // Restored history advice has no generation-time meal snapshot from the backend; don't flash a false stale banner after reload.
+      // Freshly generated advice clears data-saved-advice, so its within-session fingerprint check still warns when records change.
+      const isStale=adviceNode?.dataset?.savedAdvice !== '1' && !!baked && shown===activeDate && baked!==mealsFingerprint(activeDate);
       stale.hidden=!isStale;
       if (isStale) stale.textContent='这条建议是按当时的记录生成的，之后记录有变化。请点「获取建议」重新生成。';
     }
@@ -2801,6 +2818,19 @@ function applyTrainingVisibility() {
     }
     const full = raw || [verdict, ...actions].filter(Boolean).join('\n');
     return {verdict: verdict || '今天还没有可读的建议。', actions, full};
+  }
+  /** One vocabulary for Today / profile history / push lists so meal never leaks as a raw slot key. */
+  const ADVICE_SLOT_LABELS = {manual: '手动获取', morning: '白天建议', meal: '餐后反馈', evening: '晚间复盘', weekly: '每周复盘'};
+  function adviceSlotLabel(slot) {
+    const key = String(slot || '');
+    return ADVICE_SLOT_LABELS[key] || (key ? '今日建议' : '建议');
+  }
+  function adviceSourceLabel(row) {
+    const source = String(row && row.source || '');
+    if (source === 'api') return '外部模型';
+    if (source === 'local') return '本地建议';
+    if (source === 'skipped') return '已跳过';
+    return '提醒';
   }
   /** Copy for the one-time first-record capsule. Missing targets stay missing; no difference is invented. */
   function firstRecordInsightModel(input) {
@@ -3602,18 +3632,17 @@ function applyTrainingVisibility() {
     if (tag) tag.textContent = today;
     try {
       const data = await api('/api/push-history');
-      const order = {manual: 0, morning: 1, meal: 2, evening: 3, weekly: 4};
-      const slotNames = {manual: '手动获取', morning: '白天建议', meal: '餐后反馈', evening: '晚间复盘', weekly: '每周复盘'};
+      const order = {manual: 0, meal: 1, morning: 2, evening: 3, weekly: 4};
       const rows = (Array.isArray(data && data.records) ? data.records : [])
-        .filter(row => row && String(row.date) === today)
-        .sort((a, b) => (order[a.slot] ?? 9) - (order[b.slot] ?? 9) || Number(a.createdAt || 0) - Number(b.createdAt || 0));
+        .filter(row => row && String(row.date) === today && row.source !== 'skipped')
+        .sort((a, b) => (order[a.slot] ?? 9) - (order[b.slot] ?? 9) || Number(b.createdAt || 0) - Number(a.createdAt || 0));
       box.innerHTML = rows.length
         ? rows.map(row => {
           const view = advicePresentation(row);
           const full = view.full && view.full !== view.verdict ? `<details class="suggestion-full"><summary>展开全文</summary><div class="answer">${answerHtml(view.full)}</div></details>` : '';
-          return `<article class="meal-row list-row suggestion-card" role="listitem"><header class="suggestion-head"><strong>${esc(slotNames[row.slot] || row.slot || '建议')}</strong><span class="row-tag">${row.source === 'api' ? '外部模型' : row.source === 'skipped' ? '已跳过' : '提醒'}</span><span class="row-date">${esc(String(row.date || ''))}</span></header><p class="suggestion-verdict">${esc(view.verdict)}</p>${view.actions.length ? `<div class="suggestion-actions">${view.actions.map(action => `<span class="suggestion-action">${uiIcon('growth')}${esc(action)}</span>`).join('')}</div>` : ''}${full}</article>`;
+          return `<article class="meal-row list-row suggestion-card" role="listitem"><header class="suggestion-head"><strong>${esc(adviceSlotLabel(row.slot))}</strong><span class="row-tag">${esc(adviceSourceLabel(row))}</span><span class="row-date">${esc(String(row.date || ''))}</span></header><p class="suggestion-verdict">${esc(view.verdict)}</p>${view.actions.length ? `<div class="suggestion-actions">${view.actions.map(action => `<span class="suggestion-action">${uiIcon('growth')}${esc(action)}</span>`).join('')}</div>` : ''}${full}</article>`;
         }).join('')
-        : empty('今天还没有生成建议。开启每日推送后，07:30 与 20:30 的分析会出现在这里；也可以直接在问答页问一句。');
+        : empty('今天还没有生成建议。可以在「今天 → 给今天的一点建议」点获取建议，或开启每日推送。');
     } catch (error) {
       box.textContent = error.message;
     }
@@ -9762,20 +9791,24 @@ const values = points.length<=7 ? points.map((item,i) => {
       if (date !== activeDate || !container.isConnected) return;
       if (container.dataset.freshAdviceDate === date) return;
       const rows = (Array.isArray(data && data.records) ? data.records : [])
-        .filter(row => row && String(row.date) === date && row.slot === 'manual')
+        .filter(row => row && String(row.date) === date && row.source !== 'skipped' && (row.message || row.presentation))
         .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
       const row = rows[0];
       if (!row) return;
       const view = advicePresentation(row);
       const messages = [view.verdict, ...view.actions].filter(Boolean);
       if (!messages.length) return;
-      renderAdvice(messages, date, []);
+      renderAdvice(messages, date, [], {slot: row.slot, source: row.source});
       container.dataset.savedAdvice = '1';
+      // The restored snapshot is current by definition; pin the fingerprint and clear any false stale banner.
+      container.dataset.fingerprint = validDate(date) ? mealsFingerprint(date) : '';
+      const staleNode = $('#advice-stale');
+      if (staleNode) staleNode.hidden = true;
     } catch { delete container.dataset.adviceLoadedDate; }
   }
   async function refreshAdvice() {
     const button=$('#refresh-advice'), container=$('#advice-content');
-    button.disabled=true; container.removeAttribute('data-date');
+    button.disabled=true; container.removeAttribute('data-date'); delete container.dataset.savedAdvice;
     syncCalendarDay();
     const date=activeDate,useAI=externalConsent();
     adviceBusy(container);
@@ -9785,7 +9818,7 @@ const values = points.length<=7 ? points.map((item,i) => {
       const line=container.querySelector('[data-advice-wait]');
       if (line) line.textContent=`正在读今天的记录…已等 ${Math.round((Date.now()-adviceStartedAt)/1000)}s`;
     },800);
-    try {const relax=relaxDayInfoFor(date); const data=await api('/api/advice',{date,relaxDay:!!relax.relax,preferences:readPreferences(),...(useAI?{useAI:true,allowExternal:true}:{})}); if(date!==activeDate) return; if(!Array.isArray(data?.messages)) throw new Error('建议数据格式不正确。'); renderAdvice(data.messages,date,data.actionItems);
+    try {const relax=relaxDayInfoFor(date); const data=await api('/api/advice',{date,relaxDay:!!relax.relax,preferences:readPreferences(),...(useAI?{useAI:true,allowExternal:true}:{})}); if(date!==activeDate) return; if(!Array.isArray(data?.messages)) throw new Error('建议数据格式不正确。'); renderAdvice(data.messages,date,data.actionItems,{slot:'manual',source:data.source||'api'});
       container.dataset.freshAdviceDate = date; container.dataset.adviceLoadedDate = date;
       if (typeof loadTodayAdvice === 'function') loadTodayAdvice().catch(() => {});
     }
@@ -9794,7 +9827,7 @@ const values = points.length<=7 ? points.map((item,i) => {
       try {
         const local=await api('/api/advice',{date});
         if(date!==activeDate) return;
-        if(Array.isArray(local?.messages) && local.messages.length) {renderAdvice(local.messages,date,local.actionItems); container.dataset.fallback='1'; container.dataset.freshAdviceDate = date; container.dataset.adviceLoadedDate = date; container.setAttribute('data-note','模型暂时不可用，以下是本地建议。'); return;}
+        if(Array.isArray(local?.messages) && local.messages.length) {renderAdvice(local.messages,date,local.actionItems,{slot:'manual',source:'local'}); container.dataset.fallback='1'; container.dataset.freshAdviceDate = date; container.dataset.adviceLoadedDate = date; container.setAttribute('data-note','模型暂时不可用，以下是本地建议。'); return;}
       } catch {}
       container.textContent=error.message;
     }
@@ -11825,7 +11858,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.74';
+  const APP_VERSION = '1.5.75';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -12444,7 +12477,6 @@ feedback(message,'数据已导入。'+report);
     const box = $('#push-history'); if (!box) return;
     const start = $('#push-history-start').value, end = $('#push-history-end').value;
     const data = await api('/api/push-history');
-    const slotNames = {morning:'白天', evening:'晚上', manual:'手动获取'};
     const rows = (Array.isArray(data && data.records) ? data.records : [])
       .filter(row => row && (!useRange || ((!validDate(start) || String(row.date) >= start) && (!validDate(end) || String(row.date) <= end))))
       .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
@@ -12452,7 +12484,7 @@ feedback(message,'数据已导入。'+report);
       ? rows.map(row => {
         const view = advicePresentation(row);
         const full = view.full && view.full !== view.verdict ? `<details class="suggestion-full"><summary>展开全文</summary><div class="answer">${answerHtml(view.full)}</div></details>` : '';
-        return `<article class="meal-row list-row suggestion-card" role="listitem"><div class="row-body"><header class="row-head suggestion-head"><strong>${esc(row.date || '')}</strong><span class="row-tag">${esc(slotNames[row.slot] || row.slot || '')}</span>${row.source === 'api' ? '<span class="row-tag">外部模型</span>' : row.source === 'skipped' ? '<span class="row-tag">已跳过</span>' : '<span class="row-tag">提醒</span>'}</header><p class="suggestion-verdict">${esc(view.verdict)}</p>${view.actions.length ? `<div class="suggestion-actions">${view.actions.map(action => `<span class="suggestion-action">${uiIcon('growth')}${esc(action)}</span>`).join('')}</div>` : ''}${full}</div></article>`;
+        return `<article class="meal-row list-row suggestion-card" role="listitem"><div class="row-body"><header class="row-head suggestion-head"><strong>${esc(row.date || '')}</strong><span class="row-tag">${esc(adviceSlotLabel(row.slot))}</span><span class="row-tag">${esc(adviceSourceLabel(row))}</span></header><p class="suggestion-verdict">${esc(view.verdict)}</p>${view.actions.length ? `<div class="suggestion-actions">${view.actions.map(action => `<span class="suggestion-action">${uiIcon('growth')}${esc(action)}</span>`).join('')}</div>` : ''}${full}</div></article>`;
       }).join('')
       : empty(useRange ? '这个日期范围内没有保存的生活建议。' : '还没有保存的推送建议。开启每日推送后，早晚建议会保存在这里。');
   }

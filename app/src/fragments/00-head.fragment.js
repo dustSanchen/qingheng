@@ -1094,7 +1094,7 @@
     // The storage panel is the only card that needs a read when it appears.
     if (sub === 'data') {loadStorageStatus(false).catch(() => {}); loadVersions().catch(() => {});}
     // 每日推送与建议 must open on today's advice, not on an empty query form.
-    if (sub === 'push') {loadTodayAdvice().catch(() => {});}
+    if (sub === 'push' || sub === 'model') {loadTodayAdvice().catch(() => {});}
     if (sub) window.scrollTo({top:0, behavior:'auto'});
   }
   function openSubpage(id) {

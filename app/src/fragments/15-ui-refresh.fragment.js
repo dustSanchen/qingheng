@@ -103,6 +103,19 @@
     const full = raw || [verdict, ...actions].filter(Boolean).join('\n');
     return {verdict: verdict || '今天还没有可读的建议。', actions, full};
   }
+  /** One vocabulary for Today / profile history / push lists so meal never leaks as a raw slot key. */
+  const ADVICE_SLOT_LABELS = {manual: '手动获取', morning: '白天建议', meal: '餐后反馈', evening: '晚间复盘', weekly: '每周复盘'};
+  function adviceSlotLabel(slot) {
+    const key = String(slot || '');
+    return ADVICE_SLOT_LABELS[key] || (key ? '今日建议' : '建议');
+  }
+  function adviceSourceLabel(row) {
+    const source = String(row && row.source || '');
+    if (source === 'api') return '外部模型';
+    if (source === 'local') return '本地建议';
+    if (source === 'skipped') return '已跳过';
+    return '提醒';
+  }
   /** Copy for the one-time first-record capsule. Missing targets stay missing; no difference is invented. */
   function firstRecordInsightModel(input) {
     const src = input || {};

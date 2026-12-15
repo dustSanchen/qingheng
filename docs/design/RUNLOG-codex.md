@@ -2459,3 +2459,11 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - AI 路径：`askAiPlan` prompt 追加常练/喜欢动作优先、不想练动作不要主动安排；`installTrainingAdvice` 的 questionWithNote 同样注入 moveNote；`enforceMovePrefsOnPlan(plan)` 对 AI 排课最终结果过滤掉命中 avoid 的动作（若全被过滤则保留原计划避免空白）。
 - 测试：suite-training 新增 4 条（常练标注动作进入并优先：哑铃卧推；不想练 硬拉 不出现且深蹲仍正常；frequent 器械划船优先；applied/reasons 记录）；suite-visual 新增 2 条（偏好输入/保存/摘要/指纹契约；本地生成、AI prompt、过滤契约）；更新旧训练建议拼接断言；13 套件 / 2,669 条 PASS；真机 1.5.74 smoke 无 JS 错误（未在真机手动输入偏好改真实偏好，避免改动用户数据；UI 接线/生成行为由断言与构建 smoke 覆盖）。
 - 版本 1.5.74 / 574，APK `dist/qingheng-1.5.74.apk` 793,822 B（775 KB）；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-15 追加（1.5.75 / 575 · 目标6：Today 建议卡统一显示当天最新有效建议、来源与历史入口，修 stale 误报）
+
+- 统一标签：`15-ui-refresh` 新增 `ADVICE_SLOT_LABELS={manual:'手动获取',morning:'白天建议',meal:'餐后反馈',evening:'晚间复盘',weekly:'每周复盘'}`、`adviceSlotLabel(slot)`、`adviceSourceLabel(row)`（api→外部模型、local→本地建议、skipped→已跳过、其余→提醒）。profile 的 `queryPushHistory` 与 `loadTodayAdvice` 改用同一 helper，raw `meal` 不再外露；`loadTodayAdvice` 使用 order={manual:0,meal:1,morning:2,evening:3,weekly:4}，过滤 skipped，空态引导今天页获取建议；`showSubpage` 对 model 也加载今日建议（push 卡位于 subpage-model）。
+- Today 卡：`loadSavedAdvice` 不再只取 slot='manual'，改取 activeDate 全部有效历史记录（source!=='skipped' 且有 message/presentation），按 createdAt 最新取第一条，用 advicePresentation 还原 verdict/actions；`renderAdvice(messages,date,actionItems,meta)` 顶部插入 `advice-meta-row`：来源胶囊 `手动获取 · 外部模型` / `餐后反馈 · 外部模型` 等 + 「查看今天的建议 →」按钮（data-advice-history-open 点击 openSubpage('model') 并滚动到 #push-today-card、刷新 loadTodayAdvice）；refreshAdvice 传 `{slot:'manual',source:data.source||'api'}`，本地回退传 source:'local'。新增 CSS `.advice-meta-row/.advice-meta` 使用 tokens。
+- stale 修复：`renderAdvice` 的 dataset.savedAdvice='1' 表示历史回显；renderBody 的 isStale 对 savedAdvice==='1' 直接 false（历史记录没有生成时 meal 快照，避免重启/换日误报“记录有变化”）；loadSavedAdvice 同时 pin fingerprint 并隐藏 stale；refreshAdvice 开始时 delete container.dataset.savedAdvice，新生成建议当次仍按 fingerprint 判断 stale。
+- 真机验证：1.5.75 安装后 Today 下滑显示「手动获取 · 外部模型」来源胶囊 + 「查看今天的建议 →」，无 stale 误报，两要点建议仍留存（`build/advice-unified-card2.png`）；点链接直接进我的→AI与提醒→今天的建议，列表显示手动获取/餐后反馈/晚间复盘 + 外部模型来源，不再显示 raw meal（`build/advice-unified-profile.png`）。
+- 测试：suite-visual 更新 advice 持久化断言为最新有效记录并新增 profile 统一标签、Today 来源/历史入口断言（净 +1）；suite-training 更新今日分组顺序断言；13 套件 / 2,670 条 PASS；真机 1.5.75 smoke 无 JS 错误。
+- 版本 1.5.75 / 575，APK `dist/qingheng-1.5.75.apk` 793,824 B（775 KB）；仅本地提交/安装，未推远端/未发 Release。
