@@ -481,6 +481,7 @@
   }
   async function api(path, body, method) {
     const controller = new AbortController();
+    if (typeof recordAiEgress === 'function') recordAiEgress(path, body);
     const timer = setTimeout(() => controller.abort(), 90000);
     try {
       const response = await fetch(path, {method:method || (body === undefined ? 'GET' : 'POST'), headers:body === undefined ? {'Accept':'application/json'} : {'Accept':'application/json','Content-Type':'application/json'}, body:body === undefined ? undefined : JSON.stringify(body), cache:'no-store', signal:controller.signal});

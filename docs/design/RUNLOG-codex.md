@@ -2359,3 +2359,10 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 记录·趋势→体重面板新增「本周小实验」卡（`#nof-one-card`，加入体重面板 headings）；建议态点「开始这个7天小实验」才写入 `state.prefs.weeklyExperiment` 并经 `schedulePrefsSync` 随 state 备份；进行中可提前复盘/取消，结束后展示复盘并可开始新实验；无数据时显示「先记录」，达标时「无需实验」。
 - 测试：`suite-visual-refresh` +9（蛋白/脂肪/睡眠建议、达标不造实验、复盘改善/达成/记录不足、至少3天门槛、趋势接线与持久化）；更新 `suite-records`/`suite-today` 体重面板 headings 契约；13 套件 / 2,625 条 PASS；真机 3cba2bdc 装 1.5.61，smoke 无 JS 错误。未在真机写入实验或真实复盘数据。
 - 版本 1.5.61 / 561，APK `dist/qingheng-1.5.61.apk` 773,343 B；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-15 追加（1.5.62 / 562 · 路线图阶段 6 首轮：隐私中心与本地外发账本）
+
+- 新增第 28 个片段 `91-settings-privacy`：`describeAiEgress(path, body)` 仅按接口/类别生成外部请求摘要（问答/训练教练/AI 排课/饮食估算/AI 建议/连接检查），只统计长期偏好条数、是否附图/联网，不读取或输出问题原文与健康数值；`privacyDataCounts` 统计本机四类集合条数。
+- `api()` 对 `allowExternal===true` 的请求调用 `recordAiEgress`；账本只含 at/kind/contents 类别/model，存 localStorage `qingheng.ai.egress`（最多 12 条）并经 `schedulePrefsSync({aiEgressLog})` 随 state 备份；`clearAiEgressLog` 可清除。
+- 设置→数据与关于顶部新增 `#privacy-center-card` 隐私中心：本机数据统计、AI 外发状态（配置/外发开关/provider/model/含图片模型，密钥不回显）、无 AI 本地能力与「不配置 Key 也能用」说明、各 AI 功能会发送的最小上下文类别、最近 5 条外发记录与清除按钮。训练/问答/趋势等本地功能不依赖外部 AI。
+- 测试：`suite-visual-refresh` +4（类别/条数/不泄漏原文、AI建议与连接检查分类、本机计数、只记显式外发/上限/可清除/卡片接线）；13 套件 / 2,629 条 PASS；真机 3cba2bdc 装 1.5.62，smoke 无 JS 错误。本轮未触发真实外部 AI 请求，账本在真机为空；未做桌面小组件/通知快捷/Health Connect 等原生入口。
+- 版本 1.5.62 / 562，APK `dist/qingheng-1.5.62.apk` 777,438 B；仅本地提交/安装，未推远端/未发 Release。

@@ -3038,3 +3038,27 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .experiment-baseline{margin:0 0 7px;font-size:11px;line-height:1.6;color:var(--muted);font-variant-numeric:tabular-nums}
 .experiment-next{margin:0 0 8px;padding:8px 10px;border-radius:var(--radius-field);background:var(--surface-soft);font-size:var(--text-sm);line-height:1.65;color:var(--ink-soft)}
 .experiment-empty{margin:0;font-size:var(--text-sm);line-height:1.65;color:var(--ink-soft)}
+
+/* 1.5.62 · 隐私中心：本机数据概览、AI 外发说明、只记类别/时间的外发账本。 */
+#privacy-center-body{display:flex;flex-direction:column;gap:13px}
+.privacy-block{padding-top:12px;border-top:1px solid var(--line)}
+.privacy-block:first-child{padding-top:0;border-top:0}
+.privacy-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.privacy-head strong{font-size:var(--text-md);font-weight:600;color:var(--ink)}
+.privacy-head small{font-size:11px;line-height:1.45;color:var(--muted);text-align:right}
+.privacy-pill{display:inline-flex;align-items:center;min-height:24px;padding:0 8px;border-radius:var(--radius-chip);background:var(--surface-soft);color:var(--muted);font-size:11px;font-weight:600;white-space:nowrap}
+.privacy-pill.is-on{background:var(--warn-soft);color:var(--warn-ink)}
+.privacy-stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:9px}
+.privacy-stat-row span{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:7px 8px;border:1px solid var(--line);border-radius:var(--radius-field);background:var(--surface-soft);font-size:11px;line-height:1.45;color:var(--muted)}
+.privacy-stat-row b{font-size:var(--text-lg);font-weight:600;line-height:1.3;color:var(--ink);font-variant-numeric:tabular-nums}
+.privacy-model{margin:7px 0 4px;font-size:11px;line-height:1.55;color:var(--muted);word-break:break-word}
+.privacy-note{margin:7px 0;font-size:var(--text-sm);line-height:1.65;color:var(--ink-soft)}
+.privacy-list{margin:4px 0 0;padding-left:17px;display:flex;flex-direction:column;gap:4px;font-size:11px;line-height:1.65;color:var(--ink-soft)}
+.privacy-list b{font-weight:600;color:var(--ink)}
+.privacy-log{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
+.privacy-log li{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:baseline}
+.privacy-log-kind{font-size:var(--text-sm);font-weight:600;color:var(--ink)}
+.privacy-log-time{justify-self:end;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.privacy-log small{grid-column:1 / -1;font-size:11px;line-height:1.55;color:var(--muted)}
+.privacy-empty,.privacy-foot{margin:0;font-size:11px;line-height:1.6;color:var(--muted)}
+.privacy-foot{margin-top:6px}

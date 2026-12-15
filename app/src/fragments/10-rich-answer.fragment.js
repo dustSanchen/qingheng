@@ -461,6 +461,7 @@
     renderTargetStatus();
     renderTrends();
     if (typeof renderWeeklyExperiment === 'function') renderWeeklyExperiment();
+    if (typeof renderPrivacyCenter === 'function') renderPrivacyCenter();
     renderUndatedMeals();
     renderTodayPeek();
     if (typeof syncRecordClearButtons === 'function') syncRecordClearButtons();
