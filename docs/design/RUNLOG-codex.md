@@ -2375,3 +2375,10 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 真机实测：`adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '苹果 1个' -n cn.qingheng.health/.MainActivity` 从 Today/记录页均把文字带入描述框并显示提示，不产生餐食记录（原 3 餐 2038 kcal 不变）。图片分享未真机实测。
 - 测试：`suite-visual-refresh` +2（Manifest/intent/onNewIntent/交付链、JS 仅预填不保存不外发）；13 套件 / 2,631 条 PASS；真机 3cba2bdc 装 1.5.63，smoke 无 JS 错误。
 - 版本 1.5.63 / 563，APK `dist/qingheng-1.5.63.apk` 777,438 B；仅本地提交/安装，未推远端/未发 Release。
+
+## 2026-12-15 追加（1.5.64 / 564 · T10 容量趋势图表）
+
+- 新增纯领域 `weeklyCapacityTrend(habits, refDate, weeks=8)`（55-training-domain）：以周一为周起点，返回近 8 周（2..26 可调）的 weekStart/label/volume/sets/sessions/bodyweightReps/parts(push,pull,legs,other) 与 maxVolume；复用 trainingStatsOf、exerciseBodyPart 口径，忽略晚于 refDate 的未来记录。
+- `renderVolumeTable`（68-training-log）：有训练记录时在原有按动作两周对比表上方渲染 `.capacity-chart`：8 列等对齐柱状图，仅所选周与最大值柱顶标数值（≥10000 缩写 k），所选周深绿高亮、无训练周虚线槽；点击/键盘选择周更新下方 `.capacity-detail`：周起始日/N 天训练、总容量 kg、总组数/自重次数、比上周差额与百分比（上周无记录/持平单独说明）；推/拉/腿三条细条带语义色（暖棕/深绿/金）显示组数；无训练时保持原空态，不造数据。
+- 测试：`suite-visual-refresh` +3（周对齐/部位/未来忽略、空周、T10 渲染 source/CSS 契约）；13 套件 / 2,634 条 PASS；真机 3cba2bdc 装 1.5.64，smoke 无 JS 错误。当前真机无训练记录，图表按空态隐藏，未写入真实训练数据。
+- 版本 1.5.64 / 564，APK `dist/qingheng-1.5.64.apk` 781,534 B；仅本地提交/安装，未推远端/未发 Release。

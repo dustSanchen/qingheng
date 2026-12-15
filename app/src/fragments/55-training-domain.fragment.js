@@ -313,6 +313,46 @@
     }
     return out.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || b.lastVolume - a.lastVolume).slice(0, 6);
   }
+  /** T10：近 N 个自然周（周一起）的容量、组数、训练天数与推/拉/腿部位组数，按周对齐供柱状图选择。 */
+  function weeklyCapacityTrend(habits, refDate, weeks = 8) {
+    const list = Array.isArray(habits) ? habits : [];
+    const count = Math.max(2, Math.min(26, Number(weeks) || 8));
+    const ref = validDate(refDate) ? new Date(`${refDate}T00:00:00`) : new Date();
+    if (Number.isNaN(ref.getTime())) return {weeks: [], maxVolume: 0};
+    const monday = new Date(ref);
+    monday.setDate(ref.getDate() - ((ref.getDay() + 6) % 7));
+    const out = [];
+    for (let i = count - 1; i >= 0; i--) {
+      const start = new Date(monday);
+      start.setDate(monday.getDate() - i * 7);
+      const key = localDate(start);
+      out.push({weekStart: key, label: key.slice(5).replace('-', '/'), volume: 0, sets: 0, sessions: 0, bodyweightReps: 0, parts: {push: 0, pull: 0, legs: 0, other: 0}});
+    }
+    const pos = new Map(out.map((week, index) => [week.weekStart, index]));
+    const seenDays = out.map(() => new Set());
+    for (const row of list) {
+      if (!row || !validDate(row.date) || row.date > refDate || !Array.isArray(row.exercises) || !row.exercises.length) continue;
+      const date = new Date(`${row.date}T00:00:00`);
+      if (Number.isNaN(date.getTime())) continue;
+      const mon = new Date(date);
+      mon.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+      const index = pos.get(localDate(mon));
+      if (index === undefined) continue;
+      const target = out[index];
+      for (const item of row.exercises) {
+        if (!item || !String(item.name || '').trim()) continue;
+        const stats = trainingStatsOf([item]);
+        target.volume += stats.volume;
+        target.sets += stats.sets;
+        target.bodyweightReps += stats.bodyweightReps;
+        target.parts[exerciseBodyPart(item.name)] = (target.parts[exerciseBodyPart(item.name)] || 0) + stats.sets;
+      }
+      seenDays[index].add(row.date);
+    }
+    out.forEach((week, index) => {week.sessions = seenDays[index].size;});
+    const maxVolume = Math.max(1, ...out.map(week => week.volume));
+    return {weeks: out, maxVolume};
+  }
 
   function exerciseKey(name) {
     return String(name || '').replace(/[\s·・\-_/（）()]/g, '').toLowerCase();

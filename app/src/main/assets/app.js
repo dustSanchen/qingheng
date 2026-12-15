@@ -7265,6 +7265,46 @@ const values = points.length<=7 ? points.map((item,i) => {
     }
     return out.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || b.lastVolume - a.lastVolume).slice(0, 6);
   }
+  /** T10：近 N 个自然周（周一起）的容量、组数、训练天数与推/拉/腿部位组数，按周对齐供柱状图选择。 */
+  function weeklyCapacityTrend(habits, refDate, weeks = 8) {
+    const list = Array.isArray(habits) ? habits : [];
+    const count = Math.max(2, Math.min(26, Number(weeks) || 8));
+    const ref = validDate(refDate) ? new Date(`${refDate}T00:00:00`) : new Date();
+    if (Number.isNaN(ref.getTime())) return {weeks: [], maxVolume: 0};
+    const monday = new Date(ref);
+    monday.setDate(ref.getDate() - ((ref.getDay() + 6) % 7));
+    const out = [];
+    for (let i = count - 1; i >= 0; i--) {
+      const start = new Date(monday);
+      start.setDate(monday.getDate() - i * 7);
+      const key = localDate(start);
+      out.push({weekStart: key, label: key.slice(5).replace('-', '/'), volume: 0, sets: 0, sessions: 0, bodyweightReps: 0, parts: {push: 0, pull: 0, legs: 0, other: 0}});
+    }
+    const pos = new Map(out.map((week, index) => [week.weekStart, index]));
+    const seenDays = out.map(() => new Set());
+    for (const row of list) {
+      if (!row || !validDate(row.date) || row.date > refDate || !Array.isArray(row.exercises) || !row.exercises.length) continue;
+      const date = new Date(`${row.date}T00:00:00`);
+      if (Number.isNaN(date.getTime())) continue;
+      const mon = new Date(date);
+      mon.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+      const index = pos.get(localDate(mon));
+      if (index === undefined) continue;
+      const target = out[index];
+      for (const item of row.exercises) {
+        if (!item || !String(item.name || '').trim()) continue;
+        const stats = trainingStatsOf([item]);
+        target.volume += stats.volume;
+        target.sets += stats.sets;
+        target.bodyweightReps += stats.bodyweightReps;
+        target.parts[exerciseBodyPart(item.name)] = (target.parts[exerciseBodyPart(item.name)] || 0) + stats.sets;
+      }
+      seenDays[index].add(row.date);
+    }
+    out.forEach((week, index) => {week.sessions = seenDays[index].size;});
+    const maxVolume = Math.max(1, ...out.map(week => week.volume));
+    return {weeks: out, maxVolume};
+  }
 
   function exerciseKey(name) {
     return String(name || '').replace(/[\s·・\-_/（）()]/g, '').toLowerCase();
@@ -10550,18 +10590,55 @@ function metricIcon(label) {
     finally {button.disabled = false;}
   }
 
+  let capacitySelectedWeek = '';
   function renderVolumeTable() {
     const box = $('#volume-table');
     if (!box) return;
     const rows = weeklyVolume();
-    if (!rows.length) {
-      box.innerHTML = '<p class="fine-print">还不足以比较：同一动作至少需要两周的训练记录（趋势页按周一为一周起点）。</p>';
-      return;
+    const trend = typeof weeklyCapacityTrend === 'function' ? weeklyCapacityTrend(state.habits || [], activeDate, 8) : {weeks: [], maxVolume: 1};
+    const hasActivity = trend.weeks.some(week => week.volume > 0 || week.sets > 0 || week.bodyweightReps > 0);
+    let selectedIndex = trend.weeks.findIndex(week => week.weekStart === capacitySelectedWeek);
+    if (selectedIndex < 0) selectedIndex = trend.weeks.length - 1;
+    const selected = trend.weeks[selectedIndex];
+    let chart = '';
+    if (hasActivity && selected) {
+      const prev = trend.weeks[selectedIndex - 1];
+      const delta = prev ? selected.volume - prev.volume : null;
+      const pct = prev && prev.volume > 0 ? Math.round(delta / prev.volume * 100) : null;
+      const change = prev
+        ? (prev.volume === 0 ? (selected.volume > 0 ? ' · 上周无记录' : ' · 与上周持平') : ` · 比上周 ${delta >= 0 ? '+' : ''}${fmt(delta, 0)} kg${pct !== null ? '（' + (pct >= 0 ? '+' : '') + pct + '%）' : ''}`)
+        : ' · 区间第一周';
+      const partTotal = selected.parts.push + selected.parts.pull + selected.parts.legs;
+      const partRow = (key, label) => `<span class="capacity-part"><b>${label}</b><span class="capacity-part-track"><span class="capacity-part-fill part-${key}" style="width:${partTotal > 0 ? Math.round(selected.parts[key] / partTotal * 100) : 0}%"></span></span><small>${selected.parts[key]} 组</small></span>`;
+      chart = '<div class="capacity-chart"><div class="capacity-bars" role="group" aria-label="近 8 周训练容量，选择某周查看对比">'
+        + trend.weeks.map((week, index) => {
+          const height = week.volume > 0 ? Math.max(5, Math.round(week.volume / trend.maxVolume * 100)) : 0;
+          const on = index === selectedIndex;
+          return `<button type="button" class="capacity-col${on ? ' is-selected' : ''}${!week.volume && !week.sets ? ' is-empty' : ''}" data-capacity-week="${esc(week.weekStart)}" aria-pressed="${on}" aria-label="${esc(week.label)} 这一周，容量 ${fmt(week.volume, 0)} kg，${week.sessions} 天训练">`
+            + `<span class="capacity-value">${on || week.volume === trend.maxVolume ? (week.volume >= 10000 ? (week.volume / 1000).toFixed(1) + 'k' : fmt(week.volume, 0)) : ''}</span>`
+            + `<span class="capacity-track"><span class="capacity-bar" style="height:${height}%"></span></span>`
+            + `<small>${esc(week.label)}</small></button>`;
+        }).join('') + '</div>'
+        + `<div class="capacity-detail"><p class="capacity-kicker">${esc(selected.weekStart.slice(5).replace('-', '/'))} 起这一周 · ${selected.sessions} 天训练</p>`
+        + `<p class="capacity-total"><strong>${fmt(selected.volume, 0)} kg</strong><span>${selected.sets} 组${selected.bodyweightReps ? ' · 自重 ' + fmt(selected.bodyweightReps, 0) + ' 次' : ''}${change}</span></p>`
+        + `<div class="capacity-parts" aria-label="这一周部位组数">${partRow('push', '推')}${partRow('pull', '拉')}${partRow('legs', '腿')}</div></div></div>`;
     }
-    box.innerHTML = '<table class="stats-table"><caption class="fine-print">容量 = 组数 × 次数 × 负重；只比较你自己记录过的同一动作。</caption>'
-      + '<thead><tr><th scope="col">动作</th><th scope="col">' + esc(String(rows[0].prevWeek).slice(5)) + ' 周</th><th scope="col">' + esc(String(rows[0].lastWeek).slice(5)) + ' 周</th><th scope="col">变化</th></tr></thead><tbody>'
-      + rows.map(row => `<tr><td>${esc(row.name)}</td><td class="num">${fmt(row.prevVolume, 0)} <small>kg</small></td><td class="num">${fmt(row.lastVolume, 0)} <small>kg</small></td><td><span class="stats-trend" style="color:${volumeColor(row.delta, row.prevVolume)}">${row.delta >= 0 ? '+' : ''}${fmt(row.delta, 0)} <small>kg</small></span></td></tr>`).join('')
-      + '</tbody></table>';
+    const table = rows.length
+      ? '<table class="stats-table"><caption class="fine-print">容量 = 组数 × 次数 × 负重；只比较你自己记录过的同一动作。</caption>'
+        + '<thead><tr><th scope="col">动作</th><th scope="col">' + esc(String(rows[0].prevWeek).slice(5)) + ' 周</th><th scope="col">' + esc(String(rows[0].lastWeek).slice(5)) + ' 周</th><th scope="col">变化</th></tr></thead><tbody>'
+        + rows.map(row => `<tr><td>${esc(row.name)}</td><td class="num">${fmt(row.prevVolume, 0)} <small>kg</small></td><td class="num">${fmt(row.lastVolume, 0)} <small>kg</small></td><td><span class="stats-trend" style="color:${volumeColor(row.delta, row.prevVolume)}">${row.delta >= 0 ? '+' : ''}${fmt(row.delta, 0)} <small>kg</small></span></td></tr>`).join('')
+        + '</tbody></table>'
+      : '<p class="fine-print">还不足以比较：同一动作至少需要两周的训练记录（趋势页按周一为一周起点）。</p>';
+    box.innerHTML = chart + (rows.length ? table : (chart ? '' : table));
+    if (!box.dataset.capacityBound) {
+      box.dataset.capacityBound = '1';
+      box.addEventListener('click', event => {
+        const col = event.target.closest('[data-capacity-week]');
+        if (!col) return;
+        capacitySelectedWeek = col.dataset.capacityWeek;
+        renderVolumeTable();
+      });
+    }
   }
 
   /**
@@ -11467,7 +11544,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.63';
+  const APP_VERSION = '1.5.64';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}

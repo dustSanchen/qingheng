@@ -233,6 +233,27 @@ check('privacy center logs only explicit external requests, capped and clearable
 const manifestSource = fs.readFileSync('app/src/main/AndroidManifest.xml', 'utf8');
 check('system share sheet accepts text and images in the single-task activity', manifestSource.includes('android:launchMode="singleTask"') && manifestSource.includes('android.intent.action.SEND') && manifestSource.includes('android:mimeType="text/plain"') && manifestSource.includes('android:mimeType="image/*"') && mainSource.includes('@Override protected void onNewIntent(Intent intent)') && mainSource.includes('handleShareIntent(getIntent())') && mainSource.includes('deliverPendingShare();'));
 check('shared text becomes a local meal draft awaiting confirmation, not a saved or external request', app.includes('window.__qinghengSharedText = payload =>') && app.includes("const field = $('#meal-text');") && app.includes('field.value = text;') && app.includes("notice('已把分享的文字放进「记一餐」描述；确认后再生成估算，不会自动保存。')") && mainSource.includes('pending_share_text') && mainSource.includes('putString("pending_image_target", "meal")') && mainSource.includes('"true".equals(result)') && !mainSource.includes('question: shared') && app.includes('window.__qinghengPendingImage = payload =>'));
+const domainSource = fs.readFileSync('app/src/fragments/55-training-domain.fragment.js', 'utf8');
+const sliceBetween = (source, start, end) => {const a = source.indexOf(start), b = source.indexOf(end, a); if (a < 0 || b < 0) throw new Error('slice not found: ' + start); return source.slice(a, b);};
+const capCode = 'const number = v => {if (v === null || v === undefined || v === "") return null; const n = Number(v); return Number.isFinite(n) ? n : null;};\n'
+  + 'const validDate = d => /^\\d{4}-\\d{2}-\\d{2}$/.test(String(d || ""));\n'
+  + 'const localDate = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");\n'
+  + 'const isBodyweightMove = n => /引体|俯卧撑|平板/.test(String(n || ""));\n'
+  + sliceBetween(domainSource, 'function trainingStatsOf(', 'function trainingVolumeOf(')
+  + sliceBetween(domainSource, 'function weeklyCapacityTrend(', 'function exerciseKey(')
+  + sliceBetween(domainSource, 'const BODY_PART_RULES = [', 'const PLAN_PART_PATTERNS');
+const weeklyCapacityTrend = new Function(capCode + '\nreturn weeklyCapacityTrend;')();
+const capHabits = [
+  {date: '2026-12-15', exercises: [{name: '卧推', sets: 3, reps: 8, weight: 40}]},
+  {date: '2026-12-09', exercises: [{name: '深蹲', sets: 4, reps: 8, weight: 50}]},
+  {date: '2026-12-10', exercises: [{name: '划船', setDetails: [{reps: 10, weight: 30}, {reps: 10, weight: 30}]}]},
+  {date: '2026-12-16', exercises: [{name: '卧推', sets: 9, reps: 9, weight: 99}]}
+];
+const capTrend = weeklyCapacityTrend(capHabits, '2026-12-15', 8);
+const capCurrent = capTrend.weeks[capTrend.weeks.length - 1], capPrev = capTrend.weeks[capTrend.weeks.length - 2];
+check('weekly capacity trend aligns 8 Monday weeks with volume, sets, sessions and body parts', capTrend.weeks.length === 8 && capCurrent.weekStart === '2026-12-14' && capCurrent.volume === 960 && capCurrent.sets === 3 && capCurrent.sessions === 1 && capCurrent.parts.push === 3 && capPrev.weekStart === '2026-12-07' && capPrev.volume === 2200 && capPrev.sets === 6 && capPrev.sessions === 2 && capPrev.parts.legs === 4 && capPrev.parts.pull === 2, JSON.stringify({capCurrent, capPrev}));
+check('weekly capacity trend ignores future dates and reports zero for empty weeks', capCurrent.volume !== 9 * 9 * 99 && capTrend.weeks[0].volume === 0 && capTrend.maxVolume === 2200 && capTrend.weeks[capTrend.weeks.length - 2].volume + capTrend.weeks[capTrend.weeks.length - 1].volume === 3160);
+check('T10 chart renders selectable weeks, key values, comparison and three part bars', app.includes('weeklyCapacityTrend(state.habits || [], activeDate, 8)') && app.includes('data-capacity-week="${esc(week.weekStart)}"') && app.includes('aria-label="近 8 周训练容量，选择某周查看对比"') && app.includes('比上周 ${delta >= 0 ?') && app.includes("partRow('push', '推')") && app.includes("partRow('pull', '拉')") && app.includes("partRow('legs', '腿')") && css.includes('.capacity-bars{') && css.includes('.capacity-part-fill.part-pull{'));
 check('rest day cover is calm and writes nothing', app.includes('today-train-cover is-rest') && app.includes('今天休息') && !/data-plan-cta="1">[^<]*休息/.test(app));
 check('week strip cells expose a short kind and compact state', app.includes('<span class="week-kind">') && app.includes('day.slice(8)') && css.includes('.week-cell.is-today{border-color:var(--accent-line)') && css.includes('.week-cell.is-plan .week-kind'));
 check('long generation notes fold into one details block', app.includes('class="plan-generated-more"') && app.includes('计划说明 · 为什么这样排？') && app.indexOf('plan-generated-more') < app.indexOf('plan-generated-body') && !app.includes('thisWeekHtml + planQualityLine(plan) + planWhyBadgeHtml(plan)'));

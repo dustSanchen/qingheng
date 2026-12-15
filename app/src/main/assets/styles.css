@@ -3062,3 +3062,29 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .privacy-log small{grid-column:1 / -1;font-size:11px;line-height:1.55;color:var(--muted)}
 .privacy-empty,.privacy-foot{margin:0;font-size:11px;line-height:1.6;color:var(--muted)}
 .privacy-foot{margin-top:6px}
+
+/* 1.5.64 · T10 容量趋势：近 8 个自然周对齐柱状图 + 所选周对比 + 推/拉/腿三条语义细条。 */
+.capacity-chart{margin:0 0 14px}
+.capacity-bars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;align-items:end;height:130px}
+.capacity-col{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;min-width:0;min-height:44px;padding:0;border:0;background:transparent;color:var(--muted);font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.capacity-col:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:6px}
+.capacity-value{height:15px;font-size:11px;line-height:15px;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.capacity-track{display:flex;align-items:flex-end;width:100%;height:80px;border-bottom:1px solid var(--line)}
+.capacity-bar{display:block;width:70%;max-width:24px;margin:0 auto;border-radius:4px 4px 0 0;background:color-mix(in srgb,var(--accent) 24%,transparent);transition:height .2s ease,background .2s ease}
+.capacity-col.is-selected .capacity-bar{background:var(--accent-deep)}
+.capacity-col.is-empty .capacity-track{border-bottom-style:dashed}
+.capacity-col small{font-size:11px;line-height:1.3;color:var(--muted);font-variant-numeric:tabular-nums}
+.capacity-col.is-selected small{color:var(--ink);font-weight:600}
+.capacity-detail{padding-top:10px;border-top:1px solid var(--line)}
+.capacity-kicker{margin:0 0 3px;font-size:11px;line-height:1.5;letter-spacing:.03em;color:var(--muted)}
+.capacity-total{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 8px;margin:0 0 9px}
+.capacity-total strong{font-size:var(--text-lg);font-weight:600;line-height:1.35;color:var(--ink);font-variant-numeric:tabular-nums}
+.capacity-total span{font-size:11px;line-height:1.55;color:var(--muted);font-variant-numeric:tabular-nums}
+.capacity-parts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.capacity-part{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:5px;font-size:11px;line-height:1.4;color:var(--muted);font-variant-numeric:tabular-nums}
+.capacity-part b{font-weight:600;color:var(--ink)}
+.capacity-part-track{height:5px;border-radius:99px;background:var(--surface-soft);overflow:hidden}
+.capacity-part-fill{display:block;height:100%;min-width:0;border-radius:inherit}
+.capacity-part-fill.part-push{background:#b56b52}
+.capacity-part-fill.part-pull{background:var(--accent-deep)}
+.capacity-part-fill.part-legs{background:#b58a3c}
