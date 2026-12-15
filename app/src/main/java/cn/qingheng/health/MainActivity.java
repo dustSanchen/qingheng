@@ -2340,6 +2340,33 @@ import java.util.concurrent.Executors;
         // Optional mode marker for the unified QA timeline. Old rows have no field and stay general.
         String focus = entry.optString("focus", "").trim();
         if ("training".equals(focus)) saved.put("focus", focus);
+        // Structured training prescription: keep only validated, display-safe fields; prose stays in answer.
+        JSONArray incomingActions = entry.optJSONArray("trainingActions");
+        if ("training".equals(focus) && incomingActions != null) {
+            JSONArray actions = new JSONArray();
+            for (int i = 0; i < incomingActions.length() && actions.length() < 12; i++) {
+                JSONObject row = incomingActions.optJSONObject(i);
+                if (row == null) continue;
+                String move = row.optString("name", "").trim();
+                if (move.isEmpty() || move.length() > 40) continue;
+                JSONObject clean = new JSONObject().put("name", move);
+                double sets = row.optDouble("sets", Double.NaN), reps = row.optDouble("reps", Double.NaN);
+                if (Double.isFinite(sets)) clean.put("sets", (int) Math.max(0, Math.min(20, Math.round(sets))));
+                if (Double.isFinite(reps)) clean.put("reps", (int) Math.max(0, Math.min(200, Math.round(reps))));
+                double weight = row.optDouble("weight", Double.NaN);
+                if (Double.isFinite(weight) && weight > 0) clean.put("weight", Math.round(weight * 10.0) / 10.0);
+                if (row.optBoolean("bodyweight", false)) clean.put("bodyweight", true);
+                if (row.optBoolean("cardio", false)) clean.put("cardio", true);
+                double duration = row.optDouble("durationMin", Double.NaN);
+                if (Double.isFinite(duration) && duration > 0) clean.put("durationMin", Math.round(duration * 10.0) / 10.0);
+                double distance = row.optDouble("distanceKm", Double.NaN);
+                if (Double.isFinite(distance) && distance > 0) clean.put("distanceKm", Math.round(distance * 100.0) / 100.0);
+                String note = row.optString("note", "").trim();
+                if (!note.isEmpty()) clean.put("note", note.length() > 80 ? note.substring(0, 80) : note);
+                actions.put(clean);
+            }
+            if (actions.length() > 0) saved.put("trainingActions", actions);
+        }
         // Citations are saved with the answer: after a reload the row must still be able to show them.
         JSONArray incoming = entry.optJSONArray("sources");
         if (incoming != null) {
@@ -2694,6 +2721,9 @@ import java.util.concurrent.Executors;
                     + "可适当安排不常练但收益明显的动作（保加利亚分腿蹲、面拉、直臂下压、高脚杯深蹲、仰卧臂屈伸），作为辅助动作且一次训练最多 1 个，并写清器械前缀；"
                     + "避免偏门花哨或风险高收益不明确的动作（Y字侧平举、借力推、早安式），除非用户近期常练或明确要求。"
                     + "动作之间用顿号或分行隔开，不超过 4 句，数字用区间。"
+                    + "正文结束后另起一行输出标记 <<<QINGHENG_TRAINING_JSON>>> 再紧跟严格 JSON（不要代码块、不要解释）：{\"actions\":[{\"name\":\"哑铃卧推\",\"sets\":3,\"reps\":8,\"weight\":15,\"bodyweight\":false,\"cardio\":false,\"durationMin\":null,\"distanceKm\":null,\"note\":\"\"}]}。"
+                    + "actions 按执行顺序覆盖完整排班，最多 10 个动作；name 必须带器械前缀（如杠铃卧推、哑铃上斜卧推、绳索下压、双杠臂屈伸）；力量动作 weight 用 kg 且必须是可装档位（杠铃 20 kg 空杆 + 两边对称加片总重 5 kg 档、哑铃 2.5 kg 档、器械 5 kg 档），自重动作 weight=null 且 bodyweight=true；"
+                    + "有氧动作 sets/reps/weight 为 null、cardio=true 并填 durationMin（分钟）和/或 distanceKm；sets/reps 用单个整数；正文不要复述 JSON。"
                     + "不回答饮食与疾病问题，若被问到就一句话说明这是训练窗口并建议去问答页。" + preferenceSuffix(b)));
         }
         // Lookup runs before the model call. The note goes right before the user turn so it outranks older history.

@@ -154,7 +154,7 @@
    * 把流式回答写进任意容器（今天页的训练建议卡也要有「正在思考」这一段）。
    * 返回 /api/chat/stream 的最终 data；不支持流式时抛错，交给调用方退回一次性接口。
    */
-  async function streamInto(container, payload, placeholder = '模型正在思考…') {
+  async function streamInto(container, payload, placeholder = '模型正在思考…', view = null) {
     if (!container) throw new Error('缺少输出位置');
     if (!window.QinghengAdapter?.hasNative?.() || !navigator.onLine) throw new Error('当前环境不支持流式输出');
     container.hidden = false;
@@ -179,7 +179,7 @@
             if (thinking) {think.textContent = `已思考 ${thinking.length} 字（点击展开）`; think.classList.add('is-summary');}
           }
         }
-        buffer += chunk; pending = buffer;
+        buffer += chunk; pending = view ? String(view(buffer) ?? '') : buffer;
         if (!frame) frame = nextFrame(flush);
       },
     };
@@ -485,7 +485,7 @@
         + `${row.favorite === true ? `<span class="fav-badge" aria-label="已收藏"><span class="inline-icon" aria-hidden="true">${SVG_ICONS['icon-bookmark.svg']}</span></span>` : ''}`
         + `${tags ? `<span class="row-tag">${esc(tags)}</span>` : ''}`
         + `</div>`
-        + insightCardHtml({id, answer, expanded, long, label: row.focus === 'training' ? '训练教练' : undefined, training: row.focus === 'training', fullByDefault: row.focus === 'training', after: citationBlock(row)})
+        + insightCardHtml({id, answer, expanded, long, label: row.focus === 'training' ? '训练教练' : undefined, training: row.focus === 'training', fullByDefault: row.focus === 'training', after: (row.focus === 'training' && Array.isArray(row.trainingActions) && row.trainingActions.length ? trainingActionsHtml(row.trainingActions, {source: 'json'}) : '') + citationBlock(row)})
         + `</div></div>`;
     }).join("")).join("") + moreButton : empty(chatQuery ? "没有匹配「" + chatQuery + "」的记录。" : (favoriteOnlyChats ? "还没有收藏的问答记录。长按一条记录即可收藏。" : (chatDayFilter ? chatDayFilter + " 没有问答记录。" : "还没有问答记录。有疑问时，问一句。")));
     if (log && streamExpandedAnswer?.row) {
@@ -505,6 +505,98 @@
   // ---- 上次训练建议（今天页训练卡的入口行）--------------------------------------------------------
   // 训练问答故意不写进全局问答历史（logToHistory:false），所以单独存一份，只在这里回看；
   // 这样训练卡不会再把饮食类问答当成「上次回答」。
+  const TRAINING_JSON_MARKER = '<<<QINGHENG_TRAINING_JSON>>>';
+  function trainingFirstInt(value) {
+    const hit = String(value ?? '').match(/\d+(?:\.\d+)?/);
+    return hit ? Number(hit[0]) : null;
+  }
+  /**
+   * 把模型返回的结构化处方逐项校验成可执行排班：
+   * 动作名带器械前缀/高收益规则、组次取整数并夹在合理范围、负重按可装重量落档、有氧只留时长和距离。
+   */
+  function normalizeTrainingActions(rows) {
+    const out = [], seen = new Set();
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (!row || typeof row !== 'object') continue;
+      let name = String(row.name || row.exercise || '').trim().slice(0, 40);
+      if (typeof planMoveName === 'function') name = planMoveName(name);
+      if (name.length < 2 || seen.has(name)) continue;
+      seen.add(name);
+      const rawDuration = Number(row.durationMin), rawDistance = Number(row.distanceKm);
+      const cardio = row.cardio === true
+        || (typeof isCardioName === 'function' && isCardioName(name))
+        || (Number.isFinite(rawDuration) && rawDuration > 0)
+        || (Number.isFinite(rawDistance) && rawDistance > 0)
+        || (typeof isCardioName === 'function' && isCardioName(name) === false && Number.isFinite(rawDuration) && rawDuration > 0);
+      if (cardio) {
+        const duration = Number.isFinite(rawDuration) && rawDuration > 0 ? Math.min(300, Math.max(1, Math.round(rawDuration))) : null;
+        const distance = Number.isFinite(rawDistance) && rawDistance > 0 ? Math.min(200, Math.round(rawDistance * 100) / 100) : null;
+        out.push({name, sets: 0, reps: null, weight: null, cardio: true,
+          durationMin: duration !== null ? duration : (distance !== null ? null : 20), distanceKm: distance,
+          ...(row.note ? {note: String(row.note).slice(0, 80)} : {})});
+      } else {
+        const bodyweight = (typeof isBodyweightMove === 'function' && isBodyweightMove(name)) || row.bodyweight === true;
+        const sets = Math.min(6, Math.max(1, Math.round(trainingFirstInt(row.sets) || 3)));
+        const reps = Math.min(50, Math.max(1, Math.round(trainingFirstInt(row.reps) || 8)));
+        let weight = null;
+        if (!bodyweight && Number(row.weight) > 0) {
+          weight = typeof loadableWeightKg === 'function' ? loadableWeightKg(name, Number(row.weight)) : Number(row.weight);
+          if (!(weight > 0)) weight = null;
+          else weight = Math.round(weight * 10) / 10;
+        }
+        out.push({name, sets, reps, weight, ...(bodyweight ? {bodyweight: true} : {}), ...(row.note ? {note: String(row.note).slice(0, 80)} : {})});
+      }
+      if (out.length >= 12) break;
+    }
+    return out;
+  }
+  /** Split the visible prose from the machine-readable prescription; accepts the marker or a trailing fenced/raw JSON object. */
+  function splitTrainingStructuredReply(raw) {
+    const text = String(raw || '').trim();
+    let jsonText = '', prose = text;
+    const at = text.lastIndexOf(TRAINING_JSON_MARKER);
+    if (at >= 0) { prose = text.slice(0, at).trim(); jsonText = text.slice(at + TRAINING_JSON_MARKER.length).trim(); }
+    else {
+      const fence = text.match(/```(?:json)?\s*([\s\S]*?)\s*```\s*$/i);
+      if (fence && /"actions"\s*:/.test(fence[1])) { jsonText = fence[1].trim(); prose = text.slice(0, fence.index).trim(); }
+      else {
+        const brace = text.lastIndexOf('{"actions"');
+        if (brace >= 0) {
+          const candidate = text.slice(brace).trim();
+          try { JSON.parse(candidate); jsonText = candidate; prose = text.slice(0, brace).trim(); } catch {}
+        }
+      }
+    }
+    let rows = [];
+    if (jsonText) {
+      const clean = jsonText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+      try {
+        const parsed = JSON.parse(clean);
+        rows = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.actions) ? parsed.actions : []);
+      } catch {}
+    }
+    return {prose: prose || text, rows};
+  }
+  /** Structured actions first; only fall back to legacy prose parsing when the model omitted/garbled the JSON block. */
+  function parseTrainingStructuredReply(raw) {
+    const split = splitTrainingStructuredReply(raw);
+    let actions = normalizeTrainingActions(split.rows);
+    let source = actions.length ? 'json' : 'text';
+    if (!actions.length) actions = normalizeTrainingActions(typeof parseExercisesFromText === 'function' ? parseExercisesFromText(split.prose) : []);
+    return {prose: split.prose, actions, source};
+  }
+  function trainingActionsHtml(actions, options = {}) {
+    if (!Array.isArray(actions) || !actions.length) return '';
+    const source = options.source === 'text' ? 'text' : 'json';
+    const rows = actions.map((item, index) => {
+      const dose = item.cardio
+        ? [item.durationMin ? item.durationMin + ' 分钟' : '', item.distanceKm ? item.distanceKm + ' km' : ''].filter(Boolean).join(' · ')
+        : `${item.sets || '—'} 组 × ${item.reps || '—'} 次`;
+      const kg = item.cardio ? '有氧' : (item.bodyweight ? '自重' : (item.weight ? '约 ' + item.weight + ' kg' : '负重待填'));
+      return `<li><span class="training-apply-no">${index + 1}</span><div><strong>${esc(item.name)}</strong><span class="training-apply-dose">${esc(dose)}</span><small>${esc(kg)}</small></div></li>`;
+    }).join('');
+    return `<div class="training-structured training-apply-schedule" data-training-structured="1"><p class="training-apply-kicker">${source === 'text' ? '文字识别排班 · 建议核对' : '结构化处方 · 已校验可装重量'}</p><ol class="training-apply-list">${rows}</ol><p class="training-apply-note">${source === 'text' ? '回答未附带结构化数据，已从正文识别；加入前请核对动作与组次。' : '动作名、器械前缀、组次与负重已由本机校验；未写 kg 的负重留空，训练时按实际填写。'}</p></div>`;
+  }
   const LAST_TRAINING_KEY = 'qingheng.lastTrainingAdvice';
   function readLastTrainingAdvice() {
     try {
@@ -513,12 +605,13 @@
       return saved && saved.answer ? saved : null;
     } catch { return null; }
   }
-  function saveLastTrainingAdvice(question, answer) {
+  function saveLastTrainingAdvice(question, answer, actions = [], structuredSource = 'json') {
     if (!answer) return;
     try {
       localStorage.setItem(LAST_TRAINING_KEY, JSON.stringify({
         date: localDate(), question: String(question || '').slice(0, 200),
-        answer: String(answer).slice(0, 8000)
+        answer: String(answer).slice(0, 8000),
+        actions: Array.isArray(actions) ? actions.slice(0, 12) : [], structuredSource
       }));
     } catch { }
   }
@@ -541,7 +634,7 @@
     const box = $('#training-advice-answer');
     if (!last || !box) return;
     box.hidden = false;
-    box.innerHTML = answerHtml(last.answer);
+    box.innerHTML = answerHtml(last.answer) + (Array.isArray(last.actions) && last.actions.length ? trainingActionsHtml(last.actions, {source: last.structuredSource || 'json'}) : '');
     uiScrollIntoView(box, {block: 'start'});
   });
   let chatImage = null, chatImageVersion = 0, chatImageBusy = false;
@@ -1267,6 +1360,7 @@
   }
 
   let lastTrainingReply = "";
+  let lastTrainingActions = [];
   function installTrainingAdvice() {
     const form = $('#training-advice-form'), input = $('#training-advice-input');
     const answerBox = $('#training-advice-answer'), feedbackBox = $('#training-advice-feedback'), chips = $('#training-advice-chips');
@@ -1301,29 +1395,37 @@
       try {
         let data = null;
         if (answerBox) {answerBox.hidden = false; answerBox.innerHTML = '';}
+        const trainingStreamView = raw => {
+          const cut = raw.indexOf(TRAINING_JSON_MARKER);
+          return cut >= 0 ? raw.slice(0, cut).trimEnd() : raw;
+        };
         try {
-          data = await streamInto(answerBox, payload);
+          data = await streamInto(answerBox, payload, '模型正在思考…', trainingStreamView);
         } catch (streamError) {
           feedback(feedbackBox, '流式输出不可用，正在一次性生成…');
           data = await api('/api/chat', payload);
         }
         const reply = String(data && data.reply || '').trim();
         if (!reply) throw new Error('模型没有返回可读的回答，请重试。');
+        const parsedAdvice = parseTrainingStructuredReply(reply);
+        const prose = parsedAdvice.prose || reply.replace(TRAINING_JSON_MARKER, '').trim();
+        lastTrainingActions = parsedAdvice.actions;
         if (answerBox) {
           answerBox.hidden = false;
           answerBox.innerHTML = insightCardHtml({
-            answer: reply,
+            answer: prose,
             label: '训练教练',
             training: true,
             fullByDefault: true,
             long: false,
             hideAction: true,
-            extraFoot: '<div class="button-row" id="training-advice-addrow"><button type="button" class="button subtle" id="training-advice-add">用建议替换今天的训练</button></div>'
+            extraFoot: '<div class="button-row" id="training-advice-addrow"><button type="button" class="button subtle" id="training-advice-add">用建议替换今天的训练</button></div>',
+            after: trainingActionsHtml(parsedAdvice.actions, {source: parsedAdvice.source})
           });
-          lastTrainingReply = reply;
-          if (typeof saveLastTrainingAdvice === 'function') saveLastTrainingAdvice(question, reply);
+          lastTrainingReply = prose;
+          if (typeof saveLastTrainingAdvice === 'function') saveLastTrainingAdvice(question, prose, parsedAdvice.actions, parsedAdvice.source);
           try {
-            await api('/api/chatlog', {entry: {date: localDate(), question, answer: reply, focus: 'training'}});
+            await api('/api/chatlog', {entry: {date: localDate(), question, answer: prose, focus: 'training', trainingActions: parsedAdvice.actions}});
             await loadState({quiet: true});
           } catch {}
           if (typeof renderLastChat === 'function') renderLastChat();
@@ -1331,11 +1433,11 @@
           nextFrame(() => {if (answerBox.isConnected) uiScrollIntoView(answerBox, {block: 'start'});});
           const addButton = $("#training-advice-add");
           if (addButton) addButton.addEventListener("click", async () => {
-            const parsed = parseExercisesFromText(lastTrainingReply);
+            const parsed = Array.isArray(lastTrainingActions) && lastTrainingActions.length ? lastTrainingActions : normalizeTrainingActions(parseExercisesFromText(lastTrainingReply));
             if (!parsed.length) { notice("这段回答里没有识别到带组次的动作写法，可以在训练日志里手动记。", true); return; }
             const current = exercisesFor(activeDate).filter(item => item && item.name);
             const minutes = typeof planMinutes === 'function' ? planMinutes(parsed) : 0;
-            const itemsHtml = parsed.map((item, index) => `<li><span class="training-apply-no">${index + 1}</span><div><strong>${esc(item.name)}</strong><span class="training-apply-dose">${item.sets ? item.sets + ' 组' : ''}${item.reps ? ' × ' + item.reps + ' 次' : ''}</span><small>${item.weight ? item.weight + ' kg' : '负重待填'}</small></div></li>`).join('');
+            const itemsHtml = parsed.map((item, index) => `<li><span class="training-apply-no">${index + 1}</span><div><strong>${esc(item.name)}</strong><span class="training-apply-dose">${item.cardio ? [item.durationMin ? item.durationMin + ' 分钟' : '', item.distanceKm ? item.distanceKm + ' km' : ''].filter(Boolean).join(' · ') || '有氧' : (item.sets ? item.sets + ' 组' : '') + (item.reps ? ' × ' + item.reps + ' 次' : '')}</span><small>${item.cardio ? '有氧' : (item.bodyweight ? '自重' : (item.weight ? item.weight + ' kg' : '负重待填'))}</small></div></li>`).join('');
             const currentHtml = current.length
               ? `<p class="training-apply-current">会替换今天现有 ${current.length} 个动作：${esc(current.map(item => item.name).slice(0, 4).join('、'))}${current.length > 4 ? ' 等' : ''}，原组次记录一并替换。</p>`
               : '<p class="training-apply-current">今天还没有训练动作，确认后直接写入今天。</p>';

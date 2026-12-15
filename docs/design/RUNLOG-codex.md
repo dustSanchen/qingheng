@@ -2444,3 +2444,11 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 真实端到端：真机 DeepSeek 已配置，Today 点「获取建议」后新回答（今天放松日…蛋白还差一点 / 明天恢复训练日… / 训练安排上明天可以正常练…）显示；`adb shell am force-stop cn.qingheng.health` 后重新 `am start`，Today 下滑仍显示同一条两要点建议（截图 `build/advice-e2e-before-tap.png`、`build/advice-e2e-relaunch.png`）；我的→AI 与提醒 历史/今天的建议列表能看到该手动获取记录（`build/advice-e2e-profile-push.png`）。观察到重启后 Today 仍显示 stale 提示（虽记录未变），记录为待观察的指纹边界，不影响数据留存。
 - 测试：`suite-visual-refresh` +1（backup snapshot/import adviceHistory 合并保留较新记录）；13 套件 / 2,660 条 PASS；真机装 1.5.72 smoke 无 JS 错误。
 - 版本 1.5.72 / 572，APK `dist/qingheng-1.5.72.apk` 789,728 B；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-15 追加（1.5.73 / 573 · 目标2：训练教练结构化处方）
+
+- 后端提示词（MainActivity training advisor）新增要求：正文后另起一行 `<<<QINGHENG_TRAINING_JSON>>>` + 严格 JSON `{"actions":[{"name","sets","reps","weight","bodyweight","cardio","durationMin","distanceKm","note"}]}`；name 带器械前缀，动作≤10，重量需可装档，有氧填时长/距离。`appendChatLog` 只存白名单字段的 `trainingActions`（≤12，sets/reps 夹取，weight/duration/distance 取正有限值，note≤80）并保留原 focus 标记。
+- 前端 80-ai-chat：新增 TRAINING_JSON_MARKER、trainingFirstInt、normalizeTrainingActions、splitTrainingStructuredReply、parseTrainingStructuredReply、trainingActionsHtml；流式 streamInto 加第四参数 view，训练回答流式时隐藏 marker 之后的结构化 JSON；最终 prose 进洞察卡，下面是「结构化处方·已校验可装重量」卡片（动作/组次/负重/有氧时长），失败/缺失时回退旧的 parseExercisesFromText 并标「文字识别排班·建议核对」。
+- 校验规则：name 经 planMoveName（偏门替换/高收益保留），器械前缀缺失沿用当前 2.5kg 兜底；sets 1~6、reps 1~50 取整数（缺省 3/8），weight 经 loadableWeightKg 落档（如 46→45、17→17.5），自重动作 weight=null 且 bodyweight=true；有氧识别标记/名字/duration/distance，sets=0、reps/weight=null、duration 1~300、distance≤200、全空默认20分钟。`用建议替换今天的训练` 优先使用 lastTrainingActions，确认列表/替换写入用同一份校验后数组；`saveLastTrainingAdvice` 存 actions/structuredSource，旧「上次训练建议」回看也渲染结构化卡；聊天历史记录渲染 `trainingActions` 结构化卡。
+- 真实端到端：真机 DeepSeek 训练教练问「今天练什么最划算？」返回 6 个动作：杠铃卧推4×6约40kg、哑铃上斜卧推3×10约12.5kg、哑铃肩推3×10约10kg、哑铃侧平举3×12约5kg、绳索下压3×12约20kg、哑铃仰卧臂屈伸3×10约7.5kg；卡片显示「结构化处方·已校验可装重量」，JSON 未泄漏到正文（截图 `build/structured-real-answer4.png`、`build/structured-real-card.png`）。未点击「用建议替换今天训练」以避开改写用户真实训练记录，替换路径由单测覆盖。
+- 测试：suite-visual-refresh 新增 3 条（结构化拆分与动作/重量/有氧校验、无结构化时文字回退、持久化与渲染契约），并更新 chatlog 文案断言；13 套件 / 2,663 条 PASS；真机 1.5.73 smoke 无 JS 错误。
+- 版本 1.5.73 / 573，APK `dist/qingheng-1.5.73.apk` 789,728 B；仅本地提交/安装，未推远端/未发 Release。
