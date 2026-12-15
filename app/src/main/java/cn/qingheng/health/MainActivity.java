@@ -2656,6 +2656,9 @@ import java.util.concurrent.Executors;
             messages.put(new JSONObject().put("role", "system").put("content",
                     "本次只回答训练安排：今天练哪个模板、哪些动作、组次与强度、要不要有氧、时间不够怎么取舍。"
                     + "结合今日训练记录（trainedToday）与目标；按执行顺序给一个能立刻照做的排班，动作名与组次用 Markdown 加粗（如 **哑铃卧推** **3组×8次**），"
+                    + "以训练效果优先：以健身房常见基础动作（卧推、上斜卧推、哑铃肩推、侧平举、绳索下压、高位下拉、划船、引体向上、深蹲、腿举、腿屈伸、腿弯举、硬拉等）和用户近期常练动作为主；"
+                    + "可适当安排不常练但收益明显的动作（保加利亚分腿蹲、面拉、直臂下压、高脚杯深蹲、仰卧臂屈伸），作为辅助动作且一次训练最多 1 个，并写清器械前缀；"
+                    + "避免偏门花哨或风险高收益不明确的动作（Y字侧平举、借力推、早安式），除非用户近期常练或明确要求。"
                     + "动作之间用顿号或分行隔开，不超过 4 句，数字用区间。"
                     + "不回答饮食与疾病问题，若被问到就一句话说明这是训练窗口并建议去问答页。" + preferenceSuffix(b)));
         }
@@ -4306,7 +4309,10 @@ import java.util.concurrent.Executors;
         int start = Math.max(0, next.length() - 60);
         JSONArray capped = new JSONArray();
         for (int i = start; i < next.length(); i++) capped.put(next.get(i));
-        prefs.edit().putString("adviceHistory", capped.toString()).apply();
+        // commit so a just-generated suggestion survives an immediate app close.
+        if (!prefs.edit().putString("adviceHistory", capped.toString()).commit()) {
+            throw fail("建议未能保存到本机，请重试。");
+        }
     }
     private static String adviceSystemPrompt() {
         // 顺序按用户要求：先看身材目标执行情况与今天摄入，再参考偏好，最后给动作。

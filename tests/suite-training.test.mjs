@@ -39,7 +39,7 @@ check('a today-advice card exists', html.includes('id="push-today-card"') && htm
 check('the history card is labelled as history', html.includes('<h2>历史建议</h2>'));
 check('opening the push subpage loads today', head.includes("if (sub === 'push') {loadTodayAdvice().catch(() => {});}"));
 check('the loader filters to today', rest.includes('String(row.date) === today'));
-check('today is grouped by slot order', rest.includes("const order = {morning: 0, meal: 1, evening: 2, weekly: 3}"));
+check('today is grouped by slot order with manual advice first', rest.includes("const order = {manual: 0, morning: 1, meal: 2, evening: 3, weekly: 4}"));
 check('slot names are human', rest.includes("morning: '白天建议'") && rest.includes("evening: '晚间复盘'"));
 check('an empty day is explained', rest.includes('今天还没有生成建议'));
 
@@ -1603,6 +1603,9 @@ check('§7-2 自重动作重量留空', bodyweightMoves.every(item => item.weigh
 const approxMoves = allExercises.filter(item => item.weightApprox);
 check('§7-2 推算出来的重量带 weightApprox 标记', approxMoves.every(item => item.weightApprox === true && Number(item.weight) > 0), String(approxMoves.length));
 check('§7-2 生成的周计划含可记录的跑步有氧日', mixed.days.some(day => day.template === 'cardio' && day.exercises.some(item => item.name === '跑步' && item.cardio === true && item.durationMin === 20 && item.distanceKm === null)));
+check('§7-2 生成的周计划不含偏门花哨动作', mixed.days.every(day => day.exercises.every(item => !/(Y字侧平举|借力推|早安)/.test(item.name))), mixed.days.flatMap(day => day.exercises.map(item => item.name)).join(','));
+const beneficialRe = /保加利亚分腿蹲|面拉|直臂下压|高脚杯深蹲|仰卧臂屈伸/;
+check('§7-2 不常练但收益明显的动作每天最多 1 个（用户常练的不受限）', mixed.days.every(day => day.exercises.filter(item => beneficialRe.test(item.name) && !lastByExercise[item.name]).length <= 1), mixed.days.map(day => day.exercises.filter(item => beneficialRe.test(item.name)).map(item => item.name).join('/')).join(' | '));
 
 // --- §7-3 总组数不超过时长预算 ---------------------------------------------------------------
 for (const minutes of [30, 45, 60, 75]) {

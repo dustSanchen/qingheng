@@ -2249,6 +2249,7 @@ function applyTrainingVisibility() {
     renderTrends();
     if (typeof renderWeeklyExperiment === 'function') renderWeeklyExperiment();
     if (typeof renderPrivacyCenter === 'function') renderPrivacyCenter();
+    if (typeof loadSavedAdvice === 'function') loadSavedAdvice().catch(() => {});
     renderUndatedMeals();
     renderTodayPeek();
     if (typeof syncRecordClearButtons === 'function') syncRecordClearButtons();
@@ -2534,7 +2535,11 @@ function applyTrainingVisibility() {
   function setActiveDate(value) {
     if(!validDate(value)) return false;
     activeDate=value; $('#active-date').value=value; syncActiveDateLabel(); setDefaultDates(); render();
-    const content=$('#advice-content'); content.textContent=''; content.removeAttribute('data-date');
+    const content=$('#advice-content');
+    if (content) {
+      content.textContent=''; content.removeAttribute('data-date');
+      delete content.dataset.freshAdviceDate; delete content.dataset.adviceLoadedDate; delete content.dataset.savedAdvice;
+    }
     return true;
   }
 
@@ -3597,8 +3602,8 @@ function applyTrainingVisibility() {
     if (tag) tag.textContent = today;
     try {
       const data = await api('/api/push-history');
-      const order = {morning: 0, meal: 1, evening: 2, weekly: 3};
-      const slotNames = {morning: '白天建议', meal: '餐后反馈', evening: '晚间复盘', weekly: '每周复盘'};
+      const order = {manual: 0, morning: 1, meal: 2, evening: 3, weekly: 4};
+      const slotNames = {manual: '手动获取', morning: '白天建议', meal: '餐后反馈', evening: '晚间复盘', weekly: '每周复盘'};
       const rows = (Array.isArray(data && data.records) ? data.records : [])
         .filter(row => row && String(row.date) === today)
         .sort((a, b) => (order[a.slot] ?? 9) - (order[b.slot] ?? 9) || Number(a.createdAt || 0) - Number(b.createdAt || 0));
@@ -7385,6 +7390,34 @@ const values = points.length<=7 ? points.map((item,i) => {
     return '';
   }
 
+  /**
+   * 效果优先的取舍：不常练但收益明显的动作（保加利亚分腿蹲/面拉/直臂下压/高脚杯深蹲/仰卧臂屈伸）
+   * 允许作为辅助动作适当出现（每次训练最多 1 个新动作）；仅替换偏门花哨、风险高且收益不明确的动作。
+   */
+  const AVOID_MOVE_RULES = [
+    [/早安式?|早安/, '罗马尼亚硬拉'],
+    [/借力推/, '哑铃肩推'],
+    [/Y字侧平举/i, '侧平举']
+  ];
+  const BENEFICIAL_UNCOMMON_RE = /保加利亚分腿蹲|面拉|直臂下压|高脚杯深蹲|仰卧臂屈伸/;
+  function isBeneficialUncommon(name) { return BENEFICIAL_UNCOMMON_RE.test(String(name || '')); }
+  function isRareMove(name) { const text = String(name || ''); return AVOID_MOVE_RULES.some(([re]) => re.test(text)); }
+  function commonMoveName(name) {
+    const text = String(name || '').trim();
+    for (const [re, replacement] of AVOID_MOVE_RULES) if (re.test(text)) return replacement;
+    return text;
+  }
+  /** AI 排课出口：偏门动作若用户有近期同名记录就保留，否则换成常见等价动作；收益明显的少见动作保留。 */
+  function planMoveName(name) {
+    const text = String(name || '').trim();
+    if (!isRareMove(text)) return text;
+    try {
+      const map = typeof seedWeightMemoryFromHistory === 'function' ? seedWeightMemoryFromHistory() : {};
+      if (map && map[exerciseKey(text)]) return text;
+    } catch {}
+    return commonMoveName(text);
+  }
+
   /** 动作所属部位（推 / 拉 / 腿 / 其他）。周组数自检与 AI 排课基线筛选共用这一处，别各写一套正则。 */
   const BODY_PART_RULES = [
     ['legs', /深蹲|硬拉|腿举|提踵|臀|保加利亚|分腿蹲/],
@@ -7714,8 +7747,10 @@ const values = points.length<=7 ? points.map((item,i) => {
         {name: '高位下拉', role: 'main', gear: 'machine', angle: 'vertical-pull'},
         {name: '杠铃划船', role: 'compound', gear: 'barbell', angle: 'row'},
         {name: '器械划船', role: 'compound', gear: 'machine', angle: 'row'},
-        {name: '面拉', role: 'isolate', gear: 'machine', angle: 'rear-delt'},
+        {name: '坐姿绳索划船', role: 'isolate', gear: 'machine', angle: 'row'},
         {name: '哑铃弯举', role: 'isolate', gear: 'dumbbell', angle: 'biceps'},
+        {name: '哑铃锤式弯举', role: 'isolate', gear: 'dumbbell', angle: 'biceps-hammer'},
+        {name: '面拉', role: 'isolate', gear: 'machine', angle: 'rear-delt'},
         {name: '直臂下压', role: 'isolate', gear: 'machine', angle: 'lats'}
       ],
       legs: [
@@ -7723,6 +7758,7 @@ const values = points.length<=7 ? points.map((item,i) => {
         {name: '硬拉', role: 'compound', gear: 'barbell', angle: 'hinge'},
         {name: '罗马尼亚硬拉', role: 'compound', gear: 'barbell', angle: 'hinge'},
         {name: '腿举', role: 'isolate', gear: 'machine', angle: 'leg-press'},
+        {name: '腿弯举', role: 'isolate', gear: 'machine', angle: 'leg-curl'},
         {name: '保加利亚分腿蹲', role: 'isolate', gear: 'dumbbell', angle: 'single-leg'},
         {name: '提踵', role: 'isolate', gear: 'machine', angle: 'calf'},
         {name: '平板支撑', role: 'core', gear: 'body', angle: 'core'}
@@ -7733,13 +7769,16 @@ const values = points.length<=7 ? points.map((item,i) => {
         {name: '上斜哑铃卧推', role: 'compound', gear: 'dumbbell', angle: 'incline-press', family: 'push'},
         {name: '杠铃划船', role: 'compound', gear: 'barbell', angle: 'row', family: 'pull'},
         {name: '哑铃肩推', role: 'isolate', gear: 'dumbbell', angle: 'vertical-press', family: 'push'},
+        {name: '坐姿绳索划船', role: 'isolate', gear: 'machine', angle: 'row', family: 'pull'},
+        {name: '绳索下压', role: 'isolate', gear: 'machine', angle: 'triceps', family: 'push'},
         {name: '面拉', role: 'isolate', gear: 'machine', angle: 'rear-delt', family: 'pull'},
-        {name: '绳索下压', role: 'isolate', gear: 'machine', angle: 'triceps', family: 'push'}
+        {name: '直臂下压', role: 'isolate', gear: 'machine', angle: 'lats', family: 'pull'}
       ],
       lower: [
         {name: '深蹲', role: 'main', gear: 'barbell', angle: 'squat'},
         {name: '罗马尼亚硬拉', role: 'compound', gear: 'barbell', angle: 'hinge'},
         {name: '腿举', role: 'isolate', gear: 'machine', angle: 'leg-press'},
+        {name: '腿弯举', role: 'isolate', gear: 'machine', angle: 'leg-curl'},
         {name: '保加利亚分腿蹲', role: 'isolate', gear: 'dumbbell', angle: 'single-leg'},
         {name: '提踵', role: 'isolate', gear: 'machine', angle: 'calf'},
         {name: '平板支撑', role: 'core', gear: 'body', angle: 'core'}
@@ -7820,6 +7859,8 @@ const values = points.length<=7 ? points.map((item,i) => {
     const repsRange = goalPreset && Array.isArray(goalPreset.reps) ? goalPreset.reps : [8, 12];
     const rirRange = goalPreset && Array.isArray(goalPreset.rir) ? goalPreset.rir : [2, 3];
     const lastByExercise = src.lastByExercise || {};
+    const rareMove = name => (typeof isRareMove === 'function' ? isRareMove(name) : /早安式?|早安|借力推|Y字侧平举/.test(String(name || '')));
+    const beneficialUncommon = name => (typeof isBeneficialUncommon === 'function' ? isBeneficialUncommon(name) : /保加利亚分腿蹲|面拉|直臂下压|高脚杯深蹲|仰卧臂屈伸/.test(String(name || '')));
 
     // 历史 → 处方重量：有历史按 +2.5%（减载 ×0.9）并落到可装载档；自重只按次数进阶。
     const history = new Map();
@@ -7906,16 +7947,21 @@ const values = points.length<=7 ? points.map((item,i) => {
       const libList = libDay && Array.isArray(libDay.exercises) && libDay.exercises.length
         ? libDay.exercises
         : (typeof libraryMoves === 'function' ? libraryMoves(template) : []);
+      const commonPool = pool.filter(item => !rareMove(item.name) || history.has(item.name));
       if (libList && libList.length) {
         const known = new Map(pool.map(item => [item.name, item]));
-        pool = libList.map((item, index) => {
+        const libraryPool = libList.map((item, index) => {
           const name = String(item.name || '').trim();
           if (known.has(name)) return {...known.get(name), rpe: item.rpe || null};
           const gear = /(杠铃|深蹲|硬拉|卧推|划船|推举)/.test(name) ? 'barbell'
             : /(哑铃)/.test(name) ? 'dumbbell'
               : /(引体|俯卧撑|双杠|平板|卷腹)/.test(name) ? 'body' : 'machine';
           return {name, role: index === 0 ? 'main' : index < 2 ? 'compound' : 'isolate', gear, angle: name, rpe: item.rpe || null};
-        }).filter(item => item.name);
+        }).filter(item => item.name && (!rareMove(item.name) || history.has(item.name)));
+        // 训练库常见动作优先，空缺用常见动作池补齐；用户近期常练的罕见动作被保留。
+        pool = libraryPool.concat(commonPool.filter(item => !libraryPool.some(row => row.name === item.name)));
+      } else {
+        pool = commonPool;
       }
       const shape = (PLAN_SHAPES[template] || []).slice(0, Math.max(1, light ? moves - 1 : moves));
       if (!pool.length || !shape.length) return {exercises: [], suggested: false};
@@ -7923,10 +7969,12 @@ const values = points.length<=7 ? points.map((item,i) => {
       const allowed = pool.filter(item => !excludedMove(item));
       if (allowed.length) pool = allowed;
       const taken = new Set(), usedAngles = new Set(), exercises = [];
+      let beneficialUsed = false;
       for (const slot of shape) {
         const candidates = pool.filter(item => !taken.has(item.name)
           && (item.role || 'isolate') === slot.role
           && (!slot.family || item.family === slot.family)
+          && !(beneficialUsed && beneficialUncommon(item.name) && !history.has(item.name))
           && !usedAngles.has(item.angle));
         if (!candidates.length) continue;
         // 器械优先匹配 → 有历史先继承 → 可加重优先（barbell/dumbbell/machine 排在 body 前）。
@@ -7937,6 +7985,7 @@ const values = points.length<=7 ? points.map((item,i) => {
         const picked = candidates[0];
         taken.add(picked.name);
         usedAngles.add(picked.angle);
+        if (beneficialUncommon(picked.name) && !history.has(picked.name)) beneficialUsed = true;
         const {weight, bodyweight, approx} = weightFor(picked.name);
         // 推算不出来时按器械给一个保守起步值（空杆 40 / 哑铃 8 / 器械 20），同样是「约」。
         const GEAR_START = {barbell: 40, dumbbell: 8, machine: 20};
@@ -9620,6 +9669,30 @@ const values = points.length<=7 ? points.map((item,i) => {
       + '<span class="inline-busy-text" data-advice-wait>正在读今天的记录…</span></div>'
       + `<p class="fine-print advice-pref-note">${count ? `已带上 ${count} 条偏好` : '在「我的 → 偏好与记忆」写一条，建议会更贴合你的习惯'}</p>`;
   }
+  /** 启动/换日时把本机已保存的「手动获取」建议重新画回今天卡片，不能只留在当次内存里。 */
+  async function loadSavedAdvice() {
+    const container = $('#advice-content');
+    if (!container || !container.isConnected) return;
+    const date = activeDate;
+    if (!validDate(date) || container.dataset.adviceLoadedDate === date) return;
+    if ($('#refresh-advice')?.disabled) return;
+    container.dataset.adviceLoadedDate = date;
+    try {
+      const data = await api('/api/push-history');
+      if (date !== activeDate || !container.isConnected) return;
+      if (container.dataset.freshAdviceDate === date) return;
+      const rows = (Array.isArray(data && data.records) ? data.records : [])
+        .filter(row => row && String(row.date) === date && row.slot === 'manual')
+        .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+      const row = rows[0];
+      if (!row) return;
+      const view = advicePresentation(row);
+      const messages = [view.verdict, ...view.actions].filter(Boolean);
+      if (!messages.length) return;
+      renderAdvice(messages, date, []);
+      container.dataset.savedAdvice = '1';
+    } catch { delete container.dataset.adviceLoadedDate; }
+  }
   async function refreshAdvice() {
     const button=$('#refresh-advice'), container=$('#advice-content');
     button.disabled=true; container.removeAttribute('data-date');
@@ -9632,13 +9705,16 @@ const values = points.length<=7 ? points.map((item,i) => {
       const line=container.querySelector('[data-advice-wait]');
       if (line) line.textContent=`正在读今天的记录…已等 ${Math.round((Date.now()-adviceStartedAt)/1000)}s`;
     },800);
-    try {const relax=relaxDayInfoFor(date); const data=await api('/api/advice',{date,relaxDay:!!relax.relax,preferences:readPreferences(),...(useAI?{useAI:true,allowExternal:true}:{})}); if(date!==activeDate) return; if(!Array.isArray(data?.messages)) throw new Error('建议数据格式不正确。'); renderAdvice(data.messages,date,data.actionItems);}
+    try {const relax=relaxDayInfoFor(date); const data=await api('/api/advice',{date,relaxDay:!!relax.relax,preferences:readPreferences(),...(useAI?{useAI:true,allowExternal:true}:{})}); if(date!==activeDate) return; if(!Array.isArray(data?.messages)) throw new Error('建议数据格式不正确。'); renderAdvice(data.messages,date,data.actionItems);
+      container.dataset.freshAdviceDate = date; container.dataset.adviceLoadedDate = date;
+      if (typeof loadTodayAdvice === 'function') loadTodayAdvice().catch(() => {});
+    }
     catch(error) {
       // 模型不可用时退回本地建议：这张卡空着比给一条本地结论更糟。
       try {
         const local=await api('/api/advice',{date});
         if(date!==activeDate) return;
-        if(Array.isArray(local?.messages) && local.messages.length) {renderAdvice(local.messages,date,local.actionItems); container.dataset.fallback='1'; container.setAttribute('data-note','模型暂时不可用，以下是本地建议。'); return;}
+        if(Array.isArray(local?.messages) && local.messages.length) {renderAdvice(local.messages,date,local.actionItems); container.dataset.fallback='1'; container.dataset.freshAdviceDate = date; container.dataset.adviceLoadedDate = date; container.setAttribute('data-note','模型暂时不可用，以下是本地建议。'); return;}
       } catch {}
       container.textContent=error.message;
     }
@@ -11669,7 +11745,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.70';
+  const APP_VERSION = '1.5.71';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -13464,9 +13540,11 @@ feedback(message,'数据已导入。'+report);
     return {weight: snapped || start, source: "gear", weightApprox: true};
   }
   function planItemFromRow(row) {
-    const guess = planWeightFor(row);
+    const rawName = String(row.name).trim().slice(0, 60);
+    const name = typeof planMoveName === 'function' ? planMoveName(rawName) : rawName;
+    const guess = planWeightFor(name === rawName ? row : {...row, name});
     return {
-      name: String(row.name).trim().slice(0, 60),
+      name,
       sets: Number(row.sets) > 0 ? Math.round(Number(row.sets)) : 0,
       reps: Number(row.reps) > 0 ? Math.round(Number(row.reps)) : 0,
       weight: guess.weight,
@@ -13642,6 +13720,7 @@ feedback(message,'数据已导入。'+report);
         requestText ? "用户今天的要求（可能不专业，需要你判断）：" + requestText : "",
         requestText ? "判断原则：先保目标口径（部位轮换、每周组数、时长预算）与安全。要求合理就照办；会挤爆时长、违背轮换或增加受伤风险就不照办，改成更合适的安排，并把一句不超过 40 字的原因写进第一个动作的 note 字段。没有上述情况时不要输出 note。" : "",
         "每个动作的 reason 只写一句、不超过 8 个字，写为什么排它；动作总数按上面的时长装，宁少勿多。",
+        "以训练效果优先：以健身房常见基础动作和用户近期常练动作（卧推、上斜卧推、肩推、侧平举、绳索下压、高位下拉、划船、引体向上、深蹲、腿举、腿屈伸、腿弯举、硬拉/罗马尼亚硬拉、弯举等）为主；可适当安排不常练但收益明显的动作（保加利亚分腿蹲、面拉、直臂下压、高脚杯深蹲、仰卧臂屈伸），作为辅助动作且一次训练最多出现 1 个，并写清器械前缀；避免偏门花哨或风险高收益不明确的动作（Y字侧平举、借力推、早安式），除非用户近期常练或明确要求。",
         "负重（每个配重动作都必须给 weight，不要留空）：①上面有同名记录就按渐进给——上次做到 8 次以上进一档（上肢 +2.5 kg、下肢 +5 kg），6~7 次持平，5 次以下退一档；②只有同族动作的记录就按它的 85% 估；③完全没记录就按体重起步：杠铃卧推 0.5 倍体重、深蹲 0.6、硬拉 0.7、划船 0.45、肩推 0.3，哑铃按单手减半，器械取杠铃的 0.8 倍。",
       "动作名必须带器械前缀（如「杠铃卧推」「哑铃上斜卧推」「哑铃仰卧臂屈伸」「绳索下压」），不要只写「仰卧臂屈伸」这种看不出器械、容易算错配重的名字。",
       "重量要按实际健身房配重装得出来：通常杠铃 = 20 kg 空杆 + 两边对称加片（如总重 60、65、70，不给 62.5 这种装不出的数）；哑铃按常见档位（如 2.5、5、7.5、10、12.5…，不给 46 这种零数）；器械按实际配重档；宁可给常见整档也不要给无法装载的零数。",

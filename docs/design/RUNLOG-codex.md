@@ -2431,3 +2431,9 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - AI 提示词补强：要求动作名必须带器械前缀（如「哑铃仰卧臂屈伸」「哑铃上斜卧推」），不要只写看不出器械的名字；说明哑铃常见档位不给 46 这类零数。
 - 测试：`suite-visual-refresh` 新增/扩展（哑铃上斜卧推46→45、仰卧臂屈伸17→17.5、坐姿推胸46→45、旧缓存 sanitize 后 46→45/17→17.5/有效50与自重null不变）；更新旧生成计划断言以适配双进阶与跑步日（1.5.69 已入）；13 套件 / 2,654 条 PASS；真机 3cba2bdc 装 1.5.70，smoke 无 JS 错误；当前真机训练日志截面已不再出现46/17（`build/ai-plan-fixed.png`）。
 - 版本 1.5.70 / 570，APK `dist/qingheng-1.5.70.apk` 785,630 B；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-15 追加（1.5.71 / 571 · 常见/高收益动作取舍 + 今日建议持久化回归今天页/profile）
+
+- 动作选择（效果优先）：不常练但收益明显的动作 `保加利亚分腿蹲、面拉、直臂下压、高脚杯深蹲、仰卧臂屈伸` 列入 BENEFICIAL_UNCOMMON_RE，可适当作为辅助动作出现（生成周计划每天最多 1 个新动作；用户历史常练的不受限）；仅将偏门/花哨或风险高收益不明确的 `Y字侧平举→侧平举、借力推→哑铃肩推、早安→罗马尼亚硬拉` 列入 AVOID_MOVE_RULES 替换（planMoveName 仅替换 AVOID，保留高收益少见动作）。本地周计划恢复面拉/直臂下压/保加利亚进常见池；library 常见池合并并过滤 AVOID；AI 排课/training advice 提示词改为「以常见基础动作和用户常练为主，可适当安排上述高收益不常练动作作为辅助且单次最多 1 个并带器械前缀，避免偏门花哨动作」。
+- 建议持久化：`MainActivity.saveAdviceHistory` 改用 `commit()`，保存失败抛错提示重试，避免刚生成即关应用丢数据；`loadSavedAdvice` 在 renderBody/启动/换日时从 `/api/push-history` 取 activeDate 最新 slot='manual' 建议（advicePresentation verdict+actions）重新渲染回今天页 #advice-content；freshAdviceDate 防止覆盖刚生成；setActiveDate 清空 fresh/loaded/saved 标记；refreshAdvice 成功后调用 loadTodayAdvice() 同步刷新 profile「AI与提醒→今天的建议」，手动记录 slot label 加「手动获取」并按 manual 优先排序。
+- 测试：`suite-visual-refresh` 新增 advice 持久化/重载、手动标签与效果优先动作策略断言（替换旧罕见动作一锅端断言）；`suite-training` 周计划测试更新为禁止 AVOID 动作、每天 BENEFICIAL 新动作≤1；13 套件 / 2,659 条 PASS；真机 3cba2bdc 装 1.5.71，smoke 无 JS 错误。未实际调用外部 AI 验证建议持久化全链路（后端 commit 与 /api/push-history 逻辑已编译，前端重载/标签/刷新由断言覆盖）。
+- 版本 1.5.71 / 571，APK `dist/qingheng-1.5.71.apk` 785,631 B；仅本地提交/安装，未推远端/未发 Release。

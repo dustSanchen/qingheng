@@ -370,6 +370,34 @@
     return '';
   }
 
+  /**
+   * 效果优先的取舍：不常练但收益明显的动作（保加利亚分腿蹲/面拉/直臂下压/高脚杯深蹲/仰卧臂屈伸）
+   * 允许作为辅助动作适当出现（每次训练最多 1 个新动作）；仅替换偏门花哨、风险高且收益不明确的动作。
+   */
+  const AVOID_MOVE_RULES = [
+    [/早安式?|早安/, '罗马尼亚硬拉'],
+    [/借力推/, '哑铃肩推'],
+    [/Y字侧平举/i, '侧平举']
+  ];
+  const BENEFICIAL_UNCOMMON_RE = /保加利亚分腿蹲|面拉|直臂下压|高脚杯深蹲|仰卧臂屈伸/;
+  function isBeneficialUncommon(name) { return BENEFICIAL_UNCOMMON_RE.test(String(name || '')); }
+  function isRareMove(name) { const text = String(name || ''); return AVOID_MOVE_RULES.some(([re]) => re.test(text)); }
+  function commonMoveName(name) {
+    const text = String(name || '').trim();
+    for (const [re, replacement] of AVOID_MOVE_RULES) if (re.test(text)) return replacement;
+    return text;
+  }
+  /** AI 排课出口：偏门动作若用户有近期同名记录就保留，否则换成常见等价动作；收益明显的少见动作保留。 */
+  function planMoveName(name) {
+    const text = String(name || '').trim();
+    if (!isRareMove(text)) return text;
+    try {
+      const map = typeof seedWeightMemoryFromHistory === 'function' ? seedWeightMemoryFromHistory() : {};
+      if (map && map[exerciseKey(text)]) return text;
+    } catch {}
+    return commonMoveName(text);
+  }
+
   /** 动作所属部位（推 / 拉 / 腿 / 其他）。周组数自检与 AI 排课基线筛选共用这一处，别各写一套正则。 */
   const BODY_PART_RULES = [
     ['legs', /深蹲|硬拉|腿举|提踵|臀|保加利亚|分腿蹲/],
@@ -699,8 +727,10 @@
         {name: '高位下拉', role: 'main', gear: 'machine', angle: 'vertical-pull'},
         {name: '杠铃划船', role: 'compound', gear: 'barbell', angle: 'row'},
         {name: '器械划船', role: 'compound', gear: 'machine', angle: 'row'},
-        {name: '面拉', role: 'isolate', gear: 'machine', angle: 'rear-delt'},
+        {name: '坐姿绳索划船', role: 'isolate', gear: 'machine', angle: 'row'},
         {name: '哑铃弯举', role: 'isolate', gear: 'dumbbell', angle: 'biceps'},
+        {name: '哑铃锤式弯举', role: 'isolate', gear: 'dumbbell', angle: 'biceps-hammer'},
+        {name: '面拉', role: 'isolate', gear: 'machine', angle: 'rear-delt'},
         {name: '直臂下压', role: 'isolate', gear: 'machine', angle: 'lats'}
       ],
       legs: [
@@ -708,6 +738,7 @@
         {name: '硬拉', role: 'compound', gear: 'barbell', angle: 'hinge'},
         {name: '罗马尼亚硬拉', role: 'compound', gear: 'barbell', angle: 'hinge'},
         {name: '腿举', role: 'isolate', gear: 'machine', angle: 'leg-press'},
+        {name: '腿弯举', role: 'isolate', gear: 'machine', angle: 'leg-curl'},
         {name: '保加利亚分腿蹲', role: 'isolate', gear: 'dumbbell', angle: 'single-leg'},
         {name: '提踵', role: 'isolate', gear: 'machine', angle: 'calf'},
         {name: '平板支撑', role: 'core', gear: 'body', angle: 'core'}
@@ -718,13 +749,16 @@
         {name: '上斜哑铃卧推', role: 'compound', gear: 'dumbbell', angle: 'incline-press', family: 'push'},
         {name: '杠铃划船', role: 'compound', gear: 'barbell', angle: 'row', family: 'pull'},
         {name: '哑铃肩推', role: 'isolate', gear: 'dumbbell', angle: 'vertical-press', family: 'push'},
+        {name: '坐姿绳索划船', role: 'isolate', gear: 'machine', angle: 'row', family: 'pull'},
+        {name: '绳索下压', role: 'isolate', gear: 'machine', angle: 'triceps', family: 'push'},
         {name: '面拉', role: 'isolate', gear: 'machine', angle: 'rear-delt', family: 'pull'},
-        {name: '绳索下压', role: 'isolate', gear: 'machine', angle: 'triceps', family: 'push'}
+        {name: '直臂下压', role: 'isolate', gear: 'machine', angle: 'lats', family: 'pull'}
       ],
       lower: [
         {name: '深蹲', role: 'main', gear: 'barbell', angle: 'squat'},
         {name: '罗马尼亚硬拉', role: 'compound', gear: 'barbell', angle: 'hinge'},
         {name: '腿举', role: 'isolate', gear: 'machine', angle: 'leg-press'},
+        {name: '腿弯举', role: 'isolate', gear: 'machine', angle: 'leg-curl'},
         {name: '保加利亚分腿蹲', role: 'isolate', gear: 'dumbbell', angle: 'single-leg'},
         {name: '提踵', role: 'isolate', gear: 'machine', angle: 'calf'},
         {name: '平板支撑', role: 'core', gear: 'body', angle: 'core'}
@@ -805,6 +839,8 @@
     const repsRange = goalPreset && Array.isArray(goalPreset.reps) ? goalPreset.reps : [8, 12];
     const rirRange = goalPreset && Array.isArray(goalPreset.rir) ? goalPreset.rir : [2, 3];
     const lastByExercise = src.lastByExercise || {};
+    const rareMove = name => (typeof isRareMove === 'function' ? isRareMove(name) : /早安式?|早安|借力推|Y字侧平举/.test(String(name || '')));
+    const beneficialUncommon = name => (typeof isBeneficialUncommon === 'function' ? isBeneficialUncommon(name) : /保加利亚分腿蹲|面拉|直臂下压|高脚杯深蹲|仰卧臂屈伸/.test(String(name || '')));
 
     // 历史 → 处方重量：有历史按 +2.5%（减载 ×0.9）并落到可装载档；自重只按次数进阶。
     const history = new Map();
@@ -891,16 +927,21 @@
       const libList = libDay && Array.isArray(libDay.exercises) && libDay.exercises.length
         ? libDay.exercises
         : (typeof libraryMoves === 'function' ? libraryMoves(template) : []);
+      const commonPool = pool.filter(item => !rareMove(item.name) || history.has(item.name));
       if (libList && libList.length) {
         const known = new Map(pool.map(item => [item.name, item]));
-        pool = libList.map((item, index) => {
+        const libraryPool = libList.map((item, index) => {
           const name = String(item.name || '').trim();
           if (known.has(name)) return {...known.get(name), rpe: item.rpe || null};
           const gear = /(杠铃|深蹲|硬拉|卧推|划船|推举)/.test(name) ? 'barbell'
             : /(哑铃)/.test(name) ? 'dumbbell'
               : /(引体|俯卧撑|双杠|平板|卷腹)/.test(name) ? 'body' : 'machine';
           return {name, role: index === 0 ? 'main' : index < 2 ? 'compound' : 'isolate', gear, angle: name, rpe: item.rpe || null};
-        }).filter(item => item.name);
+        }).filter(item => item.name && (!rareMove(item.name) || history.has(item.name)));
+        // 训练库常见动作优先，空缺用常见动作池补齐；用户近期常练的罕见动作被保留。
+        pool = libraryPool.concat(commonPool.filter(item => !libraryPool.some(row => row.name === item.name)));
+      } else {
+        pool = commonPool;
       }
       const shape = (PLAN_SHAPES[template] || []).slice(0, Math.max(1, light ? moves - 1 : moves));
       if (!pool.length || !shape.length) return {exercises: [], suggested: false};
@@ -908,10 +949,12 @@
       const allowed = pool.filter(item => !excludedMove(item));
       if (allowed.length) pool = allowed;
       const taken = new Set(), usedAngles = new Set(), exercises = [];
+      let beneficialUsed = false;
       for (const slot of shape) {
         const candidates = pool.filter(item => !taken.has(item.name)
           && (item.role || 'isolate') === slot.role
           && (!slot.family || item.family === slot.family)
+          && !(beneficialUsed && beneficialUncommon(item.name) && !history.has(item.name))
           && !usedAngles.has(item.angle));
         if (!candidates.length) continue;
         // 器械优先匹配 → 有历史先继承 → 可加重优先（barbell/dumbbell/machine 排在 body 前）。
@@ -922,6 +965,7 @@
         const picked = candidates[0];
         taken.add(picked.name);
         usedAngles.add(picked.angle);
+        if (beneficialUncommon(picked.name) && !history.has(picked.name)) beneficialUsed = true;
         const {weight, bodyweight, approx} = weightFor(picked.name);
         // 推算不出来时按器械给一个保守起步值（空杆 40 / 哑铃 8 / 器械 20），同样是「约」。
         const GEAR_START = {barbell: 40, dumbbell: 8, machine: 20};

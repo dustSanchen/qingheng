@@ -881,9 +881,11 @@
     return {weight: snapped || start, source: "gear", weightApprox: true};
   }
   function planItemFromRow(row) {
-    const guess = planWeightFor(row);
+    const rawName = String(row.name).trim().slice(0, 60);
+    const name = typeof planMoveName === 'function' ? planMoveName(rawName) : rawName;
+    const guess = planWeightFor(name === rawName ? row : {...row, name});
     return {
-      name: String(row.name).trim().slice(0, 60),
+      name,
       sets: Number(row.sets) > 0 ? Math.round(Number(row.sets)) : 0,
       reps: Number(row.reps) > 0 ? Math.round(Number(row.reps)) : 0,
       weight: guess.weight,
@@ -1059,6 +1061,7 @@
         requestText ? "用户今天的要求（可能不专业，需要你判断）：" + requestText : "",
         requestText ? "判断原则：先保目标口径（部位轮换、每周组数、时长预算）与安全。要求合理就照办；会挤爆时长、违背轮换或增加受伤风险就不照办，改成更合适的安排，并把一句不超过 40 字的原因写进第一个动作的 note 字段。没有上述情况时不要输出 note。" : "",
         "每个动作的 reason 只写一句、不超过 8 个字，写为什么排它；动作总数按上面的时长装，宁少勿多。",
+        "以训练效果优先：以健身房常见基础动作和用户近期常练动作（卧推、上斜卧推、肩推、侧平举、绳索下压、高位下拉、划船、引体向上、深蹲、腿举、腿屈伸、腿弯举、硬拉/罗马尼亚硬拉、弯举等）为主；可适当安排不常练但收益明显的动作（保加利亚分腿蹲、面拉、直臂下压、高脚杯深蹲、仰卧臂屈伸），作为辅助动作且一次训练最多出现 1 个，并写清器械前缀；避免偏门花哨或风险高收益不明确的动作（Y字侧平举、借力推、早安式），除非用户近期常练或明确要求。",
         "负重（每个配重动作都必须给 weight，不要留空）：①上面有同名记录就按渐进给——上次做到 8 次以上进一档（上肢 +2.5 kg、下肢 +5 kg），6~7 次持平，5 次以下退一档；②只有同族动作的记录就按它的 85% 估；③完全没记录就按体重起步：杠铃卧推 0.5 倍体重、深蹲 0.6、硬拉 0.7、划船 0.45、肩推 0.3，哑铃按单手减半，器械取杠铃的 0.8 倍。",
       "动作名必须带器械前缀（如「杠铃卧推」「哑铃上斜卧推」「哑铃仰卧臂屈伸」「绳索下压」），不要只写「仰卧臂屈伸」这种看不出器械、容易算错配重的名字。",
       "重量要按实际健身房配重装得出来：通常杠铃 = 20 kg 空杆 + 两边对称加片（如总重 60、65、70，不给 62.5 这种装不出的数）；哑铃按常见档位（如 2.5、5、7.5、10、12.5…，不给 46 这种零数）；器械按实际配重档；宁可给常见整档也不要给无法装载的零数。",

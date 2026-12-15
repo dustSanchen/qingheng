@@ -107,8 +107,8 @@
     if (tag) tag.textContent = today;
     try {
       const data = await api('/api/push-history');
-      const order = {morning: 0, meal: 1, evening: 2, weekly: 3};
-      const slotNames = {morning: '白天建议', meal: '餐后反馈', evening: '晚间复盘', weekly: '每周复盘'};
+      const order = {manual: 0, morning: 1, meal: 2, evening: 3, weekly: 4};
+      const slotNames = {manual: '手动获取', morning: '白天建议', meal: '餐后反馈', evening: '晚间复盘', weekly: '每周复盘'};
       const rows = (Array.isArray(data && data.records) ? data.records : [])
         .filter(row => row && String(row.date) === today)
         .sort((a, b) => (order[a.slot] ?? 9) - (order[b.slot] ?? 9) || Number(a.createdAt || 0) - Number(b.createdAt || 0));

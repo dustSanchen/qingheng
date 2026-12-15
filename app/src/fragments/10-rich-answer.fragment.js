@@ -486,6 +486,7 @@
     renderTrends();
     if (typeof renderWeeklyExperiment === 'function') renderWeeklyExperiment();
     if (typeof renderPrivacyCenter === 'function') renderPrivacyCenter();
+    if (typeof loadSavedAdvice === 'function') loadSavedAdvice().catch(() => {});
     renderUndatedMeals();
     renderTodayPeek();
     if (typeof syncRecordClearButtons === 'function') syncRecordClearButtons();
@@ -771,7 +772,11 @@
   function setActiveDate(value) {
     if(!validDate(value)) return false;
     activeDate=value; $('#active-date').value=value; syncActiveDateLabel(); setDefaultDates(); render();
-    const content=$('#advice-content'); content.textContent=''; content.removeAttribute('data-date');
+    const content=$('#advice-content');
+    if (content) {
+      content.textContent=''; content.removeAttribute('data-date');
+      delete content.dataset.freshAdviceDate; delete content.dataset.adviceLoadedDate; delete content.dataset.savedAdvice;
+    }
     return true;
   }
 
