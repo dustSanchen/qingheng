@@ -2437,3 +2437,10 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 建议持久化：`MainActivity.saveAdviceHistory` 改用 `commit()`，保存失败抛错提示重试，避免刚生成即关应用丢数据；`loadSavedAdvice` 在 renderBody/启动/换日时从 `/api/push-history` 取 activeDate 最新 slot='manual' 建议（advicePresentation verdict+actions）重新渲染回今天页 #advice-content；freshAdviceDate 防止覆盖刚生成；setActiveDate 清空 fresh/loaded/saved 标记；refreshAdvice 成功后调用 loadTodayAdvice() 同步刷新 profile「AI与提醒→今天的建议」，手动记录 slot label 加「手动获取」并按 manual 优先排序。
 - 测试：`suite-visual-refresh` 新增 advice 持久化/重载、手动标签与效果优先动作策略断言（替换旧罕见动作一锅端断言）；`suite-training` 周计划测试更新为禁止 AVOID 动作、每天 BENEFICIAL 新动作≤1；13 套件 / 2,659 条 PASS；真机 3cba2bdc 装 1.5.71，smoke 无 JS 错误。未实际调用外部 AI 验证建议持久化全链路（后端 commit 与 /api/push-history 逻辑已编译，前端重载/标签/刷新由断言覆盖）。
 - 版本 1.5.71 / 571，APK `dist/qingheng-1.5.71.apk` 785,631 B；仅本地提交/安装，未推远端/未发 Release。
+
+## 2026-12-15 追加（1.5.72 / 572 · 目标1：今日建议真实端到端验证 + 换机备份）
+
+- 换机备份：`snapshot()` 增加 `adviceHistory`（读取原生 push_prefs 的 adviceHistory JSONArray），导出 JSON 即含手动/推送建议记录；`/api/import` 读取 `incoming.adviceHistory` 后 `mergeImportedAdviceHistory` 按 id（缺省 date|slot）合并、相同 id 取 createdAt 更新者、上限60条、commit 写入 push_prefs；导入状态后重新返回含 adviceHistory 的 snapshot。
+- 真实端到端：真机 DeepSeek 已配置，Today 点「获取建议」后新回答（今天放松日…蛋白还差一点 / 明天恢复训练日… / 训练安排上明天可以正常练…）显示；`adb shell am force-stop cn.qingheng.health` 后重新 `am start`，Today 下滑仍显示同一条两要点建议（截图 `build/advice-e2e-before-tap.png`、`build/advice-e2e-relaunch.png`）；我的→AI 与提醒 历史/今天的建议列表能看到该手动获取记录（`build/advice-e2e-profile-push.png`）。观察到重启后 Today 仍显示 stale 提示（虽记录未变），记录为待观察的指纹边界，不影响数据留存。
+- 测试：`suite-visual-refresh` +1（backup snapshot/import adviceHistory 合并保留较新记录）；13 套件 / 2,660 条 PASS；真机装 1.5.72 smoke 无 JS 错误。
+- 版本 1.5.72 / 572，APK `dist/qingheng-1.5.72.apk` 789,728 B；仅本地提交/安装，未推远端/未发 Release。

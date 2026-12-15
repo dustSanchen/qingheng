@@ -1515,7 +1515,40 @@ import java.util.concurrent.Executors;
         try { out = disk.startWrite(); out.write(bytes); disk.finishWrite(out); }
         catch (Exception e) { if (out != null) disk.failWrite(out); throw e; }
     }
-    private JSONObject snapshot() throws Exception { return new JSONObject(state.toString()).put("settings", publicSettings()); }
+    private JSONArray adviceHistoryRecords() {
+        try {
+            JSONArray rows = new JSONArray(AlarmScheduler.prefs(this).getString("adviceHistory", "[]"));
+            return rows;
+        } catch (Exception ignored) { return new JSONArray(); }
+    }
+    /** Imported advice history merges by id/date+slot; never lets an older duplicate overwrite a newer one. */
+    private void mergeImportedAdviceHistory(JSONArray incoming) throws Exception {
+        if (incoming == null) return;
+        JSONArray current = adviceHistoryRecords();
+        java.util.List<JSONObject> merged = new java.util.ArrayList<>();
+        java.util.Map<String, Integer> index = new java.util.HashMap<>();
+        for (int i = 0; i < current.length(); i++) {
+            JSONObject row = current.optJSONObject(i);
+            if (row == null) continue;
+            String key = row.optString("id", row.optString("date", "") + "|" + row.optString("slot", ""));
+            index.put(key, merged.size()); merged.add(row);
+        }
+        for (int i = 0; i < incoming.length(); i++) {
+            JSONObject row = incoming.optJSONObject(i);
+            if (row == null) continue;
+            String key = row.optString("id", row.optString("date", "") + "|" + row.optString("slot", ""));
+            Integer at = index.get(key);
+            if (at == null) { index.put(key, merged.size()); merged.add(row); }
+            else if (row.optLong("createdAt", 0L) >= merged.get(at).optLong("createdAt", 0L)) merged.set(at, row);
+        }
+        int start = Math.max(0, merged.size() - 60);
+        JSONArray capped = new JSONArray();
+        for (int i = start; i < merged.size(); i++) capped.put(merged.get(i));
+        if (!AlarmScheduler.prefs(this).edit().putString("adviceHistory", capped.toString()).commit()) throw fail("建议历史保存失败，请重试。");
+    }
+    private JSONObject snapshot() throws Exception {
+        return new JSONObject(state.toString()).put("settings", publicSettings()).put("adviceHistory", adviceHistoryRecords());
+    }
 
     // ---- Markdown export -----------------------------------------------------------------------
     // Built only from the stored health state. Settings, provider configuration, API keys and the
@@ -1834,6 +1867,7 @@ import java.util.concurrent.Executors;
                     if (found >= 0) { if (c.equals("chats")) candidate.put("id", current.getJSONObject(found).optString("id", candidate.optString("id", ""))); current.put(found, candidate); } else current.put(candidate);
                 }
             }
+            if (incoming.optJSONArray("adviceHistory") != null) mergeImportedAdviceHistory(incoming.optJSONArray("adviceHistory"));
             commit(next); drafts.clear(); confirmedDrafts.clear(); return snapshot();
         }
         if (post && path.equals("/api/estimate")) return estimate(b);
