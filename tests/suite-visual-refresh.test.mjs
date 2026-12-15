@@ -123,6 +123,8 @@ check('meal item detail toggle is a quiet disclosure and updates its label', css
 
 // 1.5.49 doc 43 training visualization.
 check('today training cover leads with the session and one primary action', app.includes('class="today-train-cover') && app.includes('class="train-cover-title"') && app.includes('data-plan-cta="1"') && app.includes('开始今天的训练') && app.includes('继续今天的训练'));
+check('today evidence fold contains observations only, never agenda action labels', !helpers.todayFocusModel({agenda: [{label: '记录今天的训练'}, {label: '补睡眠'}, {label: '补体重'}], reasons: ['脂肪超 30 g']}).reasons.includes('记录今天的训练') && helpers.todayFocusModel({reasons: ['脂肪超 30 g'], agenda: [{label: '补睡眠'}]}).reasons.length === 1);
+check('relax day health-check bars still reflect recorded data instead of going idle', app.includes("// 放松日只影响评分与结论，不影响「今天已经记了什么」") && !app.includes("const level = check.relax ? 'idle'") && app.includes("const level = !item.evaluated ? 'idle'"));
 check('rest day cover is calm and writes nothing', app.includes('today-train-cover is-rest') && app.includes('今天休息') && !/data-plan-cta="1">[^<]*休息/.test(app));
 check('week strip cells expose a short kind and compact state', app.includes('<span class="week-kind">') && app.includes('day.slice(8)') && css.includes('.week-cell.is-today{border-color:var(--accent-line)') && css.includes('.week-cell.is-plan .week-kind'));
 check('long generation notes fold into one details block', app.includes('class="plan-generated-more"') && app.includes('计划说明 · 为什么这样排？') && app.indexOf('plan-generated-more') < app.indexOf('plan-generated-body') && !app.includes('thisWeekHtml + planQualityLine(plan) + planWhyBadgeHtml(plan)'));

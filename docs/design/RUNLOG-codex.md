@@ -2268,3 +2268,11 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 未改训练领域计算、组次/周计划/偏好存储与 AI 边界；新增只读滚动定位 `data-plan-cta`。
 - 验证：13 套件 / 2,581 条 PASS；真机 3cba2bdc 装 1.5.49，smoke 无 JS 错误，实拍 `build/training-refresh-1549/final-plan.png`、`final-week.png`、`final-log.png`；未点完成组/结束训练以防写入真实数据。
 - 版本 1.5.49 / 549，APK `dist/qingheng-1.5.49.apk` 761,054 B；仅本地提交/安装，未推远端/未发 Release。
+
+## 2026-12-15 追加（1.5.50 / 550 · 今日依据/体检条修正 + 问答合并建议）
+
+- 「为什么 · 看依据」：`todayFocusModel.reasons` 不再拼入 agenda 动作标签，折叠内移除「记录今天的训练 / 补睡眠 / 补体重」等行动字样，只留脂肪超量、放松日说明、区间余量、目标口径等事实依据。
+- 今日体检横条：原 `check.relax ? 'idle'` 让放松日所有已有数据的条都归零；改为只在 `!item.evaluated` 时 idle，放松日仍按实际完成度/状态点亮，未记的睡眠保持空条。真机 1.5.50 验证：热量绿、蛋白质金、脂肪偏高棕红、睡眠未记灰。
+- 新增 `docs/design/44-qa-training-merge-proposal-20261215.md`：问答与训练建议合并建议稿，结论是「一个问答页 + 一个 composer + 两种可见模式（问记录·饮食 / 练什么）」，保留各自上下文、历史与确认写入边界，不做无模式大聊天或静默路由；本轮只给方案未改问答结构。
+- 测试：`suite-visual-refresh` 增加 2 条（依据不含动作标签、放松日横条不归零）；13 套件 / 2,584 条 PASS；真机 3cba2bdc 装 1.5.50，smoke 无 JS 错误，实拍 `build/feedback-1549/final-why.png`、`final-check.png`。
+- 版本 1.5.50 / 550，APK `dist/qingheng-1.5.50.apk` 761,055 B；仅本地提交/安装，未推远端/未发 Release。

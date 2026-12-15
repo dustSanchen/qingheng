@@ -2715,7 +2715,7 @@ function applyTrainingVisibility() {
       conclusion,
       primaryKey,
       actions,
-      reasons: [...new Set([...(Array.isArray(src.reasons) ? src.reasons : []), ...agenda.map(item => String(item.label))].map(x => String(x || '').trim()).filter(Boolean))]
+      reasons: [...new Set((Array.isArray(src.reasons) ? src.reasons : []).map(x => String(x || '').trim()).filter(Boolean))]
     };
   }
   /** First paragraph/sentence of an answer as the card conclusion. The raw text is never rewritten. */
@@ -5455,7 +5455,8 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     }
     // 2026-11-22：四根竖条改成一行横向胶囊（名称 + 3px 细条），纵向占用约减一半。
     box.innerHTML = '<div class="check-caps" role="img" aria-label="今日体检四项完成度">' + check.items.map(item => {
-      const level = check.relax ? 'idle' : !item.evaluated ? 'idle' : item.ok || item.score >= 0.95 ? 'ok' : item.score >= 0.6 ? 'near' : 'off';
+      // 放松日只影响评分与结论，不影响「今天已经记了什么」：有数据的条仍按实际完成度点亮。
+      const level = !item.evaluated ? 'idle' : item.ok || item.score >= 0.95 ? 'ok' : item.score >= 0.6 ? 'near' : 'off';
       const pct = level === 'idle' ? 0 : Math.max(6, Math.round(Math.max(0, Math.min(1, item.score ?? 0)) * 100));
       return `<div class="check-cap ${level}"><span class="check-cap-name">${esc(item.label)}</span>`
         + `<span class="check-cap-track"><span class="check-cap-fill" style="width:${pct}%"></span></span></div>`;
@@ -10854,7 +10855,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.49';
+  const APP_VERSION = '1.5.50';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}

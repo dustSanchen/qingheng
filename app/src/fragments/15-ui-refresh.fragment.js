@@ -76,7 +76,7 @@
       conclusion,
       primaryKey,
       actions,
-      reasons: [...new Set([...(Array.isArray(src.reasons) ? src.reasons : []), ...agenda.map(item => String(item.label))].map(x => String(x || '').trim()).filter(Boolean))]
+      reasons: [...new Set((Array.isArray(src.reasons) ? src.reasons : []).map(x => String(x || '').trim()).filter(Boolean))]
     };
   }
   /** First paragraph/sentence of an answer as the card conclusion. The raw text is never rewritten. */
