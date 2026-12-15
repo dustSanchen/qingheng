@@ -2452,3 +2452,10 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 真实端到端：真机 DeepSeek 训练教练问「今天练什么最划算？」返回 6 个动作：杠铃卧推4×6约40kg、哑铃上斜卧推3×10约12.5kg、哑铃肩推3×10约10kg、哑铃侧平举3×12约5kg、绳索下压3×12约20kg、哑铃仰卧臂屈伸3×10约7.5kg；卡片显示「结构化处方·已校验可装重量」，JSON 未泄漏到正文（截图 `build/structured-real-answer4.png`、`build/structured-real-card.png`）。未点击「用建议替换今天训练」以避开改写用户真实训练记录，替换路径由单测覆盖。
 - 测试：suite-visual-refresh 新增 3 条（结构化拆分与动作/重量/有氧校验、无结构化时文字回退、持久化与渲染契约），并更新 chatlog 文案断言；13 套件 / 2,663 条 PASS；真机 1.5.73 smoke 无 JS 错误。
 - 版本 1.5.73 / 573，APK `dist/qingheng-1.5.73.apk` 789,728 B；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-15 追加（1.5.74 / 574 · 目标4：常练/不想练动作长期记忆进入计划生成）
+
+- 训练偏好 UI：`index.html` 在 `#plan-prefs` 新增两个输入 `#pref-liked-moves`（常练/喜欢动作）、`#pref-avoid-moves`（不想练动作），顿号/逗号/分号/斜杠/空白分隔，`parseMoveList` 去重、每条≤24字、各≤20条；`installPlanPrefs` 读写、取消编辑 recovery、保存时入 `planPrefs.likedMoves/avoidMoves`；`planPrefsSummary` 显示「常练 N / 避开 N」；savePlanPrefs 继续 sync state.prefs，换手机保留；CSS `.plan-prefs input[type=text]` 40px 满宽。
+- 本地生成 `generateWeekPlan`：新增输入 likedMoves/avoidMoves/frequentMoves；`frequentExerciseNames(28,2)` 按近28天出勤≥2天统计力量动作（去重、排除有氧），`renderWeekPlan` 将 planPref 列表与 frequent 一起传入；`weekPlanFingerprint` 纳入 liked/avoid/frequent 让偏好变化必须重算。生成时 avoidMove 直接过滤动作池（不主动安排）；liked/frequent 若不在池中按 exerciseBodyPart 匹配模板部位注入候选（如 liked 哑铃卧推进推日、器械划船进拉日），评分 liked +8 / frequent +5 优先；高收益少见动作每日上限对常练/喜欢/历史动作豁免；plan.reasons 写入 move-liked/move-avoid，applied 暴露三列表，note 追加已优先/已避开说明。
+- AI 路径：`askAiPlan` prompt 追加常练/喜欢动作优先、不想练动作不要主动安排；`installTrainingAdvice` 的 questionWithNote 同样注入 moveNote；`enforceMovePrefsOnPlan(plan)` 对 AI 排课最终结果过滤掉命中 avoid 的动作（若全被过滤则保留原计划避免空白）。
+- 测试：suite-training 新增 4 条（常练标注动作进入并优先：哑铃卧推；不想练 硬拉 不出现且深蹲仍正常；frequent 器械划船优先；applied/reasons 记录）；suite-visual 新增 2 条（偏好输入/保存/摘要/指纹契约；本地生成、AI prompt、过滤契约）；更新旧训练建议拼接断言；13 套件 / 2,669 条 PASS；真机 1.5.74 smoke 无 JS 错误（未在真机手动输入偏好改真实偏好，避免改动用户数据；UI 接线/生成行为由断言与构建 smoke 覆盖）。
+- 版本 1.5.74 / 574，APK `dist/qingheng-1.5.74.apk` 793,822 B（775 KB）；仅本地提交/安装，未推远端/未发 Release。

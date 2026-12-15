@@ -7676,6 +7676,29 @@ const values = points.length<=7 ? points.map((item,i) => {
     return lastByExercise;
   }
 
+  /** 近 N 天出现至少 minSessions 天的力量动作，按出勤天数排序：用于「常练动作」长期记忆。 */
+  function frequentExerciseNames(days = 28, minSessions = 2) {
+    const counts = new Map();
+    for (let offset = 0; offset < days; offset++) {
+      const day = shiftDay(activeDate, -offset);
+      const raw = typeof habitRowFor === 'function' ? habitRowFor(day) : null;
+      const rows = raw && Array.isArray(raw.exercises) ? raw.exercises : [];
+      const seen = new Set();
+      for (const item of rows) {
+        const name = String(item && item.name || '').trim();
+        if (!name || seen.has(name)) continue;
+        if (number(item.durationMin) !== null || number(item.distanceKm) !== null) continue;
+        if (typeof isCardioName === 'function' && isCardioName(name)) continue;
+        const top = topSetSummary(item);
+        if (!(top.sets > 0) || top.reps === null) continue;
+        seen.add(name);
+        counts.set(name, (counts.get(name) || 0) + 1);
+      }
+    }
+    return [...counts.entries()].filter(([, days]) => days >= minSessions)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
+  }
+
   /**
    * Acute:chronic workload ratio from daily loads. ratio > 1.5 = spike, < 0.8 = detraining.
    * loads: [{date:'YYYY-MM-DD', load:number}] (load = 组×次×负重, or run minutes×6).
@@ -7861,6 +7884,13 @@ const values = points.length<=7 ? points.map((item,i) => {
     const lastByExercise = src.lastByExercise || {};
     const rareMove = name => (typeof isRareMove === 'function' ? isRareMove(name) : /早安式?|早安|借力推|Y字侧平举/.test(String(name || '')));
     const beneficialUncommon = name => (typeof isBeneficialUncommon === 'function' ? isBeneficialUncommon(name) : /保加利亚分腿蹲|面拉|直臂下压|高脚杯深蹲|仰卧臂屈伸/.test(String(name || '')));
+    // 长期动作偏好：常练/喜欢动作优先，不想练动作不主动安排；用户近期常练的少见动作也不受高收益辅助上限限制。
+    const moveTokens = value => (Array.isArray(value) ? value : []).map(v => String(v || '').trim()).filter(v => v.length >= 2);
+    const likedTokens = moveTokens(src.likedMoves), avoidTokens = moveTokens(src.avoidMoves), frequentTokens = moveTokens(src.frequentMoves);
+    const matchesMove = (name, tokens) => tokens.some(token => name === token || name.includes(token));
+    const likedMove = name => matchesMove(name, likedTokens) || matchesMove(name, frequentTokens);
+    const avoidMove = name => matchesMove(name, avoidTokens);
+    const preferredMove = name => matchesMove(name, likedTokens) || matchesMove(name, frequentTokens) || history.has(name);
 
     // 历史 → 处方重量：有历史按 +2.5%（减载 ×0.9）并落到可装载档；自重只按次数进阶。
     const history = new Map();
@@ -7947,7 +7977,7 @@ const values = points.length<=7 ? points.map((item,i) => {
       const libList = libDay && Array.isArray(libDay.exercises) && libDay.exercises.length
         ? libDay.exercises
         : (typeof libraryMoves === 'function' ? libraryMoves(template) : []);
-      const commonPool = pool.filter(item => !rareMove(item.name) || history.has(item.name));
+      const commonPool = pool.filter(item => !avoidMove(item.name) && (!rareMove(item.name) || history.has(item.name) || likedMove(item.name)));
       if (libList && libList.length) {
         const known = new Map(pool.map(item => [item.name, item]));
         const libraryPool = libList.map((item, index) => {
@@ -7957,11 +7987,29 @@ const values = points.length<=7 ? points.map((item,i) => {
             : /(哑铃)/.test(name) ? 'dumbbell'
               : /(引体|俯卧撑|双杠|平板|卷腹)/.test(name) ? 'body' : 'machine';
           return {name, role: index === 0 ? 'main' : index < 2 ? 'compound' : 'isolate', gear, angle: name, rpe: item.rpe || null};
-        }).filter(item => item.name && (!rareMove(item.name) || history.has(item.name)));
+        }).filter(item => item.name && !avoidMove(item.name) && (!rareMove(item.name) || history.has(item.name) || likedMove(item.name)));
         // 训练库常见动作优先，空缺用常见动作池补齐；用户近期常练的罕见动作被保留。
         pool = libraryPool.concat(commonPool.filter(item => !libraryPool.some(row => row.name === item.name)));
       } else {
         pool = commonPool;
+      }
+      // 常练/喜欢动作即使不在默认动作池里，也按其部位加入候选（只加入该模板能练到的部位）。
+      const extraPreferred = [...likedTokens, ...frequentTokens].filter((name, index, arr) => arr.indexOf(name) === index && !avoidMove(name) && !pool.some(item => item.name === name));
+      for (const rawName of extraPreferred) {
+        const name = String(rawName || '').trim();
+        if (!name) continue;
+        const part = typeof exerciseBodyPart === 'function' ? exerciseBodyPart(name) : 'other';
+        const fits = template === 'push' ? part === 'push'
+          : template === 'pull' ? part === 'pull'
+          : (template === 'legs' || template === 'lower') ? part === 'legs'
+          : template === 'upper' ? (part === 'push' || part === 'pull')
+          : template === 'full' ? (part === 'push' || part === 'pull' || part === 'legs') : false;
+        if (!fits) continue;
+        const bodyweight = typeof isBodyweightMove === 'function' && isBodyweightMove(name);
+        const gear = (typeof exerciseEquip === 'function' && exerciseEquip(name)) || (bodyweight ? 'body' : 'machine');
+        const role = (typeof isCompoundMove === 'function' && isCompoundMove(name)) ? 'compound'
+          : /平板支撑|卷腹/.test(name) ? 'core' : 'isolate';
+        pool.push({name, role, gear, angle: 'pref:' + name, family: part === 'push' ? 'push' : part === 'pull' ? 'pull' : 'legs'});
       }
       const shape = (PLAN_SHAPES[template] || []).slice(0, Math.max(1, light ? moves - 1 : moves));
       if (!pool.length || !shape.length) return {exercises: [], suggested: false};
@@ -7974,18 +8022,19 @@ const values = points.length<=7 ? points.map((item,i) => {
         const candidates = pool.filter(item => !taken.has(item.name)
           && (item.role || 'isolate') === slot.role
           && (!slot.family || item.family === slot.family)
-          && !(beneficialUsed && beneficialUncommon(item.name) && !history.has(item.name))
+          && !(beneficialUsed && beneficialUncommon(item.name) && !preferredMove(item.name))
           && !usedAngles.has(item.angle));
         if (!candidates.length) continue;
         // 器械优先匹配 → 有历史先继承 → 可加重优先（barbell/dumbbell/machine 排在 body 前）。
-        const score = item => (gearKey === 'mixed' || item.gear === gearKey ? 4 : 0)
+        const score = item => (matchesMove(item.name, likedTokens) ? 8 : matchesMove(item.name, frequentTokens) ? 5 : 0)
+          + (gearKey === 'mixed' || item.gear === gearKey ? 4 : 0)
           + (history.has(item.name) ? 2 : 0)
           + (item.gear === 'body' ? 0 : 1);
         candidates.sort((a, b) => score(b) - score(a));
         const picked = candidates[0];
         taken.add(picked.name);
         usedAngles.add(picked.angle);
-        if (beneficialUncommon(picked.name) && !history.has(picked.name)) beneficialUsed = true;
+        if (beneficialUncommon(picked.name) && !preferredMove(picked.name)) beneficialUsed = true;
         const {weight, bodyweight, approx} = weightFor(picked.name);
         // 推算不出来时按器械给一个保守起步值（空杆 40 / 哑铃 8 / 器械 20），同样是「约」。
         const GEAR_START = {barbell: 40, dumbbell: 8, machine: 20};
@@ -8079,16 +8128,21 @@ const values = points.length<=7 ? points.map((item,i) => {
     // The analysis layer is optional: the generator still works without the library loaded.
     const reasons = typeof planWhy === 'function' ? planWhy({deload, suggested: days.some(day => day.suggested),
       templateId: 'push-day-template'}) : [];
+    const preferredNames = [...new Set([...likedTokens, ...frequentTokens])];
+    if (preferredNames.length) reasons.push({id: 'move-liked', text: '优先安排你的常练/喜欢动作：' + preferredNames.slice(0, 8).join('、') + '。', source: '你的动作偏好', confidence: 'high'});
+    if (avoidTokens.length) reasons.push({id: 'move-avoid', text: '已避开你不想练的动作：' + avoidTokens.join('、') + '。', source: '你的动作偏好', confidence: 'high'});
+    const prefNote = (likedTokens.length ? ' 已优先你的常练/喜欢动作：' + likedTokens.slice(0, 6).join('、') + '。' : '')
+      + (avoidTokens.length ? ' 已避开不想练动作：' + avoidTokens.slice(0, 6).join('、') + '。' : '');
     const approxCount = days.reduce((sum, day) => sum + day.exercises.filter(item => item.weightApprox).length, 0);
     return {startDate: start, sessions, deload, days, reasons, goal: goal || null,
       // 生成时真正用上的参数：给「这周这样排」弹窗与「为什么这样排」用，避免界面再猜一遍。
       applied: {minutes, moves, setCap, gear: gearKey, split, startTemplate: templates[startAt] || templates[0],
-        bannedWords: bannedWords.slice(0, 6)},
+        bannedWords: bannedWords.slice(0, 6), likedMoves: likedTokens, avoidMoves: avoidTokens, frequentMoves: frequentTokens.slice(0, 12)},
       prescription: {reps: repsRange, rir: rirRange},
       note: deload
         ? '本周负荷偏高（ACWR > 1.5），按减载周安排：负重 ×0.9、组数 −1。'
         : '按双进阶安排：上次做到目标次数上沿就加重一档、次数回到下沿；未到上沿则保持重量把目标次数 +1；自重动作不加重，按次数进阶（次数到上沿再加 1 组）；另留一次可选轻有氧（跑步 20 分钟，可跳过）；'
-          + (approxCount ? approxCount + ' 个动作没有历史，重量是按体重推算的起步值（带「约」），练完一次按实际校准。' : '重量按你最近 14 天的记录安排。')};
+          + (approxCount ? approxCount + ' 个动作没有历史，重量是按体重推算的起步值（带「约」），练完一次按实际校准。' : '重量按你最近 14 天的记录安排。') + prefNote};
   }
 
   function trainingLibrary() {
@@ -8672,6 +8726,17 @@ const values = points.length<=7 ? points.map((item,i) => {
     // 收进 state.json：换新手机导入备份后周计划偏好还在；localStorage 此时是空的。
     if (typeof schedulePrefsSync === 'function') schedulePrefsSync({planPrefs: prefs ?? null, aiPlans: collectedAiPlans()});
   }
+  /** 「常练 / 不想练」动作：顿号、逗号、分号、斜杠或空白分隔，去重后每条最多 24 字、各留 20 条。 */
+  function parseMoveList(value) {
+    const seen = new Set(), out = [];
+    for (const raw of String(value || '').split(/[、,，;；/／\s]+/)) {
+      const name = raw.trim().slice(0, 24);
+      if (name.length < 2 || seen.has(name)) continue;
+      seen.add(name); out.push(name);
+      if (out.length >= 20) break;
+    }
+    return out;
+  }
   /** 已保存的训练安排压成一行：折叠后仍要知道「每周几天、怎么分、用什么器械、每次多久」。 */
   const PLAN_SPLIT_LABELS = {ppl: "推拉腿", ul: "上下肢", fb: "全身"};
   const PLAN_GEAR_LABELS = {mixed: "综合", barbell: "杠铃", dumbbell: "哑铃", machine: "固定器械", body: "自重"};
@@ -8681,7 +8746,10 @@ const values = points.length<=7 ? points.map((item,i) => {
     const split = PLAN_SPLIT_LABELS[prefs.split] || "推拉腿";
     const gear = PLAN_GEAR_LABELS[prefs.gear] || "综合";
     const minutes = Number(prefs.minutes) > 0 ? Number(prefs.minutes) : 45;
-    return "每周 " + days + " 练 · " + split + " · " + gear + " · " + minutes + " 分钟";
+    const liked = Array.isArray(prefs.likedMoves) ? prefs.likedMoves.length : 0;
+    const avoid = Array.isArray(prefs.avoidMoves) ? prefs.avoidMoves.length : 0;
+    return "每周 " + days + " 练 · " + split + " · " + gear + " · " + minutes + " 分钟"
+      + (liked ? " · 常练 " + liked : "") + (avoid ? " · 避开 " + avoid : "");
   }
 
   function installPlanPrefs() {
@@ -8705,10 +8773,14 @@ const values = points.length<=7 ? points.map((item,i) => {
     markSaved(planPrefs());
     const summary = $("#plan-prefs-summary"), edit = $("#pref-edit");
     const regen = $("#pref-regen"), save = $("#pref-save"), requestBox = $("#plan-request");
+    const likedBox = $("#pref-liked-moves"), avoidBox = $("#pref-avoid-moves");
     // 训练要求跟着偏好一起存：换手机、切日期都还在；取消编辑时也要还原成已保存的那句。
     const readRequest = () => String((requestBox && requestBox.value) || "").trim().slice(0, 200);
     const paintRequest = () => {
       if (requestBox) requestBox.value = String((planPrefs() || {}).request || "");
+      const saved = planPrefs() || {};
+      if (likedBox) likedBox.value = Array.isArray(saved.likedMoves) ? saved.likedMoves.join("、") : "";
+      if (avoidBox) avoidBox.value = Array.isArray(saved.avoidMoves) ? saved.avoidMoves.join("、") : "";
     };
     paintRequest();
     // 摘要跟着 chips 走：展开改选项时上方摘要也换成新值，收起时才不会「看着没变」。
@@ -8786,7 +8858,9 @@ const values = points.length<=7 ? points.map((item,i) => {
           split: read("split") || "ppl",
           gear: read("gear") || "mixed",
           minutes: Number(read("minutes")) || 45,
-          request: readRequest()
+          request: readRequest(),
+          likedMoves: parseMoveList(likedBox ? likedBox.value : ""),
+          avoidMoves: parseMoveList(avoidBox ? avoidBox.value : "")
         };
         savePlanPrefs(prefs);
         // 保存偏好与生成本周安排是同一次动作：以前指纹没变就复用缓存，看起来像「点了没反应」。
@@ -9108,7 +9182,10 @@ const values = points.length<=7 ? points.map((item,i) => {
     return typeof planPrefs === "function" ? planPrefs() : null;
   }
   function weekPlanFingerprint(prefs, lastByExercise, sessions) {
-    const parts = [sessions, prefs ? prefs.days : "", prefs ? prefs.split : "", prefs ? prefs.gear : "", prefs ? prefs.minutes : "", prefs ? prefs.request : ""];
+    const parts = [sessions, prefs ? prefs.days : "", prefs ? prefs.split : "", prefs ? prefs.gear : "", prefs ? prefs.minutes : "", prefs ? prefs.request : "",
+      JSON.stringify(prefs && Array.isArray(prefs.likedMoves) ? prefs.likedMoves : []),
+      JSON.stringify(prefs && Array.isArray(prefs.avoidMoves) ? prefs.avoidMoves : []),
+      typeof frequentExerciseNames === 'function' ? frequentExerciseNames(28).join(',') : ''];
     for (const name of Object.keys(lastByExercise || {}).sort()) {
       const row = lastByExercise[name];
       parts.push(name + ":" + row.sets + "x" + row.reps + "x" + row.weight);
@@ -9321,6 +9398,9 @@ const values = points.length<=7 ? points.map((item,i) => {
     } else {
       plan = generateWeekPlan({startDate, sessions, lastByExercise, acwrFlag: stats ? stats.flag : 'ok',
         goal: (state.profile || {}).goal, split: planPref.split, gear: planPref.gear, minutes: planPref.minutes,
+        likedMoves: Array.isArray(planPref.likedMoves) ? planPref.likedMoves : [],
+        avoidMoves: Array.isArray(planPref.avoidMoves) ? planPref.avoidMoves : [],
+        frequentMoves: typeof frequentExerciseNames === 'function' ? frequentExerciseNames(28) : [],
         // 训练要求（排除动作 / 改时长）必须一起传：漏传会让「保存并重排」生成的计划完全不执行 excludedMove。
         request: planPref.request,
         startTemplate: nextStartTemplate(planPref.split, weekVariation)});
@@ -11745,7 +11825,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.73';
+  const APP_VERSION = '1.5.74';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -13518,6 +13598,16 @@ feedback(message,'数据已导入。'+report);
   // ---- 智能教练（Phase 2c 从 70-rest 迁入，2026-11-27）------------------------------------------
   // 今日清单存储、排课上下文编译、笔记/重量规则、askAiPlan 流式排课、训练建议窗口与三条洞察。
   /** 旧缓存/AI 流式/最终清单共用的落档兜底：读出来也重新过一遍可装重量，历史遗留的 46kg、17kg 会立即被修正。 */
+  /** Explicit "不想练" wins over model output; if every returned move was avoided keep the plan rather than blanking it. */
+  function enforceMovePrefsOnPlan(plan) {
+    if (!Array.isArray(plan) || !plan.length) return plan;
+    const prefs = typeof planPrefs === 'function' ? planPrefs() : null;
+    const avoid = prefs && Array.isArray(prefs.avoidMoves) ? prefs.avoidMoves.map(name => String(name || '').trim()).filter(Boolean) : [];
+    if (!avoid.length) return plan;
+    const hit = name => avoid.some(token => name === token || name.includes(token));
+    const kept = plan.filter(item => !item || !item.name || !hit(String(item.name)));
+    return kept.length ? kept : plan;
+  }
   function sanitizeAiPlanWeights(plan) {
     if (!Array.isArray(plan) || typeof loadableWeightKg !== 'function') return plan;
     return plan.map(item => {
@@ -13783,6 +13873,11 @@ feedback(message,'数据已导入。'+report);
     try {
       // 素材也放在 try 里：任何一步抛错都要落进 catch，不能让按钮卡死在「正在排…」。
       const prefs = typeof planPrefs === "function" ? planPrefs() : null;
+      const likedMoves = [...new Set([
+        ...(prefs && Array.isArray(prefs.likedMoves) ? prefs.likedMoves : []),
+        ...(typeof frequentExerciseNames === 'function' ? frequentExerciseNames(28) : [])
+      ])];
+      const avoidMoves = prefs && Array.isArray(prefs.avoidMoves) ? prefs.avoidMoves : [];
       const profile = state.profile || {};
       const done = exercisesFor(activeDate).filter(item => item && item.name).map(item => item.name + " " + (item.sets || "") + "x" + (item.reps || ""));
       // 用户对今天的要求：原样交给模型，让它按教练视角判断要不要照办（不无条件服从）。
@@ -13811,6 +13906,8 @@ feedback(message,'数据已导入。'+report);
           return "最近强度反馈（用户自己点的）：" + signal.text + "。" + rule;
         })(),
         requestText ? "用户今天的要求（可能不专业，需要你判断）：" + requestText : "",
+        likedMoves.length ? "我的常练/喜欢动作（优先安排并尽量保留在清单里）：" + likedMoves.join("、") + "。" : "",
+        avoidMoves.length ? "我不想练的动作（不要主动安排；若与常练冲突，以不想练为准）：" + avoidMoves.join("、") + "。" : "",
         requestText ? "判断原则：先保目标口径（部位轮换、每周组数、时长预算）与安全。要求合理就照办；会挤爆时长、违背轮换或增加受伤风险就不照办，改成更合适的安排，并把一句不超过 40 字的原因写进第一个动作的 note 字段。没有上述情况时不要输出 note。" : "",
         "每个动作的 reason 只写一句、不超过 8 个字，写为什么排它；动作总数按上面的时长装，宁少勿多。",
         "以训练效果优先：以健身房常见基础动作和用户近期常练动作（卧推、上斜卧推、肩推、侧平举、绳索下压、高位下拉、划船、引体向上、深蹲、腿举、腿屈伸、腿弯举、硬拉/罗马尼亚硬拉、弯举等）为主；可适当安排不常练但收益明显的动作（保加利亚分腿蹲、面拉、直臂下压、高脚杯深蹲、仰卧臂屈伸），作为辅助动作且一次训练最多出现 1 个，并写清器械前缀；避免偏门花哨或风险高收益不明确的动作（Y字侧平举、借力推、早安式），除非用户近期常练或明确要求。",
@@ -13854,10 +13951,10 @@ feedback(message,'数据已导入。'+report);
         window.QinghengStream = null;
       }
       const finalText = String(data && data.reply ? data.reply : streamedText);
-      let plan = validatePlanAgainstContext(applyEffortSignalToPlan(parseAiPlanReply(finalText)), context);
+      let plan = enforceMovePrefsOnPlan(validatePlanAgainstContext(applyEffortSignalToPlan(parseAiPlanReply(finalText)), context));
       if (!plan.length) {
         // done 事件没带 reply 时，退回流式期间收到的全文再解析一次。
-        plan = validatePlanAgainstContext(applyEffortSignalToPlan(parseAiPlanReply(streamedText)), context);
+        plan = enforceMovePrefsOnPlan(validatePlanAgainstContext(applyEffortSignalToPlan(parseAiPlanReply(streamedText)), context));
       }
       if (!plan.length) {
         // 一份都没解析出来：把原来的清单放回去，别让用户白等还丢计划。
@@ -14048,7 +14145,15 @@ feedback(message,'数据已导入。'+report);
       const submittedImage = adviceImage, submittedPhotoMeta = photoMeta(advicePhotoMeta);
       // P0：部位与「排今天」同源。dayTemplateNote 在没有周计划时给空串，问题照原样发。
       const templateNote = typeof dayTemplateNote === 'function' ? dayTemplateNote(localDate()) : '';
-      const questionWithNote = templateNote ? templateNote + '\n' + question : question;
+      const movePref = typeof planPrefs === 'function' ? planPrefs() : null;
+      const likedMoves = [...new Set([
+        ...(movePref && Array.isArray(movePref.likedMoves) ? movePref.likedMoves : []),
+        ...(typeof frequentExerciseNames === 'function' ? frequentExerciseNames(28) : [])
+      ])];
+      const avoidMoves = movePref && Array.isArray(movePref.avoidMoves) ? movePref.avoidMoves : [];
+      const moveNote = [likedMoves.length ? '我的常练/喜欢动作（优先安排）：' + likedMoves.join('、') + '。' : '',
+        avoidMoves.length ? '我不想练的动作（不要主动安排；若与常练冲突，以不想练为准）：' + avoidMoves.join('、') + '。' : ''].filter(Boolean).join(' ');
+      const questionWithNote = [templateNote, moveNote, question].filter(Boolean).join('\n');
       // 训练建议走流式，和问答页一样能看到「正在思考…」与逐字输出；不支持时退回一次性接口。
       const payload = {question: questionWithNote, focus: 'training', date: localDate(), allowExternal: true, anchors: anchorSummary(), preferences: readPreferences(), webSearch: false, logToHistory: false, ...(submittedImage ? {image: submittedImage, ...submittedPhotoMeta} : {})};
       try {

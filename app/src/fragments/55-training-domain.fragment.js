@@ -656,6 +656,29 @@
     return lastByExercise;
   }
 
+  /** 近 N 天出现至少 minSessions 天的力量动作，按出勤天数排序：用于「常练动作」长期记忆。 */
+  function frequentExerciseNames(days = 28, minSessions = 2) {
+    const counts = new Map();
+    for (let offset = 0; offset < days; offset++) {
+      const day = shiftDay(activeDate, -offset);
+      const raw = typeof habitRowFor === 'function' ? habitRowFor(day) : null;
+      const rows = raw && Array.isArray(raw.exercises) ? raw.exercises : [];
+      const seen = new Set();
+      for (const item of rows) {
+        const name = String(item && item.name || '').trim();
+        if (!name || seen.has(name)) continue;
+        if (number(item.durationMin) !== null || number(item.distanceKm) !== null) continue;
+        if (typeof isCardioName === 'function' && isCardioName(name)) continue;
+        const top = topSetSummary(item);
+        if (!(top.sets > 0) || top.reps === null) continue;
+        seen.add(name);
+        counts.set(name, (counts.get(name) || 0) + 1);
+      }
+    }
+    return [...counts.entries()].filter(([, days]) => days >= minSessions)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
+  }
+
   /**
    * Acute:chronic workload ratio from daily loads. ratio > 1.5 = spike, < 0.8 = detraining.
    * loads: [{date:'YYYY-MM-DD', load:number}] (load = 组×次×负重, or run minutes×6).
@@ -841,6 +864,13 @@
     const lastByExercise = src.lastByExercise || {};
     const rareMove = name => (typeof isRareMove === 'function' ? isRareMove(name) : /早安式?|早安|借力推|Y字侧平举/.test(String(name || '')));
     const beneficialUncommon = name => (typeof isBeneficialUncommon === 'function' ? isBeneficialUncommon(name) : /保加利亚分腿蹲|面拉|直臂下压|高脚杯深蹲|仰卧臂屈伸/.test(String(name || '')));
+    // 长期动作偏好：常练/喜欢动作优先，不想练动作不主动安排；用户近期常练的少见动作也不受高收益辅助上限限制。
+    const moveTokens = value => (Array.isArray(value) ? value : []).map(v => String(v || '').trim()).filter(v => v.length >= 2);
+    const likedTokens = moveTokens(src.likedMoves), avoidTokens = moveTokens(src.avoidMoves), frequentTokens = moveTokens(src.frequentMoves);
+    const matchesMove = (name, tokens) => tokens.some(token => name === token || name.includes(token));
+    const likedMove = name => matchesMove(name, likedTokens) || matchesMove(name, frequentTokens);
+    const avoidMove = name => matchesMove(name, avoidTokens);
+    const preferredMove = name => matchesMove(name, likedTokens) || matchesMove(name, frequentTokens) || history.has(name);
 
     // 历史 → 处方重量：有历史按 +2.5%（减载 ×0.9）并落到可装载档；自重只按次数进阶。
     const history = new Map();
@@ -927,7 +957,7 @@
       const libList = libDay && Array.isArray(libDay.exercises) && libDay.exercises.length
         ? libDay.exercises
         : (typeof libraryMoves === 'function' ? libraryMoves(template) : []);
-      const commonPool = pool.filter(item => !rareMove(item.name) || history.has(item.name));
+      const commonPool = pool.filter(item => !avoidMove(item.name) && (!rareMove(item.name) || history.has(item.name) || likedMove(item.name)));
       if (libList && libList.length) {
         const known = new Map(pool.map(item => [item.name, item]));
         const libraryPool = libList.map((item, index) => {
@@ -937,11 +967,29 @@
             : /(哑铃)/.test(name) ? 'dumbbell'
               : /(引体|俯卧撑|双杠|平板|卷腹)/.test(name) ? 'body' : 'machine';
           return {name, role: index === 0 ? 'main' : index < 2 ? 'compound' : 'isolate', gear, angle: name, rpe: item.rpe || null};
-        }).filter(item => item.name && (!rareMove(item.name) || history.has(item.name)));
+        }).filter(item => item.name && !avoidMove(item.name) && (!rareMove(item.name) || history.has(item.name) || likedMove(item.name)));
         // 训练库常见动作优先，空缺用常见动作池补齐；用户近期常练的罕见动作被保留。
         pool = libraryPool.concat(commonPool.filter(item => !libraryPool.some(row => row.name === item.name)));
       } else {
         pool = commonPool;
+      }
+      // 常练/喜欢动作即使不在默认动作池里，也按其部位加入候选（只加入该模板能练到的部位）。
+      const extraPreferred = [...likedTokens, ...frequentTokens].filter((name, index, arr) => arr.indexOf(name) === index && !avoidMove(name) && !pool.some(item => item.name === name));
+      for (const rawName of extraPreferred) {
+        const name = String(rawName || '').trim();
+        if (!name) continue;
+        const part = typeof exerciseBodyPart === 'function' ? exerciseBodyPart(name) : 'other';
+        const fits = template === 'push' ? part === 'push'
+          : template === 'pull' ? part === 'pull'
+          : (template === 'legs' || template === 'lower') ? part === 'legs'
+          : template === 'upper' ? (part === 'push' || part === 'pull')
+          : template === 'full' ? (part === 'push' || part === 'pull' || part === 'legs') : false;
+        if (!fits) continue;
+        const bodyweight = typeof isBodyweightMove === 'function' && isBodyweightMove(name);
+        const gear = (typeof exerciseEquip === 'function' && exerciseEquip(name)) || (bodyweight ? 'body' : 'machine');
+        const role = (typeof isCompoundMove === 'function' && isCompoundMove(name)) ? 'compound'
+          : /平板支撑|卷腹/.test(name) ? 'core' : 'isolate';
+        pool.push({name, role, gear, angle: 'pref:' + name, family: part === 'push' ? 'push' : part === 'pull' ? 'pull' : 'legs'});
       }
       const shape = (PLAN_SHAPES[template] || []).slice(0, Math.max(1, light ? moves - 1 : moves));
       if (!pool.length || !shape.length) return {exercises: [], suggested: false};
@@ -954,18 +1002,19 @@
         const candidates = pool.filter(item => !taken.has(item.name)
           && (item.role || 'isolate') === slot.role
           && (!slot.family || item.family === slot.family)
-          && !(beneficialUsed && beneficialUncommon(item.name) && !history.has(item.name))
+          && !(beneficialUsed && beneficialUncommon(item.name) && !preferredMove(item.name))
           && !usedAngles.has(item.angle));
         if (!candidates.length) continue;
         // 器械优先匹配 → 有历史先继承 → 可加重优先（barbell/dumbbell/machine 排在 body 前）。
-        const score = item => (gearKey === 'mixed' || item.gear === gearKey ? 4 : 0)
+        const score = item => (matchesMove(item.name, likedTokens) ? 8 : matchesMove(item.name, frequentTokens) ? 5 : 0)
+          + (gearKey === 'mixed' || item.gear === gearKey ? 4 : 0)
           + (history.has(item.name) ? 2 : 0)
           + (item.gear === 'body' ? 0 : 1);
         candidates.sort((a, b) => score(b) - score(a));
         const picked = candidates[0];
         taken.add(picked.name);
         usedAngles.add(picked.angle);
-        if (beneficialUncommon(picked.name) && !history.has(picked.name)) beneficialUsed = true;
+        if (beneficialUncommon(picked.name) && !preferredMove(picked.name)) beneficialUsed = true;
         const {weight, bodyweight, approx} = weightFor(picked.name);
         // 推算不出来时按器械给一个保守起步值（空杆 40 / 哑铃 8 / 器械 20），同样是「约」。
         const GEAR_START = {barbell: 40, dumbbell: 8, machine: 20};
@@ -1059,16 +1108,21 @@
     // The analysis layer is optional: the generator still works without the library loaded.
     const reasons = typeof planWhy === 'function' ? planWhy({deload, suggested: days.some(day => day.suggested),
       templateId: 'push-day-template'}) : [];
+    const preferredNames = [...new Set([...likedTokens, ...frequentTokens])];
+    if (preferredNames.length) reasons.push({id: 'move-liked', text: '优先安排你的常练/喜欢动作：' + preferredNames.slice(0, 8).join('、') + '。', source: '你的动作偏好', confidence: 'high'});
+    if (avoidTokens.length) reasons.push({id: 'move-avoid', text: '已避开你不想练的动作：' + avoidTokens.join('、') + '。', source: '你的动作偏好', confidence: 'high'});
+    const prefNote = (likedTokens.length ? ' 已优先你的常练/喜欢动作：' + likedTokens.slice(0, 6).join('、') + '。' : '')
+      + (avoidTokens.length ? ' 已避开不想练动作：' + avoidTokens.slice(0, 6).join('、') + '。' : '');
     const approxCount = days.reduce((sum, day) => sum + day.exercises.filter(item => item.weightApprox).length, 0);
     return {startDate: start, sessions, deload, days, reasons, goal: goal || null,
       // 生成时真正用上的参数：给「这周这样排」弹窗与「为什么这样排」用，避免界面再猜一遍。
       applied: {minutes, moves, setCap, gear: gearKey, split, startTemplate: templates[startAt] || templates[0],
-        bannedWords: bannedWords.slice(0, 6)},
+        bannedWords: bannedWords.slice(0, 6), likedMoves: likedTokens, avoidMoves: avoidTokens, frequentMoves: frequentTokens.slice(0, 12)},
       prescription: {reps: repsRange, rir: rirRange},
       note: deload
         ? '本周负荷偏高（ACWR > 1.5），按减载周安排：负重 ×0.9、组数 −1。'
         : '按双进阶安排：上次做到目标次数上沿就加重一档、次数回到下沿；未到上沿则保持重量把目标次数 +1；自重动作不加重，按次数进阶（次数到上沿再加 1 组）；另留一次可选轻有氧（跑步 20 分钟，可跳过）；'
-          + (approxCount ? approxCount + ' 个动作没有历史，重量是按体重推算的起步值（带「约」），练完一次按实际校准。' : '重量按你最近 14 天的记录安排。')};
+          + (approxCount ? approxCount + ' 个动作没有历史，重量是按体重推算的起步值（带「约」），练完一次按实际校准。' : '重量按你最近 14 天的记录安排。') + prefNote};
   }
 
   function trainingLibrary() {

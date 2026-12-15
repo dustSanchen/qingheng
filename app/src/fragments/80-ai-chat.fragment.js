@@ -859,6 +859,16 @@
   // ---- 智能教练（Phase 2c 从 70-rest 迁入，2026-11-27）------------------------------------------
   // 今日清单存储、排课上下文编译、笔记/重量规则、askAiPlan 流式排课、训练建议窗口与三条洞察。
   /** 旧缓存/AI 流式/最终清单共用的落档兜底：读出来也重新过一遍可装重量，历史遗留的 46kg、17kg 会立即被修正。 */
+  /** Explicit "不想练" wins over model output; if every returned move was avoided keep the plan rather than blanking it. */
+  function enforceMovePrefsOnPlan(plan) {
+    if (!Array.isArray(plan) || !plan.length) return plan;
+    const prefs = typeof planPrefs === 'function' ? planPrefs() : null;
+    const avoid = prefs && Array.isArray(prefs.avoidMoves) ? prefs.avoidMoves.map(name => String(name || '').trim()).filter(Boolean) : [];
+    if (!avoid.length) return plan;
+    const hit = name => avoid.some(token => name === token || name.includes(token));
+    const kept = plan.filter(item => !item || !item.name || !hit(String(item.name)));
+    return kept.length ? kept : plan;
+  }
   function sanitizeAiPlanWeights(plan) {
     if (!Array.isArray(plan) || typeof loadableWeightKg !== 'function') return plan;
     return plan.map(item => {
@@ -1124,6 +1134,11 @@
     try {
       // 素材也放在 try 里：任何一步抛错都要落进 catch，不能让按钮卡死在「正在排…」。
       const prefs = typeof planPrefs === "function" ? planPrefs() : null;
+      const likedMoves = [...new Set([
+        ...(prefs && Array.isArray(prefs.likedMoves) ? prefs.likedMoves : []),
+        ...(typeof frequentExerciseNames === 'function' ? frequentExerciseNames(28) : [])
+      ])];
+      const avoidMoves = prefs && Array.isArray(prefs.avoidMoves) ? prefs.avoidMoves : [];
       const profile = state.profile || {};
       const done = exercisesFor(activeDate).filter(item => item && item.name).map(item => item.name + " " + (item.sets || "") + "x" + (item.reps || ""));
       // 用户对今天的要求：原样交给模型，让它按教练视角判断要不要照办（不无条件服从）。
@@ -1152,6 +1167,8 @@
           return "最近强度反馈（用户自己点的）：" + signal.text + "。" + rule;
         })(),
         requestText ? "用户今天的要求（可能不专业，需要你判断）：" + requestText : "",
+        likedMoves.length ? "我的常练/喜欢动作（优先安排并尽量保留在清单里）：" + likedMoves.join("、") + "。" : "",
+        avoidMoves.length ? "我不想练的动作（不要主动安排；若与常练冲突，以不想练为准）：" + avoidMoves.join("、") + "。" : "",
         requestText ? "判断原则：先保目标口径（部位轮换、每周组数、时长预算）与安全。要求合理就照办；会挤爆时长、违背轮换或增加受伤风险就不照办，改成更合适的安排，并把一句不超过 40 字的原因写进第一个动作的 note 字段。没有上述情况时不要输出 note。" : "",
         "每个动作的 reason 只写一句、不超过 8 个字，写为什么排它；动作总数按上面的时长装，宁少勿多。",
         "以训练效果优先：以健身房常见基础动作和用户近期常练动作（卧推、上斜卧推、肩推、侧平举、绳索下压、高位下拉、划船、引体向上、深蹲、腿举、腿屈伸、腿弯举、硬拉/罗马尼亚硬拉、弯举等）为主；可适当安排不常练但收益明显的动作（保加利亚分腿蹲、面拉、直臂下压、高脚杯深蹲、仰卧臂屈伸），作为辅助动作且一次训练最多出现 1 个，并写清器械前缀；避免偏门花哨或风险高收益不明确的动作（Y字侧平举、借力推、早安式），除非用户近期常练或明确要求。",
@@ -1195,10 +1212,10 @@
         window.QinghengStream = null;
       }
       const finalText = String(data && data.reply ? data.reply : streamedText);
-      let plan = validatePlanAgainstContext(applyEffortSignalToPlan(parseAiPlanReply(finalText)), context);
+      let plan = enforceMovePrefsOnPlan(validatePlanAgainstContext(applyEffortSignalToPlan(parseAiPlanReply(finalText)), context));
       if (!plan.length) {
         // done 事件没带 reply 时，退回流式期间收到的全文再解析一次。
-        plan = validatePlanAgainstContext(applyEffortSignalToPlan(parseAiPlanReply(streamedText)), context);
+        plan = enforceMovePrefsOnPlan(validatePlanAgainstContext(applyEffortSignalToPlan(parseAiPlanReply(streamedText)), context));
       }
       if (!plan.length) {
         // 一份都没解析出来：把原来的清单放回去，别让用户白等还丢计划。
@@ -1389,7 +1406,15 @@
       const submittedImage = adviceImage, submittedPhotoMeta = photoMeta(advicePhotoMeta);
       // P0：部位与「排今天」同源。dayTemplateNote 在没有周计划时给空串，问题照原样发。
       const templateNote = typeof dayTemplateNote === 'function' ? dayTemplateNote(localDate()) : '';
-      const questionWithNote = templateNote ? templateNote + '\n' + question : question;
+      const movePref = typeof planPrefs === 'function' ? planPrefs() : null;
+      const likedMoves = [...new Set([
+        ...(movePref && Array.isArray(movePref.likedMoves) ? movePref.likedMoves : []),
+        ...(typeof frequentExerciseNames === 'function' ? frequentExerciseNames(28) : [])
+      ])];
+      const avoidMoves = movePref && Array.isArray(movePref.avoidMoves) ? movePref.avoidMoves : [];
+      const moveNote = [likedMoves.length ? '我的常练/喜欢动作（优先安排）：' + likedMoves.join('、') + '。' : '',
+        avoidMoves.length ? '我不想练的动作（不要主动安排；若与常练冲突，以不想练为准）：' + avoidMoves.join('、') + '。' : ''].filter(Boolean).join(' ');
+      const questionWithNote = [templateNote, moveNote, question].filter(Boolean).join('\n');
       // 训练建议走流式，和问答页一样能看到「正在思考…」与逐字输出；不支持时退回一次性接口。
       const payload = {question: questionWithNote, focus: 'training', date: localDate(), allowExternal: true, anchors: anchorSummary(), preferences: readPreferences(), webSearch: false, logToHistory: false, ...(submittedImage ? {image: submittedImage, ...submittedPhotoMeta} : {})};
       try {

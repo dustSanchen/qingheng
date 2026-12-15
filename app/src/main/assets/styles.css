@@ -2413,6 +2413,7 @@ html[data-tab="today"] .energy-card .quick-chip:active{background-image:linear-g
 
 /* 训练要求：跟着偏好一起填，textarea 压矮一点，别把偏好面板撑出一条长河。 */
 .plan-prefs textarea{min-height:72px;margin:0}
+.plan-prefs input[type="text"]{margin:0;min-height:40px;width:100%}
 .plan-prefs .fine-print{margin:6px 0 0;color:var(--muted)}
 
 /* 2026-11-23 训练日志：练完收起 / 撤销条 / 暂存状态 */

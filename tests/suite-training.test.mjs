@@ -413,7 +413,7 @@ check('部位来源只有一个函数', training.includes('function dayTemplateS
   && training.includes('function dayTemplateNote(date = activeDate)'));
 check('排今天用共享那一句', rest.includes("const rotationText = typeof dayTemplateNote === \"function\" ? dayTemplateNote(activeDate) : \"\";"));
 check('问答的训练建议也用同一句', rest.includes("const templateNote = typeof dayTemplateNote === 'function' ? dayTemplateNote(localDate()) : '';")
-  && rest.includes("const questionWithNote = templateNote ? templateNote + '\\n' + question : question;"));
+  && rest.includes("const questionWithNote = [templateNote, moveNote, question].filter(Boolean).join('\\n');"));
 check('两处都不再各自硬编码部位名', !rest.includes("const TEMPLATE_LABEL = {push: \"推\", pull: \"拉\", legs: \"腿\"};"));
 
 // --- P1 时长含组间休息 ---------------------------------------------------------------------------
@@ -1606,6 +1606,12 @@ check('§7-2 生成的周计划含可记录的跑步有氧日', mixed.days.some(
 check('§7-2 生成的周计划不含偏门花哨动作', mixed.days.every(day => day.exercises.every(item => !/(Y字侧平举|借力推|早安)/.test(item.name))), mixed.days.flatMap(day => day.exercises.map(item => item.name)).join(','));
 const beneficialRe = /保加利亚分腿蹲|面拉|直臂下压|高脚杯深蹲|仰卧臂屈伸/;
 check('§7-2 不常练但收益明显的动作每天最多 1 个（用户常练的不受限）', mixed.days.every(day => day.exercises.filter(item => beneficialRe.test(item.name) && !lastByExercise[item.name]).length <= 1), mixed.days.map(day => day.exercises.filter(item => beneficialRe.test(item.name)).map(item => item.name).join('/')).join(' | '));
+const likedPlan = run({split: 'ppl', gear: 'mixed', minutes: 45, likedMoves: ['哑铃卧推'], avoidMoves: ['硬拉'], frequentMoves: ['器械划船']});
+const likedNames = likedPlan.days.flatMap(day => day.exercises.map(item => item.name));
+check('§7-2 常练/喜欢动作进入周计划并优先安排', likedNames.includes('哑铃卧推'), likedNames.join(','));
+check('§7-2 不想练动作不主动安排，同部位其他动作仍正常', !likedNames.some(name => /硬拉/.test(name)) && likedNames.includes('深蹲'), likedNames.join(','));
+check('§7-2 近期常练动作同样获得优先级', likedNames.includes('器械划船'), likedNames.join(','));
+check('§7-2 动作偏好写入计划依据和 applied', Array.isArray(likedPlan.applied.likedMoves) && likedPlan.applied.likedMoves.includes('哑铃卧推') && likedPlan.applied.avoidMoves.includes('硬拉') && likedPlan.reasons.some(row => row.id === 'move-liked') && likedPlan.reasons.some(row => row.id === 'move-avoid'), JSON.stringify(likedPlan.applied));
 
 // --- §7-3 总组数不超过时长预算 ---------------------------------------------------------------
 for (const minutes of [30, 45, 60, 75]) {

@@ -222,6 +222,17 @@
     // 收进 state.json：换新手机导入备份后周计划偏好还在；localStorage 此时是空的。
     if (typeof schedulePrefsSync === 'function') schedulePrefsSync({planPrefs: prefs ?? null, aiPlans: collectedAiPlans()});
   }
+  /** 「常练 / 不想练」动作：顿号、逗号、分号、斜杠或空白分隔，去重后每条最多 24 字、各留 20 条。 */
+  function parseMoveList(value) {
+    const seen = new Set(), out = [];
+    for (const raw of String(value || '').split(/[、,，;；/／\s]+/)) {
+      const name = raw.trim().slice(0, 24);
+      if (name.length < 2 || seen.has(name)) continue;
+      seen.add(name); out.push(name);
+      if (out.length >= 20) break;
+    }
+    return out;
+  }
   /** 已保存的训练安排压成一行：折叠后仍要知道「每周几天、怎么分、用什么器械、每次多久」。 */
   const PLAN_SPLIT_LABELS = {ppl: "推拉腿", ul: "上下肢", fb: "全身"};
   const PLAN_GEAR_LABELS = {mixed: "综合", barbell: "杠铃", dumbbell: "哑铃", machine: "固定器械", body: "自重"};
@@ -231,7 +242,10 @@
     const split = PLAN_SPLIT_LABELS[prefs.split] || "推拉腿";
     const gear = PLAN_GEAR_LABELS[prefs.gear] || "综合";
     const minutes = Number(prefs.minutes) > 0 ? Number(prefs.minutes) : 45;
-    return "每周 " + days + " 练 · " + split + " · " + gear + " · " + minutes + " 分钟";
+    const liked = Array.isArray(prefs.likedMoves) ? prefs.likedMoves.length : 0;
+    const avoid = Array.isArray(prefs.avoidMoves) ? prefs.avoidMoves.length : 0;
+    return "每周 " + days + " 练 · " + split + " · " + gear + " · " + minutes + " 分钟"
+      + (liked ? " · 常练 " + liked : "") + (avoid ? " · 避开 " + avoid : "");
   }
 
   function installPlanPrefs() {
@@ -255,10 +269,14 @@
     markSaved(planPrefs());
     const summary = $("#plan-prefs-summary"), edit = $("#pref-edit");
     const regen = $("#pref-regen"), save = $("#pref-save"), requestBox = $("#plan-request");
+    const likedBox = $("#pref-liked-moves"), avoidBox = $("#pref-avoid-moves");
     // 训练要求跟着偏好一起存：换手机、切日期都还在；取消编辑时也要还原成已保存的那句。
     const readRequest = () => String((requestBox && requestBox.value) || "").trim().slice(0, 200);
     const paintRequest = () => {
       if (requestBox) requestBox.value = String((planPrefs() || {}).request || "");
+      const saved = planPrefs() || {};
+      if (likedBox) likedBox.value = Array.isArray(saved.likedMoves) ? saved.likedMoves.join("、") : "";
+      if (avoidBox) avoidBox.value = Array.isArray(saved.avoidMoves) ? saved.avoidMoves.join("、") : "";
     };
     paintRequest();
     // 摘要跟着 chips 走：展开改选项时上方摘要也换成新值，收起时才不会「看着没变」。
@@ -336,7 +354,9 @@
           split: read("split") || "ppl",
           gear: read("gear") || "mixed",
           minutes: Number(read("minutes")) || 45,
-          request: readRequest()
+          request: readRequest(),
+          likedMoves: parseMoveList(likedBox ? likedBox.value : ""),
+          avoidMoves: parseMoveList(avoidBox ? avoidBox.value : "")
         };
         savePlanPrefs(prefs);
         // 保存偏好与生成本周安排是同一次动作：以前指纹没变就复用缓存，看起来像「点了没反应」。
@@ -658,7 +678,10 @@
     return typeof planPrefs === "function" ? planPrefs() : null;
   }
   function weekPlanFingerprint(prefs, lastByExercise, sessions) {
-    const parts = [sessions, prefs ? prefs.days : "", prefs ? prefs.split : "", prefs ? prefs.gear : "", prefs ? prefs.minutes : "", prefs ? prefs.request : ""];
+    const parts = [sessions, prefs ? prefs.days : "", prefs ? prefs.split : "", prefs ? prefs.gear : "", prefs ? prefs.minutes : "", prefs ? prefs.request : "",
+      JSON.stringify(prefs && Array.isArray(prefs.likedMoves) ? prefs.likedMoves : []),
+      JSON.stringify(prefs && Array.isArray(prefs.avoidMoves) ? prefs.avoidMoves : []),
+      typeof frequentExerciseNames === 'function' ? frequentExerciseNames(28).join(',') : ''];
     for (const name of Object.keys(lastByExercise || {}).sort()) {
       const row = lastByExercise[name];
       parts.push(name + ":" + row.sets + "x" + row.reps + "x" + row.weight);
@@ -871,6 +894,9 @@
     } else {
       plan = generateWeekPlan({startDate, sessions, lastByExercise, acwrFlag: stats ? stats.flag : 'ok',
         goal: (state.profile || {}).goal, split: planPref.split, gear: planPref.gear, minutes: planPref.minutes,
+        likedMoves: Array.isArray(planPref.likedMoves) ? planPref.likedMoves : [],
+        avoidMoves: Array.isArray(planPref.avoidMoves) ? planPref.avoidMoves : [],
+        frequentMoves: typeof frequentExerciseNames === 'function' ? frequentExerciseNames(28) : [],
         // 训练要求（排除动作 / 改时长）必须一起传：漏传会让「保存并重排」生成的计划完全不执行 excludedMove。
         request: planPref.request,
         startTemplate: nextStartTemplate(planPref.split, weekVariation)});
