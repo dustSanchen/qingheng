@@ -2572,7 +2572,8 @@ import java.util.concurrent.Executors;
         if (!planFocus && "training".equals(b.optString("focus", ""))) {
             messages.put(new JSONObject().put("role", "system").put("content",
                     "本次只回答训练安排：今天练哪个模板、哪些动作、组次与强度、要不要有氧、时间不够怎么取舍。"
-                    + "结合今日训练记录（trainedToday）与目标；不超过 4 句，给一个能立刻执行的安排，数字用区间。"
+                    + "结合今日训练记录（trainedToday）与目标；按执行顺序给一个能立刻照做的排班，动作名与组次用 Markdown 加粗（如 **哑铃卧推** **3组×8次**），"
+                    + "动作之间用顿号或分行隔开，不超过 4 句，数字用区间。"
                     + "不回答饮食与疾病问题，若被问到就一句话说明这是训练窗口并建议去问答页。"));
         }
         // Lookup runs before the model call. The note goes right before the user turn so it outranks older history.

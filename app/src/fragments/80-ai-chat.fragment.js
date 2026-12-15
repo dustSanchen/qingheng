@@ -245,6 +245,14 @@
       return [activeDate === localDate() ? '今天' : activeDate, exercises.length ? `已记录 ${exercises.length} 个动作` : '尚未记录训练'];
     } catch { return []; }
   }
+  /** Training instructions should scan like a workout card: exercise names and set/rep doses stand out. */
+  function emphasizeTrainingText(text) {
+    const base = String(text || '').replace(/\*\*/g, '');
+    let out = base.replace(/(\d{1,2}(?:\s*[~～\-–—至]\s*\d{1,2})?\s*(?:组\s*)?[×xX*]\s*\d{1,3}(?:\s*[~～\-–—至]\s*\d{1,3})?\s*次?)/g, '**$1**');
+    const names = parseExercisesFromText(base).map(item => item.name).filter(Boolean).sort((a, b) => b.length - a.length);
+    for (const name of names) out = out.split(name).join(`**${name}**`);
+    return out;
+  }
   function insightLabelFor(answer) {
     const text = String(answer || '');
     if (/建议|可以|不妨|试试/.test(text)) return '建议';
@@ -271,6 +279,7 @@
     const raw = String(options.answer || '');
     const label = options.label || insightLabelFor(raw);
     const model = answerInsightModel(raw, label);
+    const displayRaw = options.training ? emphasizeTrainingText(raw) : raw;
     const evidence = Array.isArray(options.evidence) ? options.evidence : (options.training ? trainingEvidenceSnapshot() : insightEvidenceSnapshot());
     const action = options.action || insightTodayAction();
     const actionHtml = options.hideAction ? '' : (action ? `<button type="button" class="insight-action" data-insight-target="${esc(action.target)}">${uiIcon(action.icon)}<span>${esc(action.label)}</span></button>` : '');
@@ -279,10 +288,10 @@
     const remaining = raw.trim() !== model.conclusion && raw.trim().replace(/\s+/g, ' ') !== model.conclusion;
     const fullByDefault = options.fullByDefault === true;
     const full = fullByDefault
-      ? `<div class="answer insight-full-answer">${answerHtml(raw)}</div>`
+      ? `<div class="answer insight-full-answer">${answerHtml(displayRaw)}</div>`
       : long
-      ? `<div class="answer insight-full-answer${expanded ? '' : ' is-clamped'}">${answerHtml(raw)}</div><button type="button" class="row-toggle-inline" data-chat-toggle="${esc(options.id || '')}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? '收起' : '展开全文'}</button>`
-      : remaining ? `<details class="insight-more"><summary>查看完整回答</summary><div class="answer insight-full-answer">${answerHtml(raw)}</div></details>` : '';
+      ? `<div class="answer insight-full-answer${expanded ? '' : ' is-clamped'}">${answerHtml(displayRaw)}</div><button type="button" class="row-toggle-inline" data-chat-toggle="${esc(options.id || '')}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? '收起' : '展开全文'}</button>`
+      : remaining ? `<details class="insight-more"><summary>查看完整回答</summary><div class="answer insight-full-answer">${answerHtml(displayRaw)}</div></details>` : '';
     return `<article class="insight-card" data-insight-card><header class="insight-head"><span class="insight-label">${uiIcon('insight')}${esc(label)}</span><span class="insight-snapshot">本机快照 · ${esc(activeDate)}</span></header>`
       + (fullByDefault ? '' : `<p class="insight-conclusion">${esc(model.conclusion)}</p>`)
       + `${evidence.length ? `<div class="insight-evidence" aria-label="依据">${evidence.map(item => `<span class="insight-evidence-tag">${esc(item)}</span>`).join('')}</div>` : ''}`
@@ -1245,16 +1254,15 @@
           if (addButton) addButton.addEventListener("click", async () => {
             const parsed = parseExercisesFromText(lastTrainingReply);
             if (!parsed.length) { notice("这段回答里没有识别到带组次的动作写法，可以在训练日志里手动记。", true); return; }
-            // 从散文里猜出来的动作要先给人看一眼，确认后再写库——猜错比不做更糟。
-            const lines = parsed.map(item => "· " + item.name
-              + (item.sets ? " " + item.sets + "组" : "")
-              + (item.reps ? " × " + item.reps + "次" : "")
-              + (item.weight ? " " + item.weight + " kg" : " · 负重待填")).join("\n");
             const current = exercisesFor(activeDate).filter(item => item && item.name);
-            const currentLine = current.length ? "今天现有 " + current.length + " 个动作（" + current.map(item => item.name).slice(0, 4).join("、") + (current.length > 4 ? " 等" : "") + "）。\n\n确认后会替换今天的训练动作与组次，原组次记录会被替换。" : "今天还没有训练动作，确认后会直接写入今天的训练。";
-            const go = await askConfirm("识别到 " + parsed.length + " 个动作（组次区间取起始值，没有写 kg 的负重留空待填）：\n" + lines
-              + "\n\n" + currentLine,
-              {title: current.length ? "替换今天的训练" : "加入今天的训练", ok: current.length ? "替换并加入" : "加入", cancel: "先不替换"});
+            const minutes = typeof planMinutes === 'function' ? planMinutes(parsed) : 0;
+            const itemsHtml = parsed.map((item, index) => `<li><span class="training-apply-no">${index + 1}</span><div><strong>${esc(item.name)}</strong><span class="training-apply-dose">${item.sets ? item.sets + ' 组' : ''}${item.reps ? ' × ' + item.reps + ' 次' : ''}</span><small>${item.weight ? item.weight + ' kg' : '负重待填'}</small></div></li>`).join('');
+            const currentHtml = current.length
+              ? `<p class="training-apply-current">会替换今天现有 ${current.length} 个动作：${esc(current.map(item => item.name).slice(0, 4).join('、'))}${current.length > 4 ? ' 等' : ''}，原组次记录一并替换。</p>`
+              : '<p class="training-apply-current">今天还没有训练动作，确认后直接写入今天。</p>';
+            const scheduleHtml = `<div class="training-apply-schedule"><p class="training-apply-kicker">今日排班 · 按顺序完成${minutes ? ' · 约 ' + minutes + ' 分钟' : ''}</p><ol class="training-apply-list">${itemsHtml}</ol>${currentHtml}<p class="training-apply-note">组次区间取起始值；未写 kg 的负重留空，训练时按实际填写。</p></div>`;
+            const go = await askConfirm("将用这 " + parsed.length + " 个动作安排今天的训练：",
+              {title: "加入今天的训练", ok: current.length ? "按此排班替换今天" : "按此排班加入今天", cancel: "先不替换", bodyHtml: scheduleHtml});
             if (!go) return;
             addButton.disabled = true;
             try { await addExercisesToToday(parsed, {replace: true}); } finally { addButton.disabled = false; }

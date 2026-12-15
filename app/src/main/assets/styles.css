@@ -2984,3 +2984,18 @@ input[type=number]{font-variant-numeric:tabular-nums}
 #view-chat .row-head{align-items:center}
 #view-chat #last-chat-open{background:var(--surface-soft);border:0;border-radius:var(--radius-field);padding:10px 12px}
 [data-skin="ledger"] #view-chat #last-chat-open{border-radius:var(--radius-ai)}
+
+/* 1.5.55：训练建议重点与「今日排班」确认卡。 */
+.insight-full-answer strong{font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--accent) 7%,transparent);padding:0 2px;border-radius:3px}
+.training-apply-schedule{margin:0}
+.training-apply-kicker{margin:0 0 8px;font-size:var(--text-xs);font-weight:600;letter-spacing:.06em;color:var(--muted)}
+.training-apply-list{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:2px}
+.training-apply-list li{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}
+.training-apply-list li:last-child{border-bottom:0}
+.training-apply-no{display:grid;place-items:center;flex:0 0 22px;width:22px;height:22px;border:1px solid var(--line);border-radius:50%;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.training-apply-list li>div{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;min-width:0;flex:1 1 auto}
+.training-apply-list strong{font-size:var(--text-md);font-weight:600;color:var(--ink)}
+.training-apply-dose{font-size:var(--text-sm);font-weight:600;color:var(--accent-deep);font-variant-numeric:tabular-nums;white-space:nowrap}
+.training-apply-list small{font-size:11px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.training-apply-current{margin:8px 0 4px;padding:7px 9px;border-radius:8px;background:var(--warn-soft,var(--surface-soft));font-size:var(--text-xs);line-height:1.55;color:var(--ink-soft)}
+.training-apply-note{margin:4px 0 0;font-size:11px;line-height:1.5;color:var(--muted)}
