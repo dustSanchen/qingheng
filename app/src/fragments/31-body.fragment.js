@@ -8,6 +8,59 @@
    * 身体数据保存前的阈值风控（2026-11-22 第六轮）：与同日期之前的最近一条比，
    * 体重差 ≥2 kg 或体脂差 ≥3 个百分点时先确认，避免换秤/脱水/手误污染趋势图。
    */
+  /** 字段旁的「清空」只清当前输入；保存仍走原表单（空与 0=未记录）。按钮仅在输入有内容或刚点过清空时出现。 */
+  function syncRecordClearButtons() {
+    for (const form of [$('#measurement-form'), $('#habit-form')]) {
+      if (!form) continue;
+      const date = form.elements.date?.value || activeDate;
+      const row = form.id === 'measurement-form'
+        ? (typeof measurementRowFor === 'function' ? measurementRowFor(date) : null)
+        : (typeof habitRowFor === 'function' ? habitRowFor(date) : null);
+      for (const button of form.querySelectorAll('[data-clear-field]')) {
+        const key = button.dataset.clearField;
+        const field = form.elements.namedItem(key);
+        if (!field) continue;
+        const has = String(field.value || '').trim() !== '';
+        const saved = !!(row && row[key] !== null && row[key] !== undefined && row[key] !== '');
+        if (button.dataset.cleared === '1' && !has && !saved) delete button.dataset.cleared;
+        const cleared = button.dataset.cleared === '1';
+        button.hidden = !(has || cleared);
+        button.textContent = cleared ? '已清空' : '清空';
+        button.setAttribute('aria-label', (cleared ? '已清空' : '清空') + (button.getAttribute('aria-label') || '').replace(/^(?:清空|已清空)/, ''));
+      }
+    }
+  }
+  function installFieldClearControls(form) {
+    if (!form || form.dataset.clearWired === '1') return;
+    form.dataset.clearWired = '1';
+    form.addEventListener('input', event => {
+      const target = event.target;
+      if (target && target.name) {
+        const button = form.querySelector('[data-clear-field="' + target.name + '"]');
+        if (button && String(target.value || '').trim() !== '') delete button.dataset.cleared;
+      }
+      syncRecordClearButtons();
+    });
+    form.addEventListener('change', event => {
+      if (event.target && event.target.name === 'date') {
+        for (const button of form.querySelectorAll('[data-clear-field][data-cleared="1"]')) delete button.dataset.cleared;
+      }
+      syncRecordClearButtons();
+    });
+    form.addEventListener('click', event => {
+      const button = event.target.closest?.('[data-clear-field]');
+      if (!button) return;
+      const field = form.elements.namedItem(button.dataset.clearField);
+      if (!field) return;
+      field.value = '';
+      button.dataset.cleared = '1';
+      field.dispatchEvent(new Event('input', {bubbles: true}));
+      field.dispatchEvent(new Event('change', {bubbles: true}));
+      syncRecordClearButtons();
+    });
+    syncRecordClearButtons();
+  }
+
   function bodyOutlierLines(form) {
     const date = String(form.elements.date?.value || activeDate);
     const prev = (state.measurements || []).filter(row => row && validDate(row.date) && row.date < date)
@@ -62,6 +115,7 @@
     const form = $('#measurement-form');
     if (!form || form.dataset.bodyWired === '1') return;
     form.dataset.bodyWired = '1';
+    installFieldClearControls(form);
     paintBodyDataHints();
     form.elements.date.addEventListener('change', paintBodyDataHints);
     // 启动时 state 还没到，门一开再补一次：否则「上次 74」与折叠态摘要都不会出现。
@@ -114,6 +168,7 @@
           }
         }
         if (data?.measuredAt && validDate(data.measuredAt)) form.elements.date.value = data.measuredAt;
+        syncRecordClearButtons();
         const skipped = vision.rejected.length ? `（跳过 ${vision.rejected.length} 项异常读数）` : '';
         note.classList.toggle('is-recognised', filled.length > 0);
         note.textContent = filled.length
@@ -167,6 +222,7 @@
     const form = $('#habit-form');
     if (!form || form.dataset.habitWired === '1') return;
     form.dataset.habitWired = '1';
+    installFieldClearControls(form);
     const meters = {};
     for (const key of HABIT_KEYS) {
       const meter = $(`[data-habit="${key}"]`, form);
@@ -196,6 +252,7 @@
       const digits = String(entry.field.value || '').length;
       const width = digits === 0 ? 0.9 : Math.max(2.2, digits * 0.62 + 0.4);
       entry.field.style.setProperty('--habit-width', `${width.toFixed(2)}em`);
+      if (typeof syncRecordClearButtons === 'function') syncRecordClearButtons();
     }
     for (const key of HABIT_KEYS) paintMeter(key);
     function setMeter(key, value) {

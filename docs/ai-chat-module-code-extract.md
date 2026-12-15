@@ -2,8 +2,8 @@
 
 > 用途：给外部评审用的**完整代码底稿**。本文档只做提取与索引，不做重构判断，也不改任何源码。
 >
-> - 仓库：`D:\AI\health-android`；app `cn.qingheng.health`，版本 **1.5.45**；构建时 HEAD `de6fec8`
-> - 快照：`2026-12-14 21:36:51`（北京时间），源文件先逐字复制到 `.tmp/ai-chat-extract/snapshot/` 再截取；35 个文件，指纹 `f8903a626fe5d1c6`
+> - 仓库：`D:\AI\health-android`；app `cn.qingheng.health`，版本 **1.5.46**；构建时 HEAD `fe6951c`
+> - 快照：`2026-12-15 18:10:16`（北京时间），源文件先逐字复制到 `.tmp/ai-chat-extract/snapshot/` 再截取；35 个文件，指纹 `cc7d898313d1cef8`
 > - 为什么要快照：同一工作区常有多个会话并行改代码（本次提取时就发生过行号十分钟内漂移），直接读工作区会让同一份文档里的行号前后不一致；快照保证这份底稿内部自洽。
 > - 版本关系：**本版按 2026-12-14 当前树重拍快照刷新**，反映 80-ai-chat 承接问答控制流、42/45/68/90 拆分后的最新归属；取代此前所有中间快照版。
 > - 快照与当前工作区：无漂移（构建时 35 个源文件的 sha256 与快照逐个一致）。
@@ -69,14 +69,14 @@
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
 |---|---|---|---|---|
-| `beginChatStream` | `10-rich-answer.fragment.js:526–555` | 30 | 视图 | 先插一条「正在回答」实时行（含照片标记），4 秒未开始则改文案「推理模型正在整理思路」。 |
-| `streamBlockKind` | `10-rich-answer.fragment.js:556–562` | 7 | 视图 | 判断当前流式块是表格 / 标题 / 列表 / 文本。 |
-| `renderStreamBlock` | `10-rich-answer.fragment.js:563–598` | 36 | 视图 | 未完成时画骨架（表格 3 行、列表最多 8 行），完成后一次 `answerHtml` 落地并释放块。 |
-| `flushChatStream` | `10-rich-answer.fragment.js:599–610` | 12 | 视图 | 按空行边界把已到达文本切成完整块渲染，末尾块按 `complete` 决定是否落地。 |
-| `pushChatStream` | `10-rich-answer.fragment.js:611–632` | 22 | 视图 | 累积增量、合批到一帧只写一次 DOM（防 WebView 抖动），首次增量收起「正在思考」。 |
-| `pushChatThinking` | `10-rich-answer.fragment.js:634–640` | 7 | 视图 | 推理模型的思考片段单独显示（只留尾部 600 字），绝不并入回答。 |
-| `endChatStream` | `10-rich-answer.fragment.js:641–646` | 6 | 视图 | 流失败时移除未采纳的实时行与日期行，避免留下空壳。 |
-| `finishChatStream` | `10-rich-answer.fragment.js:647–670` | 24 | 视图 | 对齐最终回答与流式文本：前缀不一致按后缀补块，无法对齐则抛「流式内容与最终回答不一致」。 |
+| `beginChatStream` | `10-rich-answer.fragment.js:527–556` | 30 | 视图 | 先插一条「正在回答」实时行（含照片标记），4 秒未开始则改文案「推理模型正在整理思路」。 |
+| `streamBlockKind` | `10-rich-answer.fragment.js:557–563` | 7 | 视图 | 判断当前流式块是表格 / 标题 / 列表 / 文本。 |
+| `renderStreamBlock` | `10-rich-answer.fragment.js:564–599` | 36 | 视图 | 未完成时画骨架（表格 3 行、列表最多 8 行），完成后一次 `answerHtml` 落地并释放块。 |
+| `flushChatStream` | `10-rich-answer.fragment.js:600–611` | 12 | 视图 | 按空行边界把已到达文本切成完整块渲染，末尾块按 `complete` 决定是否落地。 |
+| `pushChatStream` | `10-rich-answer.fragment.js:612–633` | 22 | 视图 | 累积增量、合批到一帧只写一次 DOM（防 WebView 抖动），首次增量收起「正在思考」。 |
+| `pushChatThinking` | `10-rich-answer.fragment.js:635–641` | 7 | 视图 | 推理模型的思考片段单独显示（只留尾部 600 字），绝不并入回答。 |
+| `endChatStream` | `10-rich-answer.fragment.js:642–647` | 6 | 视图 | 流失败时移除未采纳的实时行与日期行，避免留下空壳。 |
+| `finishChatStream` | `10-rich-answer.fragment.js:648–671` | 24 | 视图 | 对齐最终回答与流式文本：前缀不一致按后缀补块，无法对齐则抛「流式内容与最终回答不一致」。 |
 | `streamInto` | `80-ai-chat.fragment.js:138–174` | 37 | 数据 | 把流写进任意容器（今天页训练建议卡共用）；不支持流式时抛错，交调用方退回一次性接口。 |
 | `streamChat` | `80-ai-chat.fragment.js:176–194` | 19 | 数据 | 问答页专用：起实时行 → `api('/api/chat/stream')` → 校验并收尾。 |
 
@@ -173,10 +173,10 @@
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
 |---|---|---|---|---|
-| `pendingDraft` / `draftUndo` 状态 | `70-rest.fragment.js:659–660` | 2 | 数据 | 草稿是「先给人看、确认后才写」的两步结构，撤销句柄也在这里。 |
+| `pendingDraft` / `draftUndo` 状态 | `70-rest.fragment.js:661–662` | 2 | 数据 | 草稿是「先给人看、确认后才写」的两步结构，撤销句柄也在这里。 |
 | `showTrainingDraft` | `68-training-log.fragment.js:1447–1450` | 4 | 视图 | 把解析结果摆成草稿卡（问答页 `#chat-training-draft`）。 |
 | `openMealDraft` | `45-diet-ui.fragment.js:301–317` | 17 | 视图 | 饮食草稿跳到估算表单，仍需预览 + 确认才落库。 |
-| `applyDraft` | `10-rich-answer.fragment.js:845–864` | 20 | 数据 | 确认后写入训练或饮食记录，并保留一次撤销。 |
+| `applyDraft` | `10-rich-answer.fragment.js:846–865` | 20 | 数据 | 确认后写入训练或饮食记录，并保留一次撤销。 |
 
 ### 0.13 本地规则引擎 ③：离线建议与体检（42-diet-domain / 45-diet-ui）
 
@@ -514,7 +514,7 @@ app/src/fragments/00-head.fragment.js:1277
 
 说明：2026-11-22 起「下一步」（`#slot-hint`）与状态轮播（`#status-strip`）合并成这一条 48px 行动条，`#slot-hint` 已不存在（全仓 grep 仅剩一条注释）。
 
-源文件行：`app/src/main/assets/index.html:19`（整行）；快照 sha256 `c96448acad9c60e3`
+源文件行：`app/src/main/assets/index.html:19`（整行）；快照 sha256 `562f4ea64ab16cd6`
 
 ```html
 <article class="card energy-card">
@@ -568,7 +568,7 @@ app/src/fragments/00-head.fragment.js:1277
 
 卡内含「本次会发送哪些数据」的折叠面板（`#advice-data-context` / `#advice-data-preview-panel`）与过期提示（`#advice-stale`）。
 
-源文件行：`app/src/main/assets/index.html:24`（整行）；快照 sha256 `c96448acad9c60e3`
+源文件行：`app/src/main/assets/index.html:24`（整行）；快照 sha256 `562f4ea64ab16cd6`
 
 ```html
 <article class="card advice-card">
@@ -597,7 +597,7 @@ app/src/fragments/00-head.fragment.js:1277
 
 整页结构：`#chat-tabs` 分段 → 数据上下文折叠 → 收藏/按天/联网开关 → `#chat-chips` 快捷提问 → 照片 + 输入 + 提交 → `#chat-training-draft` 草稿位 → `#chat-log` 历史。
 
-源文件行：`app/src/main/assets/index.html:59`（整行）；快照 sha256 `c96448acad9c60e3`
+源文件行：`app/src/main/assets/index.html:59`（整行）；快照 sha256 `562f4ea64ab16cd6`
 
 ```html
 <section id="view-chat" class="view" aria-labelledby="chat-title" hidden>
@@ -742,7 +742,7 @@ app/src/fragments/00-head.fragment.js:1277
 
 含今日清单挂载点、三条洞察、快捷提问胶囊、输入框、回答区与「上次训练建议」入口。
 
-源文件行：`app/src/main/assets/index.html:60`（整行）；快照 sha256 `c96448acad9c60e3`
+源文件行：`app/src/main/assets/index.html:60`（整行）；快照 sha256 `562f4ea64ab16cd6`
 
 ```html
 <article class="card" id="training-advice">
@@ -787,7 +787,7 @@ app/src/fragments/00-head.fragment.js:1277
 
 AI 排今天/重排今天按钮就挂在这条工具栏上。
 
-源文件行：`app/src/main/assets/index.html:36`（整行）；快照 sha256 `c96448acad9c60e3`
+源文件行：`app/src/main/assets/index.html:36`（整行）；快照 sha256 `562f4ea64ab16cd6`
 
 ```html
 <div class="training-toolbar" id="training-toolbar">
@@ -800,7 +800,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
 
 `#photo-add` / `#meal-image` / `#meal-gallery` / `#estimate-mode` / `#estimate-busy`；照片与文字都先出预览再确认。
 
-源文件行：`app/src/main/assets/index.html:37`（整行）；快照 sha256 `c96448acad9c60e3`
+源文件行：`app/src/main/assets/index.html:37`（整行）；快照 sha256 `562f4ea64ab16cd6`
 
 ```html
 <form id="estimate-form">
@@ -857,7 +857,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
 
 对应 `/api/scale-read`，只认图上有的数，缺的给 null。
 
-源文件行：`app/src/main/assets/index.html:41`（整行）；快照 sha256 `c96448acad9c60e3`
+源文件行：`app/src/main/assets/index.html:41`（整行）；快照 sha256 `562f4ea64ab16cd6`
 
 ```html
 <button type="button" class="button subtle" id="scale-photo">识别体脂秤截图 / 照片</button>
@@ -867,7 +867,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
 
 服务商切换、baseUrl/模型/视觉模型、密钥（永不回传）、连接检查、用量与余额。
 
-源文件行：`app/src/main/assets/index.html:63`（整行）；快照 sha256 `c96448acad9c60e3`
+源文件行：`app/src/main/assets/index.html:63`（整行）；快照 sha256 `562f4ea64ab16cd6`
 
 ```html
 <div class="subpage" id="subpage-model" hidden>
@@ -1046,7 +1046,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
 
 外发授权只留这一个开关（加向导里的 `#ob-allow`），其余三处一次性同意只作为首次授权。
 
-源文件行：`app/src/main/assets/index.html:63`（整行）；快照 sha256 `c96448acad9c60e3`
+源文件行：`app/src/main/assets/index.html:63`（整行）；快照 sha256 `562f4ea64ab16cd6`
 
 ```html
 <label class="check-label" id="external-consent-row">
@@ -1312,7 +1312,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
 
 ### 3.2 流式回答引擎：逐块落地、增量合批、失败回退（80-ai-chat）
 
-#### `beginChatStream` — `10-rich-answer.fragment.js:526–555`（30 行，视图）
+#### `beginChatStream` — `10-rich-answer.fragment.js:527–556`（30 行，视图）
 
 ```js
   function beginChatStream(question, hasImage, date) {
@@ -1347,7 +1347,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `streamBlockKind` — `10-rich-answer.fragment.js:556–562`（7 行，视图）
+#### `streamBlockKind` — `10-rich-answer.fragment.js:557–563`（7 行，视图）
 
 ```js
   function streamBlockKind(value) {
@@ -1359,7 +1359,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `renderStreamBlock` — `10-rich-answer.fragment.js:563–598`（36 行，视图）
+#### `renderStreamBlock` — `10-rich-answer.fragment.js:564–599`（36 行，视图）
 
 ```js
   function renderStreamBlock(box, value, complete) {
@@ -1400,7 +1400,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `flushChatStream` — `10-rich-answer.fragment.js:599–610`（12 行，视图）
+#### `flushChatStream` — `10-rich-answer.fragment.js:600–611`（12 行，视图）
 
 ```js
   function flushChatStream(box, complete = false) {
@@ -1417,7 +1417,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `pushChatStream` — `10-rich-answer.fragment.js:611–632`（22 行，视图）
+#### `pushChatStream` — `10-rich-answer.fragment.js:612–633`（22 行，视图）
 
 ```js
   function pushChatStream(box, chunk) {
@@ -1444,7 +1444,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `pushChatThinking` — `10-rich-answer.fragment.js:634–640`（7 行，视图）
+#### `pushChatThinking` — `10-rich-answer.fragment.js:635–641`（7 行，视图）
 
 ```js
   function pushChatThinking(box, chunk) {
@@ -1456,7 +1456,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `endChatStream` — `10-rich-answer.fragment.js:641–646`（6 行，视图）
+#### `endChatStream` — `10-rich-answer.fragment.js:642–647`（6 行，视图）
 
 ```js
   function endChatStream(box) {
@@ -1467,7 +1467,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `finishChatStream` — `10-rich-answer.fragment.js:647–670`（24 行，视图）
+#### `finishChatStream` — `10-rich-answer.fragment.js:648–671`（24 行，视图）
 
 ```js
   function finishChatStream(box, answer) {
@@ -2937,7 +2937,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
 
 ### 3.11 本地规则引擎 ②：草稿确认后写库（68-training-log / 45-diet-ui / 10-rich-answer）
 
-#### `pendingDraft / draftUndo 状态` — `70-rest.fragment.js:659–660`（2 行，数据）
+#### `pendingDraft / draftUndo 状态` — `70-rest.fragment.js:661–662`（2 行，数据）
 
 ```js
   // ---- Generic draft: recognise -> confirm -> write -> undo ----------------------------------------
@@ -2975,7 +2975,7 @@ AI 排今天/重排今天按钮就挂在这条工具栏上。
   }
 ```
 
-#### `applyDraft` — `10-rich-answer.fragment.js:845–864`（20 行，数据）
+#### `applyDraft` — `10-rich-answer.fragment.js:846–865`（20 行，数据）
 
 ```js
   async function applyDraft(draft) {
@@ -8554,7 +8554,7 @@ public class PushService extends Service {
 
 ## 5. 测试基线
 
-`tests/` 现有 12 个测试文件、合计 2386 个 `check` 调用点（`node tools/test-all.mjs` 全绿才允许提交）。问答与建议集中在 `tests/suite-chat.test.mjs`：12 个分组、303 处 `check` + 31 处裸 `assert`。后者多为「某段代码/某个入口必须已删除或不许再出现」的反向断言，数 0 不代表这组是空的。
+`tests/` 现有 12 个测试文件、合计 2395 个 `check` 调用点（`node tools/test-all.mjs` 全绿才允许提交）。问答与建议集中在 `tests/suite-chat.test.mjs`：12 个分组、303 处 `check` + 31 处裸 `assert`。后者多为「某段代码/某个入口必须已删除或不许再出现」的反向断言，数 0 不代表这组是空的。
 
 | 分组 | 行 | check | assert | 这一组在守什么 |
 |---|---|---|---|---|

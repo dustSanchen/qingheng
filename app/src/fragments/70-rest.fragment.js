@@ -13,7 +13,7 @@
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.45';
+  const APP_VERSION = '1.5.46';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -324,8 +324,10 @@
     const save = () => submitForm(form, '/api/measurements', f => {
       const date = f.elements.date.value;
       const {values, cleared} = readRecordedForm(f, ['weight', 'waist', 'bodyFat', 'muscle', 'visceralFat', 'bmr']);
-      if (!Object.keys(values).length) throw new Error('请至少填写一项测量数据。');
-      return {...withClearedRecord(measurementRowFor(date), values, cleared), date};
+      const row = measurementRowFor(date);
+      const explicit = $$('[data-clear-field][data-cleared="1"]', f).map(button => button.dataset.clearField);
+      if (!Object.keys(values).length && !explicit.some(key => row && number(row[key]) !== null)) throw new Error('请至少填写一项测量数据。');
+      return {...withClearedRecord(row, values, cleared), date};
     });
     const outliers = bodyOutlierLines(form);
     if (!outliers.length) { save(); return; }
@@ -333,7 +335,7 @@
       .then(ok => { if (ok) save(); });
   });
   // 2026-11-22：睡眠从「今天两样」迁回这一行——步数/饮水/睡眠同属日常习惯，一次保存。
-  $('#habit-form').addEventListener('submit',event=>{event.preventDefault();submitForm(event.currentTarget,'/api/habits',form=>{const {values,cleared}=readRecordedForm(form,['steps','water','sleep']);if(!Object.keys(values).length) throw new Error('请至少填写一项日常习惯。');const date=form.elements.date.value;return {...withClearedRecord(habitRowFor(date),values,cleared),date};});});
+  $('#habit-form').addEventListener('submit',event=>{event.preventDefault();submitForm(event.currentTarget,'/api/habits',form=>{const {values,cleared}=readRecordedForm(form,['steps','water','sleep']);const date=form.elements.date.value;const row=habitRowFor(date);const explicit=$$('[data-clear-field][data-cleared="1"]',form).map(button=>button.dataset.clearField);if(!Object.keys(values).length && !explicit.some(key=>row && number(row[key])!==null)) throw new Error('请至少填写一项日常习惯。');return {...withClearedRecord(row,values,cleared),date};});});
   // 组间休息从卡片底部的工具行挪到「训练动作视野内」：固定小药丸，上下滚动都看得见，
   // 键盘弹起时也随布局视口上移；只有训练日志在视野里或计时进行中才出现（2026-11-17）。
   let restTick = 0, restEnd = 0, restExercisesInView = false, restActionsInView = false, restDockWired = false;

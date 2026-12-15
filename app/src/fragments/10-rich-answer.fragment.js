@@ -453,6 +453,7 @@
     renderTrends();
     renderUndatedMeals();
     renderTodayPeek();
+    if (typeof syncRecordClearButtons === 'function') syncRecordClearButtons();
     renderHub();
   }
   /**

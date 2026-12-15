@@ -2,14 +2,14 @@
 
 > 用途：给外部评审用的**完整代码底稿**。本文档只做提取与索引，不改任何源码。
 >
-> - 仓库：`D:\AI\health-android`（app `cn.qingheng.health`，版本 **1.5.45**）
-> - 快照时间：2026-12-14T13:37:01.162Z（UTC）＝ 2026/12/14 21:37:01（北京时间）
-> - 快照基线：`de6fec8` 轻衡 1.5.44：真机修复用油编辑回归（保留 method/oilIncluded，已存餐不重算，区间随合计刷新）
+> - 仓库：`D:\AI\health-android`（app `cn.qingheng.health`，版本 **1.5.46**）
+> - 快照时间：2026-12-15T10:10:28.641Z（UTC）＝ 2026/12/15 18:10:28（北京时间）
+> - 快照基线：`fe6951c` 轻衡 1.5.45：11-28 AI 清单真机验收与修复；三份模块底稿重跑
 > - 取代：1.5.42 Phase 1 版（7dea19f，饮食仍在 00/60/70）与 1.5.41 / 1.5.30 版。本版按 Phase 2 的 42（领域层，零 DOM）/45（UI 与写库）拆分重排，函数所属片段与行号全部以本次快照为准。
 > - **提取自工作树快照，不是 HEAD**：提取时刻工作树有未提交改动（见附录 C 的逐文件 sha256），行号以快照为准。
 > - 生成方式：脚本按「函数名 / 常量锚点 + 括号配对」从快照逐字截取，未手改任何一行代码；行号即源文件行号。
 > - 未包含：`assets/app.js`（由 fragments 拼装生成，禁止手改）、`styles.css`（选择器太多，只在与结构相关处引用）。
-> - 规模：**149 段前端代码 + 25 段原生代码**，前端代码共 3246 行；索引表在 §0。
+> - 规模：**149 段前端代码 + 25 段原生代码**，前端代码共 3247 行；索引表在 §0。
 
 体例与 `docs/design/40-training-module-code-extract.md` 一致（同一套提取体例的另一份底稿）。
 
@@ -41,7 +41,7 @@
 
 ### 0.2 函数级索引
 
-#### app/src/main/assets/food-models.js —— 本地食物成分库（USDA SR Legacy + 20 道混合菜）+ 查询/换算 API
+#### app/src/main/assets/food-models.js —— 
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 输入 → 输出 | 一句话说明 |
 |---|---|---|---|---|---|
@@ -57,7 +57,7 @@
 | `clone` | app/src/main/assets/food-models.js:256–266 | 11 | 数据 | value → 深拷贝 | 深拷贝（保留 NaN / 嵌套数组 / Date），不靠 JSON 往返。 |
 | `calibrateDraft` | app/src/main/assets/food-models.js:267–303 | 37 | 校验 | draft{items[]} → 校准后草稿（总量 null 语义 + notes + model 统计） | 把草稿里能对上的食物替换成库值，重算总量（缺数据记 null），并生成待确认说明。 |
 
-#### app/src/main/assets/anchors.js —— 用户自维护的食物估算锚点表（生成物）
+#### app/src/main/assets/anchors.js —— 
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 输入 → 输出 | 一句话说明 |
 |---|---|---|---|---|---|
@@ -66,7 +66,7 @@
 | `oilFor` | app/src/main/assets/anchors.js:468–478 | 11 | 规则 | text → {method,gramsMin,gramsMax,kcalMin,kcalMax} \| null | 从文本里认出烹饪方式（白灼/清蒸/水煮/凉拌/清炒/爆炒/红烧/油炸/干锅…），返回该方式的用油区间。 |
 | `summary` | app/src/main/assets/anchors.js:479–492 | 14 | 文案 | (limit=1800) → 给模型看的锚点文本块 | 把锚点压成一段给模型看的文本：用油区间、成品菜、生食材、外卖速查，超长截断并加省略号。 |
 
-#### app/src/main/assets/calc.js —— 临时目标区间的纯计算（可单测）
+#### app/src/main/assets/calc.js —— 
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 输入 → 输出 | 一句话说明 |
 |---|---|---|---|---|---|
@@ -97,9 +97,9 @@
 | `normalizeAdviceActions` | 10-rich-answer.fragment.js:127–147 | 21 | 校验 | (raw actions[], messages[], trainingEnabled) → 合法 actions[]（越界/未知类型丢弃） | 把模型返回的 actionItems 收窄成白名单动作；索引越界、类型不符一律丢弃。 |
 | `arrangeEnergyCard` | 10-rich-answer.fragment.js:241–249 | 9 | 视图 | (无；读 DOM) → void（重排 energy-body 子节点） | 一次性把能量环与明细区归位到 energy-body（旧 DOM 结构的兼容）。 |
 | `INTAKE_CONFIDENCE_KEY` | 10-rich-answer.fragment.js:250–256 | 7 | 数据 | — → 常量（键名） | 记录可信度缓存键（只存内部，不上界面）。 |
-| `renderBody()` 全文（能量卡 / 宏量 / 今日体检调用 / 记录可信度段） | 10-rich-answer.fragment.js:257–457 | 201 | 视图 | state + activeDate → 整页 DOM（含 #energy-ring / #macro-summary / #daily-check） | 整页渲染入口；饮食相关是环进度与超出圈、目标与依据、环心「还差/剩/超」、宏量三胶囊、一句话差额、状态胶囊信号。 |
-| `bindFavoriteFilter` | 10-rich-answer.fragment.js:724–732 | 9 | 绑定 | (buttonId, apply) → void（绑定开关） | 「只看收藏」开关：切换时过滤列表并改 aria-pressed。 |
-| `applyDraft` | 10-rich-answer.fragment.js:841–864 | 24 | 规则 | draft → 写库（餐食抛错；体重/习惯走各自接口） | 草稿应用：餐食草稿被显式拒绝（必须走预览确认），只有体重/习惯类能直接写。 |
+| `renderBody()` 全文（能量卡 / 宏量 / 今日体检调用 / 记录可信度段） | 10-rich-answer.fragment.js:257–458 | 202 | 视图 | state + activeDate → 整页 DOM（含 #energy-ring / #macro-summary / #daily-check） | 整页渲染入口；饮食相关是环进度与超出圈、目标与依据、环心「还差/剩/超」、宏量三胶囊、一句话差额、状态胶囊信号。 |
+| `bindFavoriteFilter` | 10-rich-answer.fragment.js:725–733 | 9 | 绑定 | (buttonId, apply) → void（绑定开关） | 「只看收藏」开关：切换时过滤列表并改 aria-pressed。 |
+| `applyDraft` | 10-rich-answer.fragment.js:842–865 | 24 | 规则 | draft → 写库（餐食抛错；体重/习惯走各自接口） | 草稿应用：餐食草稿被显式拒绝（必须走预览确认），只有体重/习惯类能直接写。 |
 
 #### 20-permissions-backup.fragment.js —— 权限清单与备份面板
 
@@ -830,7 +830,7 @@ flowchart TD
 
 > 每个代码块上方标注「文件:起–止（行数）」。函数上方的原注释一并保留，便于对照设计意图；常量/事件段按「锚点 + 括号配对可编译」定位，标题里写明它覆盖什么。
 
-### 3.1 app/src/main/assets/food-models.js —— 本地食物成分库（USDA SR Legacy + 20 道混合菜）+ 查询/换算 API
+### 3.1 app/src/main/assets/food-models.js —— 
 
 #### 库元信息与容器（KEYS / MAX_GRAMS / 三个来源标记 / REFERENCE_URLS / entries） — app/src/main/assets/food-models.js:35–42（8 行）
 
@@ -989,7 +989,7 @@ flowchart TD
   }
 ```
 
-### 3.2 app/src/main/assets/anchors.js —— 用户自维护的食物估算锚点表（生成物）
+### 3.2 app/src/main/assets/anchors.js —— 
 
 #### `norm` — app/src/main/assets/anchors.js:441–443（3 行）
 
@@ -1063,7 +1063,7 @@ flowchart TD
   }
 ```
 
-### 3.3 app/src/main/assets/calc.js —— 临时目标区间的纯计算（可单测）
+### 3.3 app/src/main/assets/calc.js —— 
 
 #### `calc.js`（整文件） — app/src/main/assets/calc.js:1–45（整文件 45 行）
 
@@ -1367,7 +1367,7 @@ flowchart TD
   const INTAKE_CONFIDENCE_KEY = 'qingheng.intakeConfidence';
 ```
 
-#### `renderBody()` 全文（能量卡 / 宏量 / 今日体检调用 / 记录可信度段） — app/src/fragments/10-rich-answer.fragment.js:257–457（201 行）
+#### `renderBody()` 全文（能量卡 / 宏量 / 今日体检调用 / 记录可信度段） — app/src/fragments/10-rich-answer.fragment.js:257–458（202 行）
 
 ```js
   function renderBody() {
@@ -1569,11 +1569,12 @@ flowchart TD
     renderTrends();
     renderUndatedMeals();
     renderTodayPeek();
+    if (typeof syncRecordClearButtons === 'function') syncRecordClearButtons();
     renderHub();
   }
 ```
 
-#### `bindFavoriteFilter` — app/src/fragments/10-rich-answer.fragment.js:724–732（9 行）
+#### `bindFavoriteFilter` — app/src/fragments/10-rich-answer.fragment.js:725–733（9 行）
 
 ```js
   function bindFavoriteFilter(buttonId, apply) {
@@ -1587,7 +1588,7 @@ flowchart TD
   }
 ```
 
-#### `applyDraft` — app/src/fragments/10-rich-answer.fragment.js:841–864（24 行）
+#### `applyDraft` — app/src/fragments/10-rich-answer.fragment.js:842–865（24 行）
 
 ```js
   /**
@@ -6081,7 +6082,7 @@ public final class RecordsRoutes {
 
 ## 5. 测试基线
 
-`tests/` 下共 11 个 `suite-*` 套件 + 1 个独立的 `food-models.test.mjs`（另有 `validate-profile.mjs`、`verify-web-apk.mjs` 两个工具脚本，不计入断言数）。断言有两种写法：`check(...)` 与 `assert(...)`，本文档两者都计入。11 个套件合计 **2753** 处断言（2386 个 `check` + 367 个 `assert`）。
+`tests/` 下共 11 个 `suite-*` 套件 + 1 个独立的 `food-models.test.mjs`（另有 `validate-profile.mjs`、`verify-web-apk.mjs` 两个工具脚本，不计入断言数）。断言有两种写法：`check(...)` 与 `assert(...)`，本文档两者都计入。11 个套件合计 **2762** 处断言（2395 个 `check` + 367 个 `assert`）。
 
 饮食行为的主体在 `tests/suite-food.test.mjs`：**358 个 `check` + 81 个 `assert`**，18 个分组。`tests/food-models.test.mjs` 用 assert 直接断言本地食物库的查询与换算（119 处）。
 
@@ -6090,11 +6091,11 @@ public final class RecordsRoutes {
 | `suite-architecture.test.mjs` | — | 11 | 0 | 分层边境：片段编号带宽、领域层不许碰 DOM、app.js 与片段逐字节一致 |
 | `suite-chat.test.mjs` | 12 | 303 | 31 | 问答侧：建议动作 record_meal 与数据上下文 |
 | `suite-food.test.mjs` | 18 | 358 | 81 | 主体：本地食物库、用油、估算校验、饭点、编辑、营养算术 |
-| `suite-infra.test.mjs` | 26 | 253 | 147 | 片段拼装、版本号、入口预算（饮食入口计数） |
+| `suite-infra.test.mjs` | 26 | 254 | 147 | 片段拼装、版本号、入口预算（饮食入口计数） |
 | `suite-misc.test.mjs` | 5 | 51 | 12 | 行为计算与图片分析 |
 | `suite-modular.test.mjs` | — | 26 | 0 | window.QH 命名空间与模块挂牌（饮食函数是否挂在同一命名空间下） |
 | `suite-profile.test.mjs` | 10 | 134 | 67 | 档案与目标保存、引导页、备份迁移 |
-| `suite-records.test.mjs` | 7 | 146 | 0 | 记录页面板与表单约定（含饮食面板归属） |
+| `suite-records.test.mjs` | 7 | 154 | 0 | 记录页面板与表单约定（含饮食面板归属） |
 | `suite-today.test.mjs` | 12 | 246 | 0 | 今天页能量卡、行动条、周复盘消费饮食数据 |
 | `suite-training.test.mjs` | 28 | 714 | 0 | 无关（训练），但训练日/蛋白目标与饮食口径同源 |
 | `suite-trends.test.mjs` | 8 | 144 | 29 | 目标区间、实测 TDEE 校准、薄肌目标 |
@@ -6266,17 +6267,17 @@ public final class RecordsRoutes {
 
 流程：① 把饮食涉及的源文件复制成快照（**不做任何改写**）→ ② 用「顶层函数名 + 括号配对可编译」扫描每个 fragment 的函数区间 → ③ 常量/事件段用「正则锚点 + 结束锚点或首次可编译行」定位 → ④ 按清单逐段切出 → ⑤ 拼装并自检（fence 配对、表格列数、每个 JS 块可独立解析、无省略标记、无 BOM/U+FFFD）。代码每改一次都要重跑，否则行号会漂。
 
-快照时刻（2026-12-14T13:37:01.162Z）`app/` 下逐文件 sha256 前 12 位（`tests/` 的哈希在同目录 `MANIFEST.json` 里）：
+快照时刻（2026-12-15T10:10:28.641Z）`app/` 下逐文件 sha256 前 12 位（`tests/` 的哈希在同目录 `MANIFEST.json` 里）：
 
 | 文件 | 行数 | sha256 前缀 |
 |---|---|---|
 | `app/src/fragments/00-head.fragment.js` | 1462 | `22beb352b6d3` |
 | `app/src/fragments/05-core-runtime.fragment.js` | 227 | `3b5e59401a09` |
-| `app/src/fragments/10-rich-answer.fragment.js` | 895 | `ab987eb7ac77` |
+| `app/src/fragments/10-rich-answer.fragment.js` | 896 | `6397c511375a` |
 | `app/src/fragments/20-permissions-backup.fragment.js` | 215 | `5c344ec7d0ca` |
 | `app/src/fragments/25-today-hub.fragment.js` | 126 | `6f7e0d86e52c` |
 | `app/src/fragments/30-voice.fragment.js` | 297 | `a0b8dfe18838` |
-| `app/src/fragments/31-body.fragment.js` | 305 | `71f154d7fca5` |
+| `app/src/fragments/31-body.fragment.js` | 362 | `40539096b4a0` |
 | `app/src/fragments/40-targets.fragment.js` | 442 | `68be92cb7bc5` |
 | `app/src/fragments/42-diet-domain.fragment.js` | 629 | `ff40bffd3e47` |
 | `app/src/fragments/45-diet-ui.fragment.js` | 1138 | `994c93f5e8c9` |
@@ -6286,13 +6287,13 @@ public final class RecordsRoutes {
 | `app/src/fragments/60-training-copy.fragment.js` | 1237 | `dd7d05308378` |
 | `app/src/fragments/65-exercise-guide.fragment.js` | 345 | `bcb245143303` |
 | `app/src/fragments/68-training-log.fragment.js` | 1451 | `a3409ad7a362` |
-| `app/src/fragments/70-rest.fragment.js` | 734 | `4e9d717650d2` |
+| `app/src/fragments/70-rest.fragment.js` | 736 | `59cb3a044248` |
 | `app/src/fragments/75-motion.fragment.js` | 134 | `516959f06516` |
 | `app/src/fragments/76-swipe.fragment.js` | 42 | `87a065ecae85` |
 | `app/src/fragments/80-ai-chat.fragment.js` | 1166 | `b493aa38f5f9` |
 | `app/src/fragments/90-trends-settings.fragment.js` | 396 | `5707009d68bf` |
 | `app/src/fragments/99-boot.fragment.js` | 23 | `b5b05f2bcfab` |
-| `app/src/main/assets/index.html` | 138 | `c96448acad9c` |
+| `app/src/main/assets/index.html` | 138 | `562f4ea64ab1` |
 | `app/src/main/assets/food-models.js` | 307 | `e716d8f05a17` |
 | `app/src/main/assets/anchors.js` | 495 | `f755b3a9e532` |
 | `app/src/main/assets/calc.js` | 46 | `d215604c2484` |
@@ -6307,22 +6308,22 @@ public final class RecordsRoutes {
 
 ```
  M README.md
- M app/src/fragments/00-head.fragment.js
- M app/src/fragments/45-diet-ui.fragment.js
- M app/src/fragments/60-training-copy.fragment.js
- M app/src/fragments/68-training-log.fragment.js
+ M app/src/fragments/10-rich-answer.fragment.js
+ M app/src/fragments/31-body.fragment.js
  M app/src/fragments/70-rest.fragment.js
- M app/src/fragments/80-ai-chat.fragment.js
  M app/src/main/assets/app.js
+ M app/src/main/assets/index.html
+ M app/src/main/assets/styles.css
  M build.ps1
  M docs/ai-chat-module-code-extract.md
- M docs/diet-module-code-extract.md
- M tests/suite-chat.test.mjs
  M tests/suite-food.test.mjs
+ M tests/suite-infra.test.mjs
+ M tests/suite-records.test.mjs
+ M tests/suite-today.test.mjs
  M tests/suite-training.test.mjs
 ```
 
-行号与内容包括当时正在进行的改动；如果只想看已提交版本，用 `git show de6fec8:<文件>` 对照。
+行号与内容包括当时正在进行的改动；如果只想看已提交版本，用 `git show fe6951c:<文件>` 对照。
 
 ---
 

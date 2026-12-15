@@ -2140,6 +2140,7 @@ function applyTrainingVisibility() {
     renderTrends();
     renderUndatedMeals();
     renderTodayPeek();
+    if (typeof syncRecordClearButtons === 'function') syncRecordClearButtons();
     renderHub();
   }
   /**
@@ -3224,6 +3225,59 @@ function applyTrainingVisibility() {
    * 身体数据保存前的阈值风控（2026-11-22 第六轮）：与同日期之前的最近一条比，
    * 体重差 ≥2 kg 或体脂差 ≥3 个百分点时先确认，避免换秤/脱水/手误污染趋势图。
    */
+  /** 字段旁的「清空」只清当前输入；保存仍走原表单（空与 0=未记录）。按钮仅在输入有内容或刚点过清空时出现。 */
+  function syncRecordClearButtons() {
+    for (const form of [$('#measurement-form'), $('#habit-form')]) {
+      if (!form) continue;
+      const date = form.elements.date?.value || activeDate;
+      const row = form.id === 'measurement-form'
+        ? (typeof measurementRowFor === 'function' ? measurementRowFor(date) : null)
+        : (typeof habitRowFor === 'function' ? habitRowFor(date) : null);
+      for (const button of form.querySelectorAll('[data-clear-field]')) {
+        const key = button.dataset.clearField;
+        const field = form.elements.namedItem(key);
+        if (!field) continue;
+        const has = String(field.value || '').trim() !== '';
+        const saved = !!(row && row[key] !== null && row[key] !== undefined && row[key] !== '');
+        if (button.dataset.cleared === '1' && !has && !saved) delete button.dataset.cleared;
+        const cleared = button.dataset.cleared === '1';
+        button.hidden = !(has || cleared);
+        button.textContent = cleared ? '已清空' : '清空';
+        button.setAttribute('aria-label', (cleared ? '已清空' : '清空') + (button.getAttribute('aria-label') || '').replace(/^(?:清空|已清空)/, ''));
+      }
+    }
+  }
+  function installFieldClearControls(form) {
+    if (!form || form.dataset.clearWired === '1') return;
+    form.dataset.clearWired = '1';
+    form.addEventListener('input', event => {
+      const target = event.target;
+      if (target && target.name) {
+        const button = form.querySelector('[data-clear-field="' + target.name + '"]');
+        if (button && String(target.value || '').trim() !== '') delete button.dataset.cleared;
+      }
+      syncRecordClearButtons();
+    });
+    form.addEventListener('change', event => {
+      if (event.target && event.target.name === 'date') {
+        for (const button of form.querySelectorAll('[data-clear-field][data-cleared="1"]')) delete button.dataset.cleared;
+      }
+      syncRecordClearButtons();
+    });
+    form.addEventListener('click', event => {
+      const button = event.target.closest?.('[data-clear-field]');
+      if (!button) return;
+      const field = form.elements.namedItem(button.dataset.clearField);
+      if (!field) return;
+      field.value = '';
+      button.dataset.cleared = '1';
+      field.dispatchEvent(new Event('input', {bubbles: true}));
+      field.dispatchEvent(new Event('change', {bubbles: true}));
+      syncRecordClearButtons();
+    });
+    syncRecordClearButtons();
+  }
+
   function bodyOutlierLines(form) {
     const date = String(form.elements.date?.value || activeDate);
     const prev = (state.measurements || []).filter(row => row && validDate(row.date) && row.date < date)
@@ -3278,6 +3332,7 @@ function applyTrainingVisibility() {
     const form = $('#measurement-form');
     if (!form || form.dataset.bodyWired === '1') return;
     form.dataset.bodyWired = '1';
+    installFieldClearControls(form);
     paintBodyDataHints();
     form.elements.date.addEventListener('change', paintBodyDataHints);
     // 启动时 state 还没到，门一开再补一次：否则「上次 74」与折叠态摘要都不会出现。
@@ -3330,6 +3385,7 @@ function applyTrainingVisibility() {
           }
         }
         if (data?.measuredAt && validDate(data.measuredAt)) form.elements.date.value = data.measuredAt;
+        syncRecordClearButtons();
         const skipped = vision.rejected.length ? `（跳过 ${vision.rejected.length} 项异常读数）` : '';
         note.classList.toggle('is-recognised', filled.length > 0);
         note.textContent = filled.length
@@ -3383,6 +3439,7 @@ function applyTrainingVisibility() {
     const form = $('#habit-form');
     if (!form || form.dataset.habitWired === '1') return;
     form.dataset.habitWired = '1';
+    installFieldClearControls(form);
     const meters = {};
     for (const key of HABIT_KEYS) {
       const meter = $(`[data-habit="${key}"]`, form);
@@ -3412,6 +3469,7 @@ function applyTrainingVisibility() {
       const digits = String(entry.field.value || '').length;
       const width = digits === 0 ? 0.9 : Math.max(2.2, digits * 0.62 + 0.4);
       entry.field.style.setProperty('--habit-width', `${width.toFixed(2)}em`);
+      if (typeof syncRecordClearButtons === 'function') syncRecordClearButtons();
     }
     for (const key of HABIT_KEYS) paintMeter(key);
     function setMeter(key, value) {
@@ -10537,7 +10595,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.45';
+  const APP_VERSION = '1.5.46';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -10848,8 +10906,10 @@ function metricIcon(label) {
     const save = () => submitForm(form, '/api/measurements', f => {
       const date = f.elements.date.value;
       const {values, cleared} = readRecordedForm(f, ['weight', 'waist', 'bodyFat', 'muscle', 'visceralFat', 'bmr']);
-      if (!Object.keys(values).length) throw new Error('请至少填写一项测量数据。');
-      return {...withClearedRecord(measurementRowFor(date), values, cleared), date};
+      const row = measurementRowFor(date);
+      const explicit = $$('[data-clear-field][data-cleared="1"]', f).map(button => button.dataset.clearField);
+      if (!Object.keys(values).length && !explicit.some(key => row && number(row[key]) !== null)) throw new Error('请至少填写一项测量数据。');
+      return {...withClearedRecord(row, values, cleared), date};
     });
     const outliers = bodyOutlierLines(form);
     if (!outliers.length) { save(); return; }
@@ -10857,7 +10917,7 @@ function metricIcon(label) {
       .then(ok => { if (ok) save(); });
   });
   // 2026-11-22：睡眠从「今天两样」迁回这一行——步数/饮水/睡眠同属日常习惯，一次保存。
-  $('#habit-form').addEventListener('submit',event=>{event.preventDefault();submitForm(event.currentTarget,'/api/habits',form=>{const {values,cleared}=readRecordedForm(form,['steps','water','sleep']);if(!Object.keys(values).length) throw new Error('请至少填写一项日常习惯。');const date=form.elements.date.value;return {...withClearedRecord(habitRowFor(date),values,cleared),date};});});
+  $('#habit-form').addEventListener('submit',event=>{event.preventDefault();submitForm(event.currentTarget,'/api/habits',form=>{const {values,cleared}=readRecordedForm(form,['steps','water','sleep']);const date=form.elements.date.value;const row=habitRowFor(date);const explicit=$$('[data-clear-field][data-cleared="1"]',form).map(button=>button.dataset.clearField);if(!Object.keys(values).length && !explicit.some(key=>row && number(row[key])!==null)) throw new Error('请至少填写一项日常习惯。');return {...withClearedRecord(row,values,cleared),date};});});
   // 组间休息从卡片底部的工具行挪到「训练动作视野内」：固定小药丸，上下滚动都看得见，
   // 键盘弹起时也随布局视口上移；只有训练日志在视野里或计时进行中才出现（2026-11-17）。
   let restTick = 0, restEnd = 0, restExercisesInView = false, restActionsInView = false, restDockWired = false;

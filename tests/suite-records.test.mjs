@@ -381,6 +381,18 @@ check('the rest of the row is preserved', merged.id === 'h1' && merged.date === 
 check('the measurement form uses the same reader', rest.includes("readRecordedForm(f, ['weight', 'waist', 'bodyFat', 'muscle', 'visceralFat', 'bmr'])"));
 check('the habit form uses the same reader', rest.includes("readRecordedForm(form,['steps','water','sleep'])"));
 check('both save paths delete cleared keys', (rest.match(/withClearedRecord\(/g) || []).length >= 2);
+const body = fs.readFileSync('app/src/fragments/31-body.fragment.js', 'utf8');
+const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
+const appNow = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
+check('explicit clear buttons exist on every metric card', ['weight','bodyFat','muscle','waist','visceralFat','bmr'].every(k => html.includes('data-clear-field="' + k + '"') && html.includes('aria-label="清空' + ({weight:'体重',bodyFat:'体脂率',muscle:'肌肉量',waist:'腰围',visceralFat:'内脏脂肪',bmr:'基础代谢'}[k]) + '"')));
+check('explicit clear buttons exist on every habit row', ['steps','water','sleep'].every(k => html.includes('data-clear-field="' + k + '"') && html.includes('aria-label="清空' + ({steps:'步数',water:'饮水',sleep:'睡眠'}[k]) + '"')));
+check('metric cards are no longer labels wrapping buttons', html.includes('<div class="metric-card"><div class="metric-head"><label class="metric-name" for="measurement-weight">'));
+check('the clear button only shows for a filled or just-cleared field', body.includes('button.hidden = !(has || cleared)'));
+check('clicking clear empties the field and marks it cleared', body.includes("field.value = '';") && body.includes("button.dataset.cleared = '1';") && body.includes("new Event('input', {bubbles: true})"));
+check('both record forms install the clear controls', (body.match(/installFieldClearControls\(form\);/g) || []).length >= 2);
+check('explicit clear can save a sole saved field', rest.includes("explicit.some(key => row && number(row[key]) !== null)") && rest.includes("explicit.some(key=>row && number(row[key])!==null)"));
+check('a manual all-empty save still errors', rest.includes("请至少填写一项测量数据") && rest.includes("请至少填写一项日常习惯"));
+
 console.log('FAIL total: ' + fail);
 ;return typeof fail === 'number' ? fail : 0;
 });

@@ -1297,6 +1297,7 @@ check('the arrow has a fixed 14px box so it cannot be clipped', arrow.includes('
 check('there is exactly one arrow definition', (css.match(/details>summary::after\{[^}]*content:/g) || []).length === 1);
 check('no page keeps its own arrow box', !/summary::after\{[^}]*border-radius:8px/.test(css) && !/summary::after\{[^}]*background:var\(--accent-soft\)/.test(css));
 check('the rotation pair is 0 and 180', css.includes('transform:rotate(0deg)') && css.includes('details[open]>summary::after{transform:rotate(180deg)}'));
+check('closed points up and open points down (2026-12-15)', arrow.includes('M6 15l6-6 6 6') && !arrow.includes('M6 9l6 6 6-6'));
 check('summaries do not clip the arrow', /details>summary\{[^}]*overflow:visible/.test(css));
 check('the animation uses the shared duration token', arrow.includes('transition:transform var(--dur-disclose)'));
 check('text affordances stay text', css.includes(".card-fold>summary::after{content:'展开'"));

@@ -2,9 +2,9 @@
 
 > 用途：给外部评审用的**完整代码底稿**。本文档只做提取与索引，不做重构判断。
 >
-> - 仓库：`D:\AI\health-android`（app `cn.qingheng.health`，版本 **1.5.45**）
-> - 提取日期：2026/12/14 21:37:05；以工作区 `master` 当时内容为准
-> - 快照：`de6fec8` 轻衡 1.5.44：真机修复用油编辑回归（保留 method/oilIncluded，已存餐不重算，区间随合计刷新）（2026-12-14T13:37:05.746Z UTC）；行号以该快照为准
+> - 仓库：`D:\AI\health-android`（app `cn.qingheng.health`，版本 **1.5.46**）
+> - 提取日期：2026/12/15 18:10:29；以工作区 `master` 当时内容为准
+> - 快照：`fe6951c` 轻衡 1.5.45：11-28 AI 清单真机验收与修复；三份模块底稿重跑（2026-12-15T10:10:29.825Z UTC）；行号以该快照为准
 > - 取代：1.5.30 版（2026-11-23，训练还在 50/60/70 三片）——本版按 55 领域层 / 68 日志层拆分重排，函数所属片段与行号全部重新定位
 > - 生成方式：脚本按「函数名 / 常量锚点 + 括号配对」从快照逐字截取，未手改任何一行代码；行号即快照源文件行号
 > - 未包含：样式文件 `styles.css`（训练相关选择器未贴）、`assets/app.js`（由 fragments 拼装生成，禁止手改）
@@ -35,7 +35,7 @@
 
 | 函数 / 代码段 | 位置（行） | 行数 | 层 | 一句话说明 |
 |---|---|---|---|---|
-| `renderTodayPeek` | 10-rich-answer.fragment.js:458–524 | 67 | 消费 | 顶部横滑概况（2026-11-22 第七轮）：每枚卡 = 主数 + 基准 + 进度/缺口。 硬约束：数字旁边必须有一个比较对象（计划次数 / 上周容量 / 目标区间 / 7 日变化），带不出基准的不上卡。 |
+| `renderTodayPeek` | 10-rich-answer.fragment.js:459–525 | 67 | 消费 | 顶部横滑概况（2026-11-22 第七轮）：每枚卡 = 主数 + 基准 + 进度/缺口。 硬约束：数字旁边必须有一个比较对象（计划次数 / 上周容量 / 目标区间 / 7 日变化），带不出基准的不上卡。 |
 
 ### 25-today-hub.fragment.js —— 今天页刷新中枢与快捷动作（消费层）
 
@@ -255,12 +255,12 @@
 |---|---|---|---|---|
 | AI_PLAN_KEY 按日清单键 | 70-rest.fragment.js:33–40 | 8 | 数据 | 按日 AI 清单的 localStorage 键生成器（qingheng.aiPlan.<date>）。 |
 | `installRecordPanels` | 70-rest.fragment.js:162–213 | 52 | 视图 | （无注释） |
-| `attachRestLine` | 70-rest.fragment.js:346–368 | 23 | 视图 | 组间休息就长在那一组上：一条走完的线 + 就地倒计时（2026-11-22 第三轮）。 点倒计时即取消；线滚出视野后由底部药丸接手，两处同一份 restEnd。 |
-| REST_SECONDS / REST_RING_C | 70-rest.fragment.js:369–385 | 17 | 规则 | 默认 90 秒与休息环周长。 |
-| `paintRest` | 70-rest.fragment.js:443–479 | 37 | 视图 | 计时与药丸一起画：剩余时间、环形进度、aria-label 同源。 |
-| `restLeftNow` | 70-rest.fragment.js:480–483 | 4 | 视图 | 剩余秒数只按绝对目标时间算：切后台/锁屏期间 setInterval 会被节流甚至暂停，不能靠递减。 |
-| `tickRest` | 70-rest.fragment.js:484–495 | 12 | 视图 | 一帧的绘制：校准剩余时间 → 画 → 到点收尾（清计时器、响一次）。 |
-| `installRestDock` | 70-rest.fragment.js:515–542 | 28 | 视图 | （无注释） |
+| `attachRestLine` | 70-rest.fragment.js:348–370 | 23 | 视图 | 组间休息就长在那一组上：一条走完的线 + 就地倒计时（2026-11-22 第三轮）。 点倒计时即取消；线滚出视野后由底部药丸接手，两处同一份 restEnd。 |
+| REST_SECONDS / REST_RING_C | 70-rest.fragment.js:371–387 | 17 | 规则 | 默认 90 秒与休息环周长。 |
+| `paintRest` | 70-rest.fragment.js:445–481 | 37 | 视图 | 计时与药丸一起画：剩余时间、环形进度、aria-label 同源。 |
+| `restLeftNow` | 70-rest.fragment.js:482–485 | 4 | 视图 | 剩余秒数只按绝对目标时间算：切后台/锁屏期间 setInterval 会被节流甚至暂停，不能靠递减。 |
+| `tickRest` | 70-rest.fragment.js:486–497 | 12 | 视图 | 一帧的绘制：校准剩余时间 → 画 → 到点收尾（清计时器、响一次）。 |
+| `installRestDock` | 70-rest.fragment.js:517–544 | 28 | 视图 | （无注释） |
 
 ## 1. 数据与状态结构
 
@@ -947,7 +947,7 @@ function applyTrainingVisibility() {
 
 ### 3.2 今天页「本周训练」概况与上次训练建议（消费层）
 
-#### `renderTodayPeek` — 10-rich-answer.fragment.js:458–524（67 行）
+#### `renderTodayPeek` — 10-rich-answer.fragment.js:459–525（67 行）
 
 ```js
   /**
@@ -6008,7 +6008,7 @@ function metricIcon(label) {
   }
 ```
 
-#### `attachRestLine` — 70-rest.fragment.js:346–368（23 行）
+#### `attachRestLine` — 70-rest.fragment.js:348–370（23 行）
 
 ```js
   /**
@@ -6036,7 +6036,7 @@ function metricIcon(label) {
   }
 ```
 
-#### REST_SECONDS / REST_RING_C — 70-rest.fragment.js:369–385（17 行）
+#### REST_SECONDS / REST_RING_C — 70-rest.fragment.js:371–387（17 行）
 
 ```js
   /** 默认休息秒数（没选具体动作、直接点药丸时用）；具体动作按 restSecondsFor 决定。 */
@@ -6058,7 +6058,7 @@ function metricIcon(label) {
   }
 ```
 
-#### `paintRest` — 70-rest.fragment.js:443–479（37 行）
+#### `paintRest` — 70-rest.fragment.js:445–481（37 行）
 
 ```js
   /** 计时与药丸一起画：剩余时间、环形进度、aria-label 同源。 */
@@ -6100,7 +6100,7 @@ function metricIcon(label) {
   }
 ```
 
-#### `restLeftNow` — 70-rest.fragment.js:480–483（4 行）
+#### `restLeftNow` — 70-rest.fragment.js:482–485（4 行）
 
 ```js
   /** 剩余秒数只按绝对目标时间算：切后台/锁屏期间 setInterval 会被节流甚至暂停，不能靠递减。 */
@@ -6109,7 +6109,7 @@ function metricIcon(label) {
   }
 ```
 
-#### `tickRest` — 70-rest.fragment.js:484–495（12 行）
+#### `tickRest` — 70-rest.fragment.js:486–497（12 行）
 
 ```js
   /** 一帧的绘制：校准剩余时间 → 画 → 到点收尾（清计时器、响一次）。 */
@@ -6126,7 +6126,7 @@ function metricIcon(label) {
   }
 ```
 
-#### `installRestDock` — 70-rest.fragment.js:515–542（28 行）
+#### `installRestDock` — 70-rest.fragment.js:517–544（28 行）
 
 ```js
   function installRestDock() {
@@ -6416,18 +6416,18 @@ function metricIcon(label) {
 
 ## 5. 测试基线
 
-`tests/` 已合并为 12 个测试文件（11 个 `suite-*` 套件 + 独立的 `food-models`），合计 2386 个 `check` 断言点，`node tools/test-all.mjs` 全绿）。训练行为集中在 `tests/suite-training.test.mjs`（714 个 `check` 调用点，28 个分组），其余套件只有零散引用。
+`tests/` 已合并为 12 个测试文件（11 个 `suite-*` 套件 + 独立的 `food-models`），合计 2395 个 `check` 断言点，`node tools/test-all.mjs` 全绿）。训练行为集中在 `tests/suite-training.test.mjs`（714 个 `check` 调用点，28 个分组），其余套件只有零散引用。
 
 | 套件 | 分组 | check 调用点 | 与训练的关系 |
 |---|---|---|---|
 | `suite-architecture.test.mjs` | 0 | 11 | 无关 |
 | `suite-chat.test.mjs` | 12 | 303 | 训练建议入口与问答面板 |
 | `suite-food.test.mjs` | 18 | 358 | 无关（版本字面量除外） |
-| `suite-infra.test.mjs` | 26 | 253 | 片段拼装、架构守卫、版本号、入口预算 |
+| `suite-infra.test.mjs` | 26 | 254 | 片段拼装、架构守卫、版本号、入口预算 |
 | `suite-misc.test.mjs` | 5 | 51 | 片段漂移与形状守卫 |
 | `suite-modular.test.mjs` | 0 | 26 | 无关 |
 | `suite-profile.test.mjs` | 10 | 134 | 目标计算里的训练天数 |
-| `suite-records.test.mjs` | 7 | 146 | 记录页表单结构（训练表单的通用约定） |
+| `suite-records.test.mjs` | 7 | 154 | 记录页表单结构（训练表单的通用约定） |
 | `suite-today.test.mjs` | 12 | 246 | 今天页行动条 / 概况卡消费训练状态 |
 | `suite-training.test.mjs` | 28 | 714 | 主体：计划生成、排今天、保存、休息计时、自重、容量 |
 | `suite-trends.test.mjs` | 8 | 144 | 趋势页容量表与警告 |

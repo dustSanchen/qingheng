@@ -2232,3 +2232,11 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 底稿：ai-chat-extract 补全全部片段与 AdviceText，sel 支持逐项 file 映射后 snapshot→rebase/build→verify：229 块一致；diet-extract 174/174；training-extract 202/202；三份 verify-blocks mismatched 0。
 - 测试：新增 A3/A6/B2/有氧种子/E3 说明节点/导入偏好等断言；README 测试数 2,467；test-all 12/12 全绿；check-architecture 43 checks / 6 warnings PASS。
 - 发布：版本 1.5.45 / 545；release APK `dist/qingheng-1.5.45.apk`（736,478 B）；三远端推送、gh-pages 刷新按发布脚本执行。
+
+## 2026-12-15 追加（1.5.46 / 546）
+
+- 折叠箭头方向反转：`styles.css` 的唯一 SVG 遮罩路径由向下改为向上（`M6 15l6-6 6 6`），闭合 0° 呈 `^`、展开 180° 呈 `v`；固定 14px 盒与 0/180 过渡不变。
+- 记录页显式「清空」按钮：身体数据 6 项与日常习惯 3 项各有一枚（`data-clear-field`，有内容或已点清空时出现）；`31-body` 新增 `syncRecordClearButtons` / `installFieldClearControls`，点击只清输入并标「已清空」、再次输入自动恢复；保存仍走原空值=未记，显式清空可让「只清这一项」也能保存（`70-rest` 两处 build 读取 cleared 标记，手动全空保存仍提示请至少填写一项）。
+- 真机验证（3cba2bdc，调试构建）：箭头 mask 路径为新方向，闭合/展开 transform 0°/180°；测量体重 64.2 保存后点清空再保存，行仅余 date/id；步数 8000 + 饮水 333 保存后清空步数再保存，行保留 water=333、无 steps。测试后手机已恢复测试前状态。
+- 测试：新增箭头方向断言与 `record-clear` 组 8 条（按钮存在/aria-label、两表单安装、已清空可保存等）；`suite-today`/`suite-training` 4 条旧切片断言改到新的 `row` 变量契约；12 套件全绿，2,477 条 PASS；README 徽章 1.5.46 / 2,477 / 723 KB。
+- 发布：1.5.46 / 546，`dist/qingheng-1.5.46.apk` 740,573 B；三远端 master、gh-pages 与 Release 按发布流程更新。

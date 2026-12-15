@@ -1383,7 +1383,7 @@ check('the tag summarises what is logged', app.includes('`${TRAINING_TEMPLATES[t
 // --- one row per day ------------------------------------------------------------------------------------
 check('a habit-row lookup exists', app.includes('function habitRowFor(date)'));
 check('duplicate rows are resolved by keeping the fullest', app.includes('rows.slice().sort((a, b) => JSON.stringify(b).length - JSON.stringify(a).length)[0]'));
-check('the habit submit merges into the same-day row instead of appending', app.includes('return {...withClearedRecord(habitRowFor(date),values,cleared),date};'));
+check('the habit submit merges into the same-day row instead of appending', app.includes('const row=habitRowFor(date);') && app.includes('return {...withClearedRecord(row,values,cleared),date};'));
 check('the training log reads back the stored exercises', app.includes('function exercisesFor(date)'));
 
 // --- volume maths -----------------------------------------------------------------------------------------
