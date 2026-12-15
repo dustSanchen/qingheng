@@ -253,16 +253,24 @@
     for (const name of names) out = out.split(name).join(`**${name}**`);
     return out;
   }
-  function insightGapSnapshot(training) {
-    if (training) return [];
+  /** Unified evidence boundary for both Q&A and training cards; only local, never claims completeness. */
+  function insightConfidenceSnapshot(training) {
+    const missing = [];
     try {
-      const missing = [];
-      const profile = typeof effectiveProfileForDate === 'function' ? effectiveProfileForDate(activeDate) : null;
-      if (!profile || number(profile.proteinMin) === null) missing.push('蛋白目标未测算');
+      if (!training) {
+        const meals = (state.meals || []).filter(row => row && row.date === activeDate);
+        if (!meals.length) missing.push('餐食未记录');
+        const profile = typeof effectiveProfileForDate === 'function' ? effectiveProfileForDate(activeDate) : null;
+        if (!profile || number(profile.proteinMin) === null) missing.push('蛋白目标未测算');
+      }
       const habit = (state.habits || []).find(row => row && row.date === activeDate);
       if (!habit || number(habit.sleep) === null) missing.push('睡眠未记录');
-      return missing.slice(0, 2);
-    } catch { return []; }
+    } catch {}
+    const unique = [...new Set(missing)].slice(0, 3);
+    return {level: unique.length >= 2 ? 'low' : unique.length === 1 ? 'partial' : 'high', missing: unique};
+  }
+  function insightGapSnapshot(training) {
+    return insightConfidenceSnapshot(training).missing;
   }
   function insightLabelFor(answer) {
     const text = String(answer || '');
@@ -293,6 +301,7 @@
     const displayRaw = options.training ? emphasizeTrainingText(raw) : raw;
     const evidence = Array.isArray(options.evidence) ? options.evidence : (options.training ? trainingEvidenceSnapshot() : insightEvidenceSnapshot());
     const gaps = insightGapSnapshot(options.training === true);
+    const confidence = insightConfidenceSnapshot(options.training === true).level;
     const action = options.action || insightTodayAction();
     const actionHtml = options.hideAction ? '' : (action ? `<button type="button" class="insight-action" data-insight-target="${esc(action.target)}">${uiIcon(action.icon)}<span>${esc(action.label)}</span></button>` : '');
     const long = options.long === true;
@@ -304,11 +313,11 @@
       : long
       ? `<div class="answer insight-full-answer${expanded ? '' : ' is-clamped'}">${answerHtml(displayRaw)}</div><button type="button" class="row-toggle-inline" data-chat-toggle="${esc(options.id || '')}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? '收起' : '展开全文'}</button>`
       : remaining ? `<details class="insight-more"><summary>查看完整回答</summary><div class="answer insight-full-answer">${answerHtml(displayRaw)}</div></details>` : '';
-    return `<article class="insight-card" data-insight-card><header class="insight-head"><span class="insight-label">${uiIcon('insight')}${esc(label)}</span><span class="insight-snapshot">本机快照 · ${esc(activeDate)}</span></header>`
+    return `<article class="insight-card" data-insight-card data-confidence="${esc(confidence)}"><header class="insight-head"><span class="insight-label">${uiIcon('insight')}${esc(label)}</span><span class="insight-snapshot">本机快照 · ${esc(activeDate)}</span></header>`
       + (fullByDefault ? '' : `<p class="insight-conclusion">${esc(model.conclusion)}</p>`)
       + `${evidence.length ? `<div class="insight-evidence" aria-label="依据">${evidence.map(item => `<span class="insight-evidence-tag">${esc(item)}</span>`).join('')}</div>` : ''}`
       + full
-      + `<footer class="insight-foot">${actionHtml}${options.extraFoot || ''}${gaps.length ? `<span class="insight-gap">数据缺口：${esc(gaps.join('、'))}</span>` : ''}<span class="insight-source">${uiIcon('evidence')}外部模型生成 · 依据以上本机记录</span></footer>`
+      + `<footer class="insight-foot">${actionHtml}${options.extraFoot || ''}${gaps.length ? `<span class="insight-gap" data-confidence="${esc(confidence)}">数据缺口：${esc(gaps.join('、'))}</span>` : ''}<span class="insight-source">${uiIcon('evidence')}外部模型生成 · 依据以上本机记录</span></footer>`
       + `</article>${options.after || ''}`;
   }
   /** Rows the user marked as unhelpful; mirrored into /api/prefs so a new phone keeps them. */

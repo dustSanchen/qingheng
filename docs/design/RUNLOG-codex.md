@@ -2390,3 +2390,10 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 真机实测：`adb shell am start -n cn.qingheng.health/.MainActivity -a cn.qingheng.health.QUICK_MEAL --es route record-food` → 记录·饮食，描述框为空（未写入任何数据）；`... -a cn.qingheng.health.OPEN_CHAT --es route chat` → 问答页。未在通知栏实际点击动作按钮，通知构建已通过 Java 编译与通知源码断言。
 - 测试：`suite-visual-refresh` +2（通知 Action/路由、JS 只导航不写库）；13 套件 / 2,636 条 PASS；真机 3cba2bdc 装 1.5.65，smoke 无 JS 错误。
 - 版本 1.5.65 / 565，APK `dist/qingheng-1.5.65.apk` 781,535 B；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-15 追加（1.5.66 / 566 · 阶段 2 深化：跨域睡眠均值/负荷规则与洞察置信边界）
+
+- `buildTodayDecision`（16-ui-decision-core）新增跨域规则：计划训练日且睡眠≥3晚、近7天均值<6.8h → 结论「近 7 天平均睡眠 X 小时 · 今天训练建议减量」primary training；计划训练日且 load.flag='high' → 结论「近 7 天训练负荷比 R 偏高 · 今天训练建议保守」primary training。排在昨夜睡眠不足之后、蛋白缺口之前；无信号时行为与原来一致。
+- `renderTodayAction`（00-head）计算包含当天在内的近7天有效睡眠均值与晚数，连同既有 load 传入决策核心；不造健康分/不诊断。
+- `80-ai-chat` 用 `insightConfidenceSnapshot(training)` 统一通用与训练洞察卡的证据边界：缺失项（通用 餐食未记录/蛋白目标未测算/睡眠未记录；训练 睡眠未记录），>=2 项 low、1 项 partial、无 high；article 与缺口标签加 `data-confidence`，仍不显示伪精确评分；`insightGapSnapshot` 保留为兼容包装。
+- 测试：`suite-visual-refresh` 更新 1 条 + 新增 3 条（周均睡眠规则、高负荷规则、Today 输入、统一置信边界）；13 套件 / 2,639 条 PASS；真机 3cba2bdc 装 1.5.66，smoke 无 JS 错误。当前真机记录未触发新规则，未写真实睡眠/训练数据测试。
+- 版本 1.5.66 / 566，APK `dist/qingheng-1.5.66.apk` 781,534 B；仅本地提交/安装，未推远端/未发 Release。

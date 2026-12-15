@@ -1276,7 +1276,7 @@
     if (!text) return;
     const items = todayActionItems();
     let trained = false, hasFood = false, proteinNow = null, proteinMin = null;
-    let caloriesNow = null, calorieRange = null, fatNow = null, fatMax = null, sleepHours = null, plannedToday = false, load = null;
+    let caloriesNow = null, calorieRange = null, fatNow = null, fatMax = null, sleepHours = null, sleepAvg7 = null, sleepNights = 0, plannedToday = false, load = null;
     try {
       const meals = (state.meals || []).filter(meal => meal && meal.date === activeDate);
       hasFood = meals.length > 0;
@@ -1291,6 +1291,16 @@
       const habit = (state.habits || []).find(row => row && row.date === activeDate);
       trained = !!(habit && Array.isArray(habit.exercises) && habit.exercises.length);
       sleepHours = habit ? number(habit.sleep) : null;
+      try {
+        let sleepSum = 0;
+        for (const row of (state.habits || [])) {
+          if (!row || !row.date || row.date > activeDate) continue;
+          const gap = Math.round((new Date(activeDate + "T00:00:00") - new Date(row.date + "T00:00:00")) / 86400000);
+          const value = number(row.sleep);
+          if (gap >= 0 && gap <= 6 && value !== null && value > 0) {sleepSum += value; sleepNights += 1;}
+        }
+        if (sleepNights) sleepAvg7 = Math.round(sleepSum / sleepNights * 10) / 10;
+      } catch {}
       try {plannedToday = typeof lastWeekPlan !== "undefined" && !!(lastWeekPlan && Array.isArray(lastWeekPlan.days) && lastWeekPlan.days.some(day => day && day.date === activeDate));} catch {}
       try {
         const stats = typeof acwrFromDailyLoads === "function" && typeof dailyLoads === "function" ? acwrFromDailyLoads(dailyLoads(28), activeDate) : null;
@@ -1298,7 +1308,7 @@
       } catch {}
     } catch {}
     const decision = typeof buildTodayDecision === "function" ? buildTodayDecision({
-      agenda: items, trained, hasFood, proteinNow, proteinMin, caloriesNow, calorieRange, fatNow, fatMax, sleepHours, plannedToday, load,
+      agenda: items, trained, hasFood, proteinNow, proteinMin, caloriesNow, calorieRange, fatNow, fatMax, sleepHours, sleepAvg7, sleepNights, plannedToday, load,
       trainingEnabled: typeof trainingEnabled === "function" ? trainingEnabled() : false,
       today: activeDate === localDate()
     }) : null;

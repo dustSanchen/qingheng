@@ -12,6 +12,7 @@
     const range = src.calorieRange && Number.isFinite(Number(src.calorieRange.max)) ? {min:num(src.calorieRange.min), max:num(src.calorieRange.max)} : null;
     const fatNow = num(src.fatNow), fatMax = num(src.fatMax);
     const sleep = num(src.sleepHours);
+    const sleepAvg7 = num(src.sleepAvg7), sleepNights = Math.max(0, Math.round(num(src.sleepNights) || 0));
     const hasFood = src.hasFood !== false && (proteinNow !== null || caloriesNow !== null);
     const trained = src.trained === true;
     const plannedToday = src.plannedToday === true;
@@ -38,6 +39,7 @@
     const fatOver = fatNow !== null && fatMax !== null ? fatNow - fatMax : 0;
     const calorieOver = caloriesNow !== null && range && range.max !== null ? caloriesNow - range.max : 0;
     const lowSleep = sleep !== null && sleep < 6;
+    const lowSleepAverage = sleepAvg7 !== null && sleepAvg7 < 6.8 && sleepNights >= 3;
     const todayTrainingDue = today && trainingAllowed && plannedToday && !trained;
     const target = String((agenda[0] && agenda[0].target) || '');
     if (!hasFood && caloriesNow === null) {
@@ -47,6 +49,14 @@
       conclusion = `昨夜睡眠 ${fmt(sleep, 1)} 小时 · 今天训练建议减量`;
       primaryKey = 'training'; tone = 'warn';
       reasons.unshift('睡眠不足叠加训练日，优先降低强度或缩短时长');
+    } else if (todayTrainingDue && lowSleepAverage) {
+      conclusion = `近 7 天平均睡眠 ${fmt(sleepAvg7, 1)} 小时 · 今天训练建议减量`;
+      primaryKey = 'training'; tone = 'warn';
+      reasons.unshift('近 7 天睡眠偏少叠加训练日，优先降低强度或缩短时长');
+    } else if (todayTrainingDue && load && load.flag === 'high') {
+      conclusion = `近 7 天训练负荷比 ${load.ratio.toFixed(2)} 偏高 · 今天训练建议保守`;
+      primaryKey = 'training'; tone = 'warn';
+      reasons.unshift('近期训练负荷偏高，今天优先保证动作质量或缩短时长');
     } else if (proteinGap > 0) {
       conclusion = `${trained ? '训练日 · ' : ''}蛋白还差 ${proteinGap} g`;
       primaryKey = 'meal'; tone = 'warn';
