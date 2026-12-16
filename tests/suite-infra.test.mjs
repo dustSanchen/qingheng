@@ -90,6 +90,10 @@ const draft=result.data;
 const count=(await request(ctx,'/api/state')).data.meals.length;assert.equal(count,1,'estimate preview must not save');
 const confirmation={estimateId:draft.draftId,date:'2026-01-02',name:'local draft',source:draft.source,items:draft.items,...draft.totals};
 await request(ctx,'/api/meals',confirmation);await request(ctx,'/api/meals',confirmation);assert.equal((await request(ctx,'/api/state')).data.meals.length,count+1);
+{const savedMeal=(await request(ctx,'/api/state')).data.meals.find(row=>row.estimateId===draft.draftId);assert(savedMeal&&savedMeal.id,'the confirmed meal has an id');
+ const updated=await request(ctx,'/api/meals',{...savedMeal,favorite:true,name:'edited meal'});assert(updated.ok&&updated.data.favorite===true&&updated.data.name==='edited meal','updating an estimated meal by id applies the edit');
+ const after=(await request(ctx,'/api/state')).data.meals.find(row=>row.id===savedMeal.id);assert(after.favorite===true&&after.name==='edited meal'&&after.estimateId===draft.draftId,'the update is persisted without duplicating the record');
+ assert.equal((await request(ctx,'/api/state')).data.meals.length,count+1,'editing never creates a second record');}
 result=await request(ctx,'/api/estimate',{text:'米饭 100g、火星菜 100g'});assert(!result.ok);
 await request(ctx,'/api/settings',{provider:'deepseek',model:'ds-custom'});await request(ctx,'/api/settings',{provider:'bai',model:'bai-custom',visionModel:'vision',visionEnabled:true});result=await request(ctx,'/api/settings');assert.equal(result.data.providers.deepseek.model,'ds-custom');assert.equal(result.data.providers.bai.model,'bai-custom');
 result=await request(ctx,'/api/settings',{provider:'bai',apiKey:'TEST_NOT_REAL'});assert(!result.ok);assert(![...saved.values()].join('').includes('TEST_NOT_REAL'));assert(![...saved.values()].join('').includes('bai-custom'));
@@ -114,8 +118,8 @@ await request(native,'/api/settings',{provider:'deepseek',allowExternal:true});
 const gated=await request(native,'/api/chat',{question:'蛋白质够吗？'});assert(!gated.ok,'chat refuses without per-request consent');
 assert(gated.data.error.includes('同意'),'the consent error names the missing consent');
 const logsAfterGated=(await request(native,'/api/chatlog')).data;assert.equal(logsAfterGated.length,0,'a refused question is never stored as a chat record');
-result=await request(native,'/api/chat',{question:'蛋白质够吗？',allowExternal:true});assert(result.ok);assert(native.calls.some(x=>x.path==='/api/chat'&&x.body.question==='蛋白质够吗？'&&x.body.allowExternal===true&&Array.isArray(x.body.history)));
-const persisted=(await request(native,'/api/chatlog')).data;assert.equal(persisted.length,1,'chat reply is persisted locally');assert.equal(persisted[0].question,'蛋白质够吗？');const chatId=persisted[0].id;result=await request(native,`/api/chatlog/${encodeURIComponent(chatId)}`,undefined,'DELETE');assert(result.ok,'targeted chat delete succeeds');assert.equal((await request(native,'/api/chatlog')).data.length,0);
+result=await request(native,'/api/chat',{question:'蛋白质够吗？',allowExternal:true,date:'2026-12-15',preferences:['偏好一','偏好二不能丢']});assert(result.ok);assert(native.calls.some(x=>x.path==='/api/chat'&&x.body.question==='蛋白质够吗？'&&x.body.allowExternal===true&&Array.isArray(x.body.history)&&Array.isArray(x.body.preferences)&&x.body.preferences[0]==='偏好一'&&x.body.preferences[1]==='偏好二不能丢'),'chat forwards long-term preferences to the native layer');
+const persisted=(await request(native,'/api/chatlog')).data;assert.equal(persisted.length,1,'chat reply is persisted locally');assert.equal(persisted[0].question,'蛋白质够吗？');assert.equal(persisted[0].date,'2026-12-15','chat log is dated by the viewed request day, not always today');const chatId=persisted[0].id;result=await request(native,`/api/chatlog/${encodeURIComponent(chatId)}`,undefined,'DELETE');assert(result.ok,'targeted chat delete succeeds');assert.equal((await request(native,'/api/chatlog')).data.length,0);
 result=await request(demoPush,'/api/chat',{question:'x',allowExternal:true});assert(!result.ok);
 // Chat with a photo: refused without an enabled vision model, forwarded with one, and a photo alone is enough.
 await request(native,'/api/settings',{provider:'deepseek',visionEnabled:false});

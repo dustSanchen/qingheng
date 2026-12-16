@@ -187,12 +187,22 @@
   function exercisesFor(date) {
     const row = habitRowFor(date);
     const list = Array.isArray(row?.exercises) ? row.exercises : [];
-    return list.map(item => ({
-      id: item && item.id ? String(item.id) : '',
-      name: String(item?.name ?? '').slice(0, 60),
-      sets: number(item?.sets), reps: number(item?.reps), weight: number(item?.weight),
-      distanceKm: number(item?.distanceKm), durationMin: number(item?.durationMin)
-    })).filter(item => item.name || item.sets !== null || item.reps !== null || item.weight !== null);
+    return list.map(item => {
+      const out = {
+        id: item && item.id ? String(item.id) : '',
+        name: String(item?.name ?? '').slice(0, 60),
+        sets: number(item?.sets), reps: number(item?.reps), weight: number(item?.weight),
+        distanceKm: number(item?.distanceKm), durationMin: number(item?.durationMin)
+      };
+      // 展示/回显/清单对账都需要原始逐组数据与来源标记：只留外层三字段会把金字塔组拍平成
+      // 「3 组 × 顶组次数 × 顶组重量」，也会让「没动过可撤回」的判断永远落空。这里只做深拷贝，不改真值。
+      if (item && item.fromPlan === true) out.fromPlan = true;
+      if (item && item.cardio === true) out.cardio = true;
+      if (item && item.weightApprox === true) out.weightApprox = true;
+      if (item && item.planIndex !== undefined && item.planIndex !== null) out.planIndex = item.planIndex;
+      if (item && Array.isArray(item.setDetails)) out.setDetails = item.setDetails.map(set => set && typeof set === 'object' ? {...set} : set);
+      return out;
+    }).filter(item => item.name || item.sets !== null || item.reps !== null || item.weight !== null);
   }
 
   /**

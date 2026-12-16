@@ -23,11 +23,12 @@
       if (name.length < 2 || seen.has(name)) continue;
       seen.add(name);
       const rawDuration = Number(row.durationMin), rawDistance = Number(row.distanceKm);
+      // 有氧判定只认显式 cardio、有氧动作名，或「没有组次/负重却只给了时长/距离」的行；
+      // 力量动作即使带了 durationMin（总耗时/休息）也不能因此丢掉组次、被改写成有氧。
+      const strengthDose = Number(trainingFirstInt(row.sets) || 0) > 0 || Number(trainingFirstInt(row.reps) || 0) > 0 || Number(row.weight) > 0;
       const cardio = row.cardio === true
         || (typeof isCardioName === 'function' && isCardioName(name))
-        || (Number.isFinite(rawDuration) && rawDuration > 0)
-        || (Number.isFinite(rawDistance) && rawDistance > 0)
-        || (typeof isCardioName === 'function' && isCardioName(name) === false && Number.isFinite(rawDuration) && rawDuration > 0);
+        || (!strengthDose && ((Number.isFinite(rawDuration) && rawDuration > 0) || (Number.isFinite(rawDistance) && rawDistance > 0)));
       if (cardio) {
         const duration = Number.isFinite(rawDuration) && rawDuration > 0 ? Math.min(300, Math.max(1, Math.round(rawDuration))) : null;
         const distance = Number.isFinite(rawDistance) && rawDistance > 0 ? Math.min(200, Math.round(rawDistance * 100) / 100) : null;
@@ -75,7 +76,8 @@
         rows = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.actions) ? parsed.actions : []);
       } catch {}
     }
-    return {prose: prose || text, rows};
+    // 模型只回了结构化块、没有正文时，prose 必须保持为空：不能把标记和原始 JSON 当正文展示/存库。
+    return {prose: prose || (rows.length ? '' : text), rows};
   }
   /** Structured actions first; only fall back to legacy prose parsing when the model omitted/garbled the JSON block. */
   function parseTrainingStructuredReply(raw) {

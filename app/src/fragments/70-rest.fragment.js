@@ -677,6 +677,130 @@ feedback(message,'数据已导入。'+report);
     if (bar) bar.hidden = true;
     loadState({quiet: false}).catch(() => showRenderError(new Error('重新加载失败，请确认应用仍在前台')));
   });
+  /**
+   * 把今天尚未完成的待训练安排移到明天：
+   * - 只动排班/待办，不写 habits，不把勾选前的预填行保存成训练记录；
+   * - 今天已保存过训练（或 AI 清单里已有完成项）时拒绝整体顺延，保护真实记录；
+   * - 同步改周一至周日缓存里的本周安排：删掉今天那一节，把动作并入明天（同名不重复），
+   *   AI 清单也一并迁移，今天清空后不会又被周计划播种回来。
+   */
+  function postponeTodayTraining() {
+    const today = validDate(activeDate) ? activeDate : localDate();
+    const tomorrow = shiftDay(today, 1);
+    const savedToday = typeof exercisesFor === 'function' ? exercisesFor(today).filter(item => item && item.name) : [];
+    if (savedToday.length) {
+      notice('今天已有训练记录，不能整体顺延；请先在训练日志里处理已记录的动作。', true);
+      return false;
+    }
+    const aiToday = (typeof aiPlanStore === 'function' ? aiPlanStore(today) : null) || [];
+    if (aiToday.some(item => item && item.done === true)) {
+      notice('今天的清单已有完成项，不能整体顺延；未完成项可单独调整。', true);
+      return false;
+    }
+    const savedTomorrow = typeof exercisesFor === 'function' ? exercisesFor(tomorrow).filter(item => item && item.name) : [];
+    if (savedTomorrow.length) {
+      notice('明天已有训练记录，未自动顺延；请先核对明天的安排。', true);
+      return false;
+    }
+    const weekKey = planStartDate();
+    const cache = readWeekPlanCache(weekKey);
+    let plan = null;
+    try { plan = cache && cache.plan ? JSON.parse(JSON.stringify(cache.plan)) : null; } catch { plan = null; }
+    const weekToday = plan && Array.isArray(plan.days) ? plan.days.find(day => day && day.date === today) : null;
+    const weekMoved = weekToday && Array.isArray(weekToday.exercises) ? weekToday.exercises.filter(item => item && String(item.name || '').trim()) : [];
+    const aiPending = aiToday.filter(item => item && String(item.name || '').trim() && item.done !== true);
+    const movedFromAI = aiPending.length > 0;
+    const moved = movedFromAI ? aiPending.map(item => ({...item, done: false})) : weekMoved.map(item => ({...item, done: false}));
+    if (!moved.length) {
+      notice('今天没有可顺延的待训练内容。', true);
+      return false;
+    }
+    if (plan && Array.isArray(plan.days)) {
+      const movedForPlan = moved.map(item => {
+        const clean = {...item};
+        delete clean.done; delete clean.fromPlan; delete clean.planIndex;
+        return clean;
+      });
+      const existingTomorrow = plan.days.find(day => day && day.date === tomorrow) || null;
+      plan.days = plan.days.filter(day => day && day.date !== today);
+      if (existingTomorrow) {
+        const current = Array.isArray(existingTomorrow.exercises) ? existingTomorrow.exercises : [];
+        const have = new Set(current.map(item => String(item && item.name || '').trim()));
+        const additions = movedForPlan.filter(item => item.name && !have.has(item.name));
+        existingTomorrow.exercises = [...current, ...additions];
+        if (existingTomorrow.template === 'cardio' && additions.some(item => !item.cardio)) {
+          existingTomorrow.template = (weekToday && weekToday.template) || (typeof dominantTemplateFor === 'function' ? dominantTemplateFor(additions.map(item => item.name)) : '') || 'other';
+        }
+        existingTomorrow.weeklySets = {...(existingTomorrow.weeklySets || {cap: plan.days[0]?.weeklySets?.cap || null}),
+          total: existingTomorrow.exercises.reduce((sum, item) => sum + (Number(item && item.sets) || 0), 0)};
+      } else {
+        const names = movedForPlan.map(item => item.name);
+        const template = (weekToday && weekToday.template) || (typeof dominantTemplateFor === 'function' ? dominantTemplateFor(names) : '') || 'other';
+        const cap = (weekToday && weekToday.weeklySets && weekToday.weeklySets.cap) || (plan.days[0] && plan.days[0].weeklySets && plan.days[0].weeklySets.cap) || null;
+        plan.days.push({
+          date: tomorrow, template, light: false, deload: plan.deload === true, suggested: false,
+          exercises: movedForPlan,
+          prescription: (weekToday && weekToday.prescription) || plan.prescription || {reps: [8, 12], rir: [2, 3]},
+          weeklySets: {cap, total: movedForPlan.reduce((sum, item) => sum + (Number(item.sets) || 0), 0)}
+        });
+      }
+      plan.days.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      if (cache) writeWeekPlanCache(weekKey, {...cache, plan, savedAt: Date.now()});
+      lastWeekPlan = plan;
+    }
+    if (typeof aiPlanStore === 'function') {
+      const existingAI = aiPlanStore(tomorrow) || [];
+      const haveAI = new Set(existingAI.map(item => String(item && item.name || '').trim()));
+      const additionsAI = moved.filter(item => item.name && !haveAI.has(item.name)).map(item => ({...item, done: false}));
+      aiPlanStore(tomorrow, [...existingAI, ...additionsAI]);
+      aiPlanStore(today, []);
+    }
+    if (typeof forgetTrainingDraft === 'function') forgetTrainingDraft(today);
+    if (typeof clearSeedMuted === 'function') { clearSeedMuted(today); clearSeedMuted(tomorrow); }
+    if (typeof renderAiPlan === 'function') renderAiPlan();
+    if (typeof renderTrainingLog === 'function') renderTrainingLog();
+    if (typeof renderAdviceOrder === 'function') renderAdviceOrder();
+    if (typeof renderWeekPlan === 'function') renderWeekPlan();
+    notice('已把今天未完成的训练顺延到 ' + tomorrow.slice(5) + '；今天不再保留待训练内容，未写入训练记录。');
+    return true;
+  }
+  /**
+   * 清空今天：没有已保存动作时，只取消尚未保存的待训练播种/草稿（绝不写训练记录）；
+   * 已有保存动作时，经确认删除训练字段并保留步数、睡眠、饮水、用油等习惯数据，留 4 秒撤销。
+   */
+  async function clearTodayTrainingRecord() {
+    const existing = habitRowFor(activeDate);
+    const saved = exercisesFor(activeDate).filter(item => item && item.name);
+    if (!existing || !saved.length) {
+      if (typeof markSeedMuted === 'function') markSeedMuted(aiPlanStore(activeDate) || []);
+      forgetTrainingDraft();
+      setDraftState('');
+      trainingAutoFinishKey = '';
+      renderTrainingLog();
+      notice('已清除今天未保存的待训练内容，没有写入训练记录。');
+      return true;
+    }
+    if (!await askConfirm('清空今天的训练记录？只会删除训练动作、模板、时长与体感；步数、睡眠、饮水、用油等其他习惯数据会保留。', {title: '清空训练', ok: '清空', danger: true})) return false;
+    const snapshot = {...existing, ...(Array.isArray(existing.exercises)
+      ? {exercises: existing.exercises.map(item => ({...item, setDetails: Array.isArray(item.setDetails) ? item.setDetails.map(set => ({...set})) : item.setDetails}))}
+      : {})};
+    if (typeof markSeedMuted === 'function') markSeedMuted(aiPlanStore(activeDate) || []);
+    forgetTrainingDraft();
+    setDraftState('');
+    trainingAutoFinishKey = '';
+    const next = {...existing};
+    delete next.exercises; delete next.template; delete next.training;
+    delete next.durationMin; delete next.effort; delete next.effortAt;
+    try {
+      await api('/api/habits', next);
+      await loadState({quiet: true});
+      clearSessionStart();
+      renderTrainingLog();
+      showTrainingUndo(snapshot);
+      notice('已清空今天的训练记录，其他习惯数据保留。');
+      return true;
+    } catch (error) {notice(error.message, true); return false;}
+  }
   installPageHeadingStructures();
   syncActiveDateLabel();
   installTodayQuickActions();

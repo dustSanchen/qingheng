@@ -386,7 +386,7 @@
     setDraftState(rows ? '已暂存' : '');
   }
 
-  function forgetTrainingDraft() { trainingDrafts.delete(activeDate); }
+  function forgetTrainingDraft(date = activeDate) { trainingDrafts.delete(date); }
 
   function renderTrainingLog(rowsOverride = null) {
     const form = $('#training-form');
@@ -449,6 +449,7 @@
       restButton.hidden = !trainingEnabled() || exercises.length > 0;
       restButton.textContent = restMarked ? '取消休息' : '记为休息';
     }
+    const clearSaved = $('#training-clear-saved'); if (clearSaved) clearSaved.hidden = !(trainingEnabled() && exercises.length > 0);
     // 换一天时，草稿状态跟着那天走（有草稿=已暂存）；保存后会再覆盖成「✓ 已记录」。
     setDraftState(trainingDrafts.get(activeDate) ? '已暂存' : '');
   }
@@ -460,9 +461,9 @@
       .sort((a, b) => String(b.date).localeCompare(String(a.date)));
     if (!sessions.length) { notice('还没有可照抄的训练记录，先记一次。'); return; }
     const last = sessions[0];
-    renderTrainingLog(last.exercises.map(item => ({name: item.name, sets: item.sets, reps: item.reps, weight: item.weight, distanceKm: item.distanceKm, durationMin: item.durationMin})));
+    renderTrainingLog(last.exercises.map(item => ({name: item.name, sets: item.sets, reps: item.reps, weight: item.weight, distanceKm: item.distanceKm, durationMin: item.durationMin, ...(Array.isArray(item.setDetails) && item.setDetails.length ? {setDetails: item.setDetails.map(set => ({reps: number(set && set.reps), weight: number(set && set.weight), done: false}))} : {})})));
     if (typeof rememberTrainingDraft === 'function') rememberTrainingDraft();
-    notice(`已照 ${last.date.slice(5)} 的训练填好；核对实际组次后点「保存训练」。`);
+    notice(`已照 ${last.date.slice(5)} 的训练填好；核对实际组次后点「结束训练」。`);
     $('#training-form')?.scrollIntoView({block: 'start', behavior: 'smooth'});
   }
 
@@ -483,7 +484,8 @@
       }
       const setDetails = $$('[data-set-row]', row).map(set => ({
         reps: number($('[data-set="reps"]', set).value),
-        weight: number($('[data-set="weight"]', set).value)
+        weight: number($('[data-set="weight"]', set).value),
+        done: $('[data-set-done]', set)?.getAttribute('aria-pressed') === 'true'
       }));
       // 外层汇总是「顶组」口径：sets = 组数、reps = 最重那组的次数、weight = 最重组的重量。
       // 容量与基线都看 setDetails，这三个数只给旧读取路径与显示用；以前是「第一组次数 × 最大重量」。
@@ -623,7 +625,19 @@
   /** Saves the log onto the day's habit row, preserving every other field it already carries. */
   async function saveTrainingLog() {
     const form = $('#training-form'), message = $('.form-feedback', form), button = $('button[type=submit]', form);
-    const exercises = readTrainingExercises();
+    const rawExercises = readTrainingExercises();
+    // 只有实际勾选完成的组才写入训练记录：计划预填的次数/负重不是已经完成的证据；有氧以填了距离或时长为完成依据。
+    const exercises = rawExercises.map(item => {
+      if (item.cardio) return (number(item.distanceKm) > 0 || number(item.durationMin) > 0) ? item : null;
+      const doneSets = (Array.isArray(item.setDetails) ? item.setDetails : []).filter(set => set.done === true);
+      if (!doneSets.length) return null;
+      const topSet = doneSets.reduce((best, set) => {
+        if (!best) return set;
+        const kg = set.weight === null ? -1 : set.weight, bestKg = best.weight === null ? -1 : best.weight;
+        return (kg > bestKg || (kg === bestKg && (set.reps || 0) > (best.reps || 0))) ? set : best;
+      }, null);
+      return {...item, setDetails: doneSets, sets: doneSets.length, reps: topSet ? topSet.reps : null, weight: topSet ? topSet.weight : null};
+    }).filter(Boolean);
     // 力量行要求每组「次数」；负重只有配重动作才必填——自重动作（引体、俯卧撑、平板支撑…）留空即可。
     const invalid = exercises.find(item => {
       if (!item.name) return true;
@@ -656,7 +670,14 @@
       missing[0]?.focus();
       return;
     }
-    if (!exercises.length) {feedback(message, '还没有动作可保存；可以先用「清空今天的训练」。', true); return;}
+    if (!exercises.length) {
+      if (rawExercises.some(item => String(item.name || '').trim())) {
+        feedback(message, '还没有勾选任何已完成的组，不会记为训练。若今天不练，请先移除全部动作，再点「结束训练」清空今日记录。', true);
+        return;
+      }
+      await clearTodayTrainingRecord();
+      return;
+    }
     // 2026-11-17：训练也加一步核对（身体保持直存）。先把这次会存进去的内容说清，再落库。
     const setsCount = exercises.reduce((sum, item) => sum + (Array.isArray(item.setDetails) ? item.setDetails.length : (number(item.sets) || 0)), 0);
     const stats = trainingStatsOf(exercises);
@@ -920,6 +941,7 @@
       if (form && typeof uiScrollIntoView === 'function') uiScrollIntoView(form, {block: 'start'});
       notice(saved.length ? '已回显当日已保存的 ' + saved.length + ' 个健身动作，可直接修改后点「结束训练」保存。' : '当天还没有已保存的健身记录，当前显示的是待记录计划，可直接填写后保存。');
     });
+    $('#training-clear-saved')?.addEventListener('click', () => { clearTodayTrainingRecord().catch(error => notice(error.message, true)); });
     $('#training-undo-go')?.addEventListener('click', () => { undoClearTraining().catch(error => notice(error.message, true)); });
     $('#training-rest')?.addEventListener('click', async () => {
       const existing = habitRowFor(activeDate);
@@ -1133,7 +1155,7 @@
   async function applyTrainingAutoregulation(action) {
     const mode = action === 'deload' ? 'deload' : action === 'push' ? 'push' : '';
     if (!mode) {notice('当前建议无需调整今天的训练排班。'); return;}
-    const saved = exercisesFor(activeDate).filter(item => item && item.name);
+    const savedRaw = habitRowFor(activeDate)?.exercises; const saved = (Array.isArray(savedRaw) ? savedRaw : exercisesFor(activeDate)).filter(item => item && String(item.name || '').trim());
     const source = saved.length
       ? saved
       : ((typeof draftRowsFromForm === 'function' ? draftRowsFromForm() : null) || seedExercisesFromPlan(activeDate) || []).filter(item => item && item.name);
@@ -1158,7 +1180,7 @@
     const previousPlan = typeof aiPlanStore === 'function' ? aiPlanStore(activeDate) : null;
     if (saved.length) {
       const existing = habitRowFor(activeDate) || {};
-      const previousExercises = saved.map(item => ({...item}));
+      const previousExercises = saved.map(item => ({...item, setDetails: Array.isArray(item.setDetails) ? item.setDetails.map(set => ({...set})) : item.setDetails}));
       try {
         await api('/api/habits', {...existing, date: activeDate, exercises: adjusted});
         await loadState({quiet: true});

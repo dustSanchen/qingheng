@@ -378,7 +378,7 @@
   /** 本周计划整体是否存在、今天那一节是什么——休息日与「还没排」是两件事，不能混成一句话。 */
   function weekPlanToday() {
     const weekStart = planStartDate();
-    let plan = (lastWeekPlan && lastWeekPlan.days) ? lastWeekPlan : null;
+    let plan = (lastWeekPlan && lastWeekPlan.days && lastWeekPlan.startDate === weekStart) ? lastWeekPlan : null;
     if (!plan) {
       const cached = readWeekPlanCache(weekStart);
       plan = cached && cached.plan ? cached.plan : null;
@@ -702,9 +702,10 @@
   let weekVariation = 0;
   /** 这一次重排要不要播「重算完成」的动效（只在用户主动生成/换一套时置位）。 */
   let planFresh = false;
-  /** 七天窗口的起点：就是正在看的这一天，不再跳到下周一。 */
+  /** 本周安排固定从周一起算（周一 00:00 所在周），七天窗口为周一至周日。 */
   function planStartDate() {
-    return validDate(activeDate) ? activeDate : localDate();
+    const day = validDate(activeDate) ? activeDate : localDate();
+    return shiftDay(day, -weekdayIndex(day));
   }
   /**
    * 「那天该练哪一类」的唯一来源：本周安排（周计划）里当天的 template。

@@ -310,7 +310,9 @@
       draft.date=date; draft.mealType=mealType;
       // The user just confirmed it, so it is no longer a guess.
       draft.mealTime=mealTime; draft.mealTimeSource='manual';
-      const editing = draft.editingId ? (state.meals || []).find(row => row && String(row.id) === String(draft.editingId)) : null;
+      const editingFound = draft.editingId ? (state.meals || []).find(row => row && String(row.id) === String(draft.editingId)) : null;
+      // 编辑是更新已有记录：不能把首次确认用的 estimateId/draftId 再带回去（原生与演示适配器都把它当创建幂等键）。
+      const editing = editingFound ? (({estimateId, draftId, ...rest}) => rest)(editingFound) : null;
       if (draft.editingId && !editing) throw new Error('原餐食记录已不存在，请重新打开这条记录。');
       const wasEditing = !!editing;
       draft.oilGrams=snapshot.oilGrams;
@@ -357,7 +359,11 @@
   function renderDraftBox() {
     const box = $('#draft-box'); if (!box) return;
     box.hidden = !storedDrafts.length;
-    if (!storedDrafts.length) {const list = $('#draft-list'); if (list) list.replaceChildren(); return;}
+    if (!storedDrafts.length) {
+      const list = $('#draft-list'); if (list) list.replaceChildren();
+      const text = $('#draft-box-text'); if (text) text.textContent = '';
+      return;
+    }
     $('#draft-box-text').textContent = `有 ${storedDrafts.length} 份未确认的估算 · 确认前不计入当天`;
     const list = $('#draft-list');
     if (!list) return;
@@ -624,7 +630,8 @@
     if (input && !input.value) input.value = activeDate;
   }
   async function applyUndatedDate() {
-    const rows = undatedMeals(), input = $('#undated-meals-date'), value = input ? input.value : '';
+    // 补日期是更新：先去掉首次确认用的幂等键，再走原有「只改日期」的写回。
+    const rows = undatedMeals().map(({needsDate, estimateId, draftId, ...rest}) => ({...rest, needsDate})), input = $('#undated-meals-date'), value = input ? input.value : '';
     if (!rows.length) return;
     if (!validDate(value)) {notice('请先选择有效日期。', true); return;}
     const button = $('#undated-meals-apply');

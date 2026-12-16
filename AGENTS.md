@@ -35,7 +35,7 @@ node tools/aesthetic-audit.mjs
 # 入口预算审计（同动作可点入口 ≤2、每页卡片 ≤8；只报告不修改，WARN 不阻断）
 node tools/entry-budget-audit.mjs
 
-# 全量测试（13 个套件 / 2,731 条断言，必须全绿；会先跑架构体检）
+# 全量测试（13 个套件 / 2,763 条断言，必须全绿；会先跑架构体检）
 node tools/test-all.mjs
 
 # 架构边境体检（分层编号 / 领域层零 DOM / window.QH 在无 DOM 环境可执行）
@@ -114,6 +114,9 @@ adb shell dumpsys package cn.qingheng.health | Select-String 'versionName'
 - 不引入依赖 / CSS 框架 / 构建步骤。
 - 文案：不出现第三方品牌名；不写「加油」「坚持！」；不诊断、不开处方。热量区间只由目标预设与缺口上限决定，低于女 1200 / 男 1500 kcal 只提示不抬数（2026-10-30 起取消 2000 kcal 硬地板，勿加回）。
 - 单轮输出别整份读 `styles.css`；用 `grep` 定位或读 `docs/design/02-color-groups.csv`。
+- 餐食更新（编辑/收藏/补日期）按 `id` 更新，不得带回首次确认用的 `estimateId`/`draftId`；原生 `collections` 的 `estimateId` 幂等只保护创建（`creating = post && id.isEmpty()`）。
+- `exercisesFor` 必须深拷贝保留 `setDetails`/`fromPlan`/`weightApprox`/`planIndex` 等原始标记，不能只映射外层 sets×顶组重量；自调节、取消勾选对账、照上次练都依赖逐组数据。
+- 适配器的聊天/估算流必须透传 `preferences`、聊天记录日期取请求的 `date`；页面 `api()` 对 `/stream` 超时 150s（大于适配器 120s），避免慢回答被误判超时后二次计费。
 
 ## 文档索引
 

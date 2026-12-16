@@ -42,6 +42,8 @@
   let pushSettings={...pushDefaults};
   const HHMM=/^([01]\d|2[0-3]):[0-5]\d$/;
   const localDate=(date=new Date())=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+  // 问答记录落在用户正在查看/提问的那一天（请求的 date），没有有效日期才退回本机今天。
+  const logDateFor=body=>/^\d{4}-\d{2}-\d{2}$/.test(String(body?.date||''))?body.date:localDate();
 // /api/chat 与 /api/chat/stream 共用一个字段白名单。白名单漏一个字段，原生侧对应的分支就永远不生效：
 // 2026-11-07「用 AI 排今天」报错就是这么来的——focus/tier/library 全被丢掉，清单提示词从未到达模型。
 const chatNativeBody=(body,image)=>({
@@ -55,6 +57,8 @@ const chatNativeBody=(body,image)=>({
   ...(typeof body?.focus==='string'&&body.focus?{focus:body.focus}:{}),
   ...(body?.tier==='fast'?{tier:'fast'}:{}),
   ...(typeof body?.library==='string'&&body.library?{library:body.library}:{}),
+  // 长期偏好是提示词的一部分（原生 preferenceSuffix）：漏传会让问答/训练教练静默无视用户偏好。
+  ...(Array.isArray(body?.preferences)?{preferences:body.preferences.slice(0,20)}:{}),
   webSearch:body?.webSearch===true,
   ...(image?{image}:{})
 });
@@ -146,8 +150,9 @@ const chatNativeBody=(body,image)=>({
     if(deleted && method==='DELETE') {state.meals=state.meals.filter(row=>String(row.id)!==decodeURIComponent(deleted[1]));save();return {ok:true};}
     for(const key of ['measurements','meals','habits'])if(path===`/api/${key}`) {
       if(method==='GET')return copy(state[key]);
-      const previous=key==='meals'?(body.estimateId?state.meals.find(row=>row.estimateId===body.estimateId):null):state[key].find(row=>row.date===body.date);
-      if(previous) {if(key!=='meals')Object.assign(previous,body);save();return copy(previous);}
+      // 已有 id 是更新（编辑/收藏/补日期）：estimateId 只用于首次确认的幂等，不能把更新退回旧记录。
+      const previous=key==='meals'?(body.id?state.meals.find(row=>row.id===body.id):(body.estimateId?state.meals.find(row=>row.estimateId===body.estimateId):null)):state[key].find(row=>row.date===body.date);
+      if(previous) {Object.assign(previous,body);save();return copy(previous);}
       const row={...body,id:body.id || `demo-${Date.now()}-${++sequence}`};state[key].push(row);save();return copy(row);
     }
     throw new Error('此演示不支持该操作。');
@@ -370,7 +375,7 @@ const chatNativeBody=(body,image)=>({
         const config=await storageRequest('/api/settings','GET',undefined,options.signal);
         if(!hasNative() || !config.apiConfigured || body?.allowExternal!==true)throw new Error('外部模型估算需要 APK、已配置的 API 与本次外发同意。');
         if(body?.image && (!config.visionEnabled || !config.visionModel))throw new Error('照片需要已启用的视觉模型：请到「我的 → 模型连接」为所选服务商填写并启用支持图片的模型。');
-        const started=await nativeRequest('/api/estimate/stream','POST',{text:body?.text||'',allowExternal:true,anchors:typeof body?.anchors==='string'?body.anchors:'',...(body?.image?{image:body.image}:{})},options.signal);
+        const started=await nativeRequest('/api/estimate/stream','POST',{text:body?.text||'',allowExternal:true,anchors:typeof body?.anchors==='string'?body.anchors:'',...(Array.isArray(body?.preferences)?{preferences:body.preferences.slice(0,20)}:{}),...(body?.image?{image:body.image}:{})},options.signal);
         const streamId=started?.streamId;
         if(!streamId)throw new Error('流式估算未能启动，请重试。');
         const final=await new Promise((resolve,reject)=>{
@@ -471,7 +476,7 @@ const chatNativeBody=(body,image)=>({
         });
         // The save happens here, exactly like the buffered route, so streaming never loses a record.
         // logToHistory:false 的调用（AI 排今天、训练问答）是工具，不是问答，不能塞进问答历史。
-        if(body?.logToHistory!==false) await storageRequest('/api/chatlog','POST',{entry:{date:localDate(),question:image?`［含照片］${question}`.slice(0,2000):question,answer:String(final?.reply||''),sources:final?.webSearch?.sources||[]}}).catch(()=>undefined);
+        if(body?.logToHistory!==false) await storageRequest('/api/chatlog','POST',{entry:{date:logDateFor(body),question:image?`［含照片］${question}`.slice(0,2000):question,answer:String(final?.reply||''),sources:final?.webSearch?.sources||[]}}).catch(()=>undefined);
         return response(final);
       }
       if(path==='/api/chat') {
@@ -486,7 +491,7 @@ const chatNativeBody=(body,image)=>({
         const reply=await nativeRequest(path,method,chatNativeBody(body,image),options.signal);
         // Machine-internal calls (AI plan, training advice) pass logToHistory:false, so the Q&A
         // history keeps holding only questions the user actually asked in the chat view.
-        if(body?.logToHistory!==false) await storageRequest('/api/chatlog','POST',{entry:{date:localDate(),question:image?`［含照片］${question}`.slice(0,2000):question,answer:String(reply?.reply||''),sources:reply?.sources||[]}}).catch(()=>undefined);
+        if(body?.logToHistory!==false) await storageRequest('/api/chatlog','POST',{entry:{date:logDateFor(body),question:image?`［含照片］${question}`.slice(0,2000):question,answer:String(reply?.reply||''),sources:reply?.sources||[]}}).catch(()=>undefined);
         return response(reply);
       }
       if(path==='/api/export-markdown') return response(await markdownExport());

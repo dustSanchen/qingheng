@@ -403,7 +403,8 @@
   async function api(path, body, method) {
     const controller = new AbortController();
     if (typeof recordAiEgress === 'function') recordAiEgress(path, body);
-    const timer = setTimeout(() => controller.abort(), 90000);
+    // 流式接口由适配器自己等 120 秒（超时会清理回调）；页面层若仍按 90 秒中止，会误判超时并再发一次付费请求。
+    const timer = setTimeout(() => controller.abort(), /\/stream$/.test(String(path)) ? 150000 : 90000);
     try {
       const response = await fetch(path, {method:method || (body === undefined ? 'GET' : 'POST'), headers:body === undefined ? {'Accept':'application/json'} : {'Accept':'application/json','Content-Type':'application/json'}, body:body === undefined ? undefined : JSON.stringify(body), cache:'no-store', signal:controller.signal});
       let data = null;
@@ -616,6 +617,8 @@
   };
   async function toggleFavorite(kind, record) {
     const next = {...record, favorite: record.favorite !== true};
+    // 更新已有餐食时不能带首次确认用的 estimateId：原生把它当幂等键，会把整条更新静默退回旧记录。
+    if (kind !== 'chat') {delete next.estimateId; delete next.draftId;}
     try {
       await api(kind === 'chat' ? '/api/chats' : '/api/meals', next);
       await loadState({quiet: true});
@@ -3073,10 +3076,11 @@ function applyTrainingVisibility() {
             if (Number.isFinite(reps) && Number.isFinite(kg) && reps > 0 && kg > 0) lastVolume += reps * kg;
           }
         } else {
-          const sets = Math.max(1, Math.round(Number(item.sets) || 1));
+          // 与 trainingStatsOf 同口径：只有 sets>0 才计组数；有氧/缺组次的行不能按 1 组抬高「最近一次训练」。
+          const sets = Math.max(0, Math.round(Number(item.sets) || 0));
           const reps = Number(item.reps), kg = Number(item.weight);
           lastSets += sets;
-          if (Number.isFinite(reps) && Number.isFinite(kg) && reps > 0 && kg > 0) lastVolume += reps * kg * sets;
+          if (sets > 0 && Number.isFinite(reps) && Number.isFinite(kg) && reps > 0 && kg > 0) lastVolume += reps * kg * sets;
         }
       }
     }
@@ -5833,7 +5837,9 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       draft.date=date; draft.mealType=mealType;
       // The user just confirmed it, so it is no longer a guess.
       draft.mealTime=mealTime; draft.mealTimeSource='manual';
-      const editing = draft.editingId ? (state.meals || []).find(row => row && String(row.id) === String(draft.editingId)) : null;
+      const editingFound = draft.editingId ? (state.meals || []).find(row => row && String(row.id) === String(draft.editingId)) : null;
+      // 编辑是更新已有记录：不能把首次确认用的 estimateId/draftId 再带回去（原生与演示适配器都把它当创建幂等键）。
+      const editing = editingFound ? (({estimateId, draftId, ...rest}) => rest)(editingFound) : null;
       if (draft.editingId && !editing) throw new Error('原餐食记录已不存在，请重新打开这条记录。');
       const wasEditing = !!editing;
       draft.oilGrams=snapshot.oilGrams;
@@ -5880,7 +5886,11 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   function renderDraftBox() {
     const box = $('#draft-box'); if (!box) return;
     box.hidden = !storedDrafts.length;
-    if (!storedDrafts.length) {const list = $('#draft-list'); if (list) list.replaceChildren(); return;}
+    if (!storedDrafts.length) {
+      const list = $('#draft-list'); if (list) list.replaceChildren();
+      const text = $('#draft-box-text'); if (text) text.textContent = '';
+      return;
+    }
     $('#draft-box-text').textContent = `有 ${storedDrafts.length} 份未确认的估算 · 确认前不计入当天`;
     const list = $('#draft-list');
     if (!list) return;
@@ -6147,7 +6157,8 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     if (input && !input.value) input.value = activeDate;
   }
   async function applyUndatedDate() {
-    const rows = undatedMeals(), input = $('#undated-meals-date'), value = input ? input.value : '';
+    // 补日期是更新：先去掉首次确认用的幂等键，再走原有「只改日期」的写回。
+    const rows = undatedMeals().map(({needsDate, estimateId, draftId, ...rest}) => ({...rest, needsDate})), input = $('#undated-meals-date'), value = input ? input.value : '';
     if (!rows.length) return;
     if (!validDate(value)) {notice('请先选择有效日期。', true); return;}
     const button = $('#undated-meals-apply');
@@ -7585,12 +7596,22 @@ const values = points.length<=7 ? points.map((item,i) => {
   function exercisesFor(date) {
     const row = habitRowFor(date);
     const list = Array.isArray(row?.exercises) ? row.exercises : [];
-    return list.map(item => ({
-      id: item && item.id ? String(item.id) : '',
-      name: String(item?.name ?? '').slice(0, 60),
-      sets: number(item?.sets), reps: number(item?.reps), weight: number(item?.weight),
-      distanceKm: number(item?.distanceKm), durationMin: number(item?.durationMin)
-    })).filter(item => item.name || item.sets !== null || item.reps !== null || item.weight !== null);
+    return list.map(item => {
+      const out = {
+        id: item && item.id ? String(item.id) : '',
+        name: String(item?.name ?? '').slice(0, 60),
+        sets: number(item?.sets), reps: number(item?.reps), weight: number(item?.weight),
+        distanceKm: number(item?.distanceKm), durationMin: number(item?.durationMin)
+      };
+      // 展示/回显/清单对账都需要原始逐组数据与来源标记：只留外层三字段会把金字塔组拍平成
+      // 「3 组 × 顶组次数 × 顶组重量」，也会让「没动过可撤回」的判断永远落空。这里只做深拷贝，不改真值。
+      if (item && item.fromPlan === true) out.fromPlan = true;
+      if (item && item.cardio === true) out.cardio = true;
+      if (item && item.weightApprox === true) out.weightApprox = true;
+      if (item && item.planIndex !== undefined && item.planIndex !== null) out.planIndex = item.planIndex;
+      if (item && Array.isArray(item.setDetails)) out.setDetails = item.setDetails.map(set => set && typeof set === 'object' ? {...set} : set);
+      return out;
+    }).filter(item => item.name || item.sets !== null || item.reps !== null || item.weight !== null);
   }
 
   /**
@@ -9274,7 +9295,7 @@ const values = points.length<=7 ? points.map((item,i) => {
   /** 本周计划整体是否存在、今天那一节是什么——休息日与「还没排」是两件事，不能混成一句话。 */
   function weekPlanToday() {
     const weekStart = planStartDate();
-    let plan = (lastWeekPlan && lastWeekPlan.days) ? lastWeekPlan : null;
+    let plan = (lastWeekPlan && lastWeekPlan.days && lastWeekPlan.startDate === weekStart) ? lastWeekPlan : null;
     if (!plan) {
       const cached = readWeekPlanCache(weekStart);
       plan = cached && cached.plan ? cached.plan : null;
@@ -9598,9 +9619,10 @@ const values = points.length<=7 ? points.map((item,i) => {
   let weekVariation = 0;
   /** 这一次重排要不要播「重算完成」的动效（只在用户主动生成/换一套时置位）。 */
   let planFresh = false;
-  /** 七天窗口的起点：就是正在看的这一天，不再跳到下周一。 */
+  /** 本周安排固定从周一起算（周一 00:00 所在周），七天窗口为周一至周日。 */
   function planStartDate() {
-    return validDate(activeDate) ? activeDate : localDate();
+    const day = validDate(activeDate) ? activeDate : localDate();
+    return shiftDay(day, -weekdayIndex(day));
   }
   /**
    * 「那天该练哪一类」的唯一来源：本周安排（周计划）里当天的 template。
@@ -11045,7 +11067,7 @@ function metricIcon(label) {
     setDraftState(rows ? '已暂存' : '');
   }
 
-  function forgetTrainingDraft() { trainingDrafts.delete(activeDate); }
+  function forgetTrainingDraft(date = activeDate) { trainingDrafts.delete(date); }
 
   function renderTrainingLog(rowsOverride = null) {
     const form = $('#training-form');
@@ -11108,6 +11130,7 @@ function metricIcon(label) {
       restButton.hidden = !trainingEnabled() || exercises.length > 0;
       restButton.textContent = restMarked ? '取消休息' : '记为休息';
     }
+    const clearSaved = $('#training-clear-saved'); if (clearSaved) clearSaved.hidden = !(trainingEnabled() && exercises.length > 0);
     // 换一天时，草稿状态跟着那天走（有草稿=已暂存）；保存后会再覆盖成「✓ 已记录」。
     setDraftState(trainingDrafts.get(activeDate) ? '已暂存' : '');
   }
@@ -11119,9 +11142,9 @@ function metricIcon(label) {
       .sort((a, b) => String(b.date).localeCompare(String(a.date)));
     if (!sessions.length) { notice('还没有可照抄的训练记录，先记一次。'); return; }
     const last = sessions[0];
-    renderTrainingLog(last.exercises.map(item => ({name: item.name, sets: item.sets, reps: item.reps, weight: item.weight, distanceKm: item.distanceKm, durationMin: item.durationMin})));
+    renderTrainingLog(last.exercises.map(item => ({name: item.name, sets: item.sets, reps: item.reps, weight: item.weight, distanceKm: item.distanceKm, durationMin: item.durationMin, ...(Array.isArray(item.setDetails) && item.setDetails.length ? {setDetails: item.setDetails.map(set => ({reps: number(set && set.reps), weight: number(set && set.weight), done: false}))} : {})})));
     if (typeof rememberTrainingDraft === 'function') rememberTrainingDraft();
-    notice(`已照 ${last.date.slice(5)} 的训练填好；核对实际组次后点「保存训练」。`);
+    notice(`已照 ${last.date.slice(5)} 的训练填好；核对实际组次后点「结束训练」。`);
     $('#training-form')?.scrollIntoView({block: 'start', behavior: 'smooth'});
   }
 
@@ -11142,7 +11165,8 @@ function metricIcon(label) {
       }
       const setDetails = $$('[data-set-row]', row).map(set => ({
         reps: number($('[data-set="reps"]', set).value),
-        weight: number($('[data-set="weight"]', set).value)
+        weight: number($('[data-set="weight"]', set).value),
+        done: $('[data-set-done]', set)?.getAttribute('aria-pressed') === 'true'
       }));
       // 外层汇总是「顶组」口径：sets = 组数、reps = 最重那组的次数、weight = 最重组的重量。
       // 容量与基线都看 setDetails，这三个数只给旧读取路径与显示用；以前是「第一组次数 × 最大重量」。
@@ -11282,7 +11306,19 @@ function metricIcon(label) {
   /** Saves the log onto the day's habit row, preserving every other field it already carries. */
   async function saveTrainingLog() {
     const form = $('#training-form'), message = $('.form-feedback', form), button = $('button[type=submit]', form);
-    const exercises = readTrainingExercises();
+    const rawExercises = readTrainingExercises();
+    // 只有实际勾选完成的组才写入训练记录：计划预填的次数/负重不是已经完成的证据；有氧以填了距离或时长为完成依据。
+    const exercises = rawExercises.map(item => {
+      if (item.cardio) return (number(item.distanceKm) > 0 || number(item.durationMin) > 0) ? item : null;
+      const doneSets = (Array.isArray(item.setDetails) ? item.setDetails : []).filter(set => set.done === true);
+      if (!doneSets.length) return null;
+      const topSet = doneSets.reduce((best, set) => {
+        if (!best) return set;
+        const kg = set.weight === null ? -1 : set.weight, bestKg = best.weight === null ? -1 : best.weight;
+        return (kg > bestKg || (kg === bestKg && (set.reps || 0) > (best.reps || 0))) ? set : best;
+      }, null);
+      return {...item, setDetails: doneSets, sets: doneSets.length, reps: topSet ? topSet.reps : null, weight: topSet ? topSet.weight : null};
+    }).filter(Boolean);
     // 力量行要求每组「次数」；负重只有配重动作才必填——自重动作（引体、俯卧撑、平板支撑…）留空即可。
     const invalid = exercises.find(item => {
       if (!item.name) return true;
@@ -11315,7 +11351,14 @@ function metricIcon(label) {
       missing[0]?.focus();
       return;
     }
-    if (!exercises.length) {feedback(message, '还没有动作可保存；可以先用「清空今天的训练」。', true); return;}
+    if (!exercises.length) {
+      if (rawExercises.some(item => String(item.name || '').trim())) {
+        feedback(message, '还没有勾选任何已完成的组，不会记为训练。若今天不练，请先移除全部动作，再点「结束训练」清空今日记录。', true);
+        return;
+      }
+      await clearTodayTrainingRecord();
+      return;
+    }
     // 2026-11-17：训练也加一步核对（身体保持直存）。先把这次会存进去的内容说清，再落库。
     const setsCount = exercises.reduce((sum, item) => sum + (Array.isArray(item.setDetails) ? item.setDetails.length : (number(item.sets) || 0)), 0);
     const stats = trainingStatsOf(exercises);
@@ -11579,6 +11622,7 @@ function metricIcon(label) {
       if (form && typeof uiScrollIntoView === 'function') uiScrollIntoView(form, {block: 'start'});
       notice(saved.length ? '已回显当日已保存的 ' + saved.length + ' 个健身动作，可直接修改后点「结束训练」保存。' : '当天还没有已保存的健身记录，当前显示的是待记录计划，可直接填写后保存。');
     });
+    $('#training-clear-saved')?.addEventListener('click', () => { clearTodayTrainingRecord().catch(error => notice(error.message, true)); });
     $('#training-undo-go')?.addEventListener('click', () => { undoClearTraining().catch(error => notice(error.message, true)); });
     $('#training-rest')?.addEventListener('click', async () => {
       const existing = habitRowFor(activeDate);
@@ -11792,7 +11836,7 @@ function metricIcon(label) {
   async function applyTrainingAutoregulation(action) {
     const mode = action === 'deload' ? 'deload' : action === 'push' ? 'push' : '';
     if (!mode) {notice('当前建议无需调整今天的训练排班。'); return;}
-    const saved = exercisesFor(activeDate).filter(item => item && item.name);
+    const savedRaw = habitRowFor(activeDate)?.exercises; const saved = (Array.isArray(savedRaw) ? savedRaw : exercisesFor(activeDate)).filter(item => item && String(item.name || '').trim());
     const source = saved.length
       ? saved
       : ((typeof draftRowsFromForm === 'function' ? draftRowsFromForm() : null) || seedExercisesFromPlan(activeDate) || []).filter(item => item && item.name);
@@ -11817,7 +11861,7 @@ function metricIcon(label) {
     const previousPlan = typeof aiPlanStore === 'function' ? aiPlanStore(activeDate) : null;
     if (saved.length) {
       const existing = habitRowFor(activeDate) || {};
-      const previousExercises = saved.map(item => ({...item}));
+      const previousExercises = saved.map(item => ({...item, setDetails: Array.isArray(item.setDetails) ? item.setDetails.map(set => ({...set})) : item.setDetails}));
       try {
         await api('/api/habits', {...existing, date: activeDate, exercises: adjusted});
         await loadState({quiet: true});
@@ -13007,6 +13051,130 @@ feedback(message,'数据已导入。'+report);
     if (bar) bar.hidden = true;
     loadState({quiet: false}).catch(() => showRenderError(new Error('重新加载失败，请确认应用仍在前台')));
   });
+  /**
+   * 把今天尚未完成的待训练安排移到明天：
+   * - 只动排班/待办，不写 habits，不把勾选前的预填行保存成训练记录；
+   * - 今天已保存过训练（或 AI 清单里已有完成项）时拒绝整体顺延，保护真实记录；
+   * - 同步改周一至周日缓存里的本周安排：删掉今天那一节，把动作并入明天（同名不重复），
+   *   AI 清单也一并迁移，今天清空后不会又被周计划播种回来。
+   */
+  function postponeTodayTraining() {
+    const today = validDate(activeDate) ? activeDate : localDate();
+    const tomorrow = shiftDay(today, 1);
+    const savedToday = typeof exercisesFor === 'function' ? exercisesFor(today).filter(item => item && item.name) : [];
+    if (savedToday.length) {
+      notice('今天已有训练记录，不能整体顺延；请先在训练日志里处理已记录的动作。', true);
+      return false;
+    }
+    const aiToday = (typeof aiPlanStore === 'function' ? aiPlanStore(today) : null) || [];
+    if (aiToday.some(item => item && item.done === true)) {
+      notice('今天的清单已有完成项，不能整体顺延；未完成项可单独调整。', true);
+      return false;
+    }
+    const savedTomorrow = typeof exercisesFor === 'function' ? exercisesFor(tomorrow).filter(item => item && item.name) : [];
+    if (savedTomorrow.length) {
+      notice('明天已有训练记录，未自动顺延；请先核对明天的安排。', true);
+      return false;
+    }
+    const weekKey = planStartDate();
+    const cache = readWeekPlanCache(weekKey);
+    let plan = null;
+    try { plan = cache && cache.plan ? JSON.parse(JSON.stringify(cache.plan)) : null; } catch { plan = null; }
+    const weekToday = plan && Array.isArray(plan.days) ? plan.days.find(day => day && day.date === today) : null;
+    const weekMoved = weekToday && Array.isArray(weekToday.exercises) ? weekToday.exercises.filter(item => item && String(item.name || '').trim()) : [];
+    const aiPending = aiToday.filter(item => item && String(item.name || '').trim() && item.done !== true);
+    const movedFromAI = aiPending.length > 0;
+    const moved = movedFromAI ? aiPending.map(item => ({...item, done: false})) : weekMoved.map(item => ({...item, done: false}));
+    if (!moved.length) {
+      notice('今天没有可顺延的待训练内容。', true);
+      return false;
+    }
+    if (plan && Array.isArray(plan.days)) {
+      const movedForPlan = moved.map(item => {
+        const clean = {...item};
+        delete clean.done; delete clean.fromPlan; delete clean.planIndex;
+        return clean;
+      });
+      const existingTomorrow = plan.days.find(day => day && day.date === tomorrow) || null;
+      plan.days = plan.days.filter(day => day && day.date !== today);
+      if (existingTomorrow) {
+        const current = Array.isArray(existingTomorrow.exercises) ? existingTomorrow.exercises : [];
+        const have = new Set(current.map(item => String(item && item.name || '').trim()));
+        const additions = movedForPlan.filter(item => item.name && !have.has(item.name));
+        existingTomorrow.exercises = [...current, ...additions];
+        if (existingTomorrow.template === 'cardio' && additions.some(item => !item.cardio)) {
+          existingTomorrow.template = (weekToday && weekToday.template) || (typeof dominantTemplateFor === 'function' ? dominantTemplateFor(additions.map(item => item.name)) : '') || 'other';
+        }
+        existingTomorrow.weeklySets = {...(existingTomorrow.weeklySets || {cap: plan.days[0]?.weeklySets?.cap || null}),
+          total: existingTomorrow.exercises.reduce((sum, item) => sum + (Number(item && item.sets) || 0), 0)};
+      } else {
+        const names = movedForPlan.map(item => item.name);
+        const template = (weekToday && weekToday.template) || (typeof dominantTemplateFor === 'function' ? dominantTemplateFor(names) : '') || 'other';
+        const cap = (weekToday && weekToday.weeklySets && weekToday.weeklySets.cap) || (plan.days[0] && plan.days[0].weeklySets && plan.days[0].weeklySets.cap) || null;
+        plan.days.push({
+          date: tomorrow, template, light: false, deload: plan.deload === true, suggested: false,
+          exercises: movedForPlan,
+          prescription: (weekToday && weekToday.prescription) || plan.prescription || {reps: [8, 12], rir: [2, 3]},
+          weeklySets: {cap, total: movedForPlan.reduce((sum, item) => sum + (Number(item.sets) || 0), 0)}
+        });
+      }
+      plan.days.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      if (cache) writeWeekPlanCache(weekKey, {...cache, plan, savedAt: Date.now()});
+      lastWeekPlan = plan;
+    }
+    if (typeof aiPlanStore === 'function') {
+      const existingAI = aiPlanStore(tomorrow) || [];
+      const haveAI = new Set(existingAI.map(item => String(item && item.name || '').trim()));
+      const additionsAI = moved.filter(item => item.name && !haveAI.has(item.name)).map(item => ({...item, done: false}));
+      aiPlanStore(tomorrow, [...existingAI, ...additionsAI]);
+      aiPlanStore(today, []);
+    }
+    if (typeof forgetTrainingDraft === 'function') forgetTrainingDraft(today);
+    if (typeof clearSeedMuted === 'function') { clearSeedMuted(today); clearSeedMuted(tomorrow); }
+    if (typeof renderAiPlan === 'function') renderAiPlan();
+    if (typeof renderTrainingLog === 'function') renderTrainingLog();
+    if (typeof renderAdviceOrder === 'function') renderAdviceOrder();
+    if (typeof renderWeekPlan === 'function') renderWeekPlan();
+    notice('已把今天未完成的训练顺延到 ' + tomorrow.slice(5) + '；今天不再保留待训练内容，未写入训练记录。');
+    return true;
+  }
+  /**
+   * 清空今天：没有已保存动作时，只取消尚未保存的待训练播种/草稿（绝不写训练记录）；
+   * 已有保存动作时，经确认删除训练字段并保留步数、睡眠、饮水、用油等习惯数据，留 4 秒撤销。
+   */
+  async function clearTodayTrainingRecord() {
+    const existing = habitRowFor(activeDate);
+    const saved = exercisesFor(activeDate).filter(item => item && item.name);
+    if (!existing || !saved.length) {
+      if (typeof markSeedMuted === 'function') markSeedMuted(aiPlanStore(activeDate) || []);
+      forgetTrainingDraft();
+      setDraftState('');
+      trainingAutoFinishKey = '';
+      renderTrainingLog();
+      notice('已清除今天未保存的待训练内容，没有写入训练记录。');
+      return true;
+    }
+    if (!await askConfirm('清空今天的训练记录？只会删除训练动作、模板、时长与体感；步数、睡眠、饮水、用油等其他习惯数据会保留。', {title: '清空训练', ok: '清空', danger: true})) return false;
+    const snapshot = {...existing, ...(Array.isArray(existing.exercises)
+      ? {exercises: existing.exercises.map(item => ({...item, setDetails: Array.isArray(item.setDetails) ? item.setDetails.map(set => ({...set})) : item.setDetails}))}
+      : {})};
+    if (typeof markSeedMuted === 'function') markSeedMuted(aiPlanStore(activeDate) || []);
+    forgetTrainingDraft();
+    setDraftState('');
+    trainingAutoFinishKey = '';
+    const next = {...existing};
+    delete next.exercises; delete next.template; delete next.training;
+    delete next.durationMin; delete next.effort; delete next.effortAt;
+    try {
+      await api('/api/habits', next);
+      await loadState({quiet: true});
+      clearSessionStart();
+      renderTrainingLog();
+      showTrainingUndo(snapshot);
+      notice('已清空今天的训练记录，其他习惯数据保留。');
+      return true;
+    } catch (error) {notice(error.message, true); return false;}
+  }
   installPageHeadingStructures();
   syncActiveDateLabel();
   installTodayQuickActions();
@@ -13258,7 +13426,7 @@ feedback(message,'数据已导入。'+report);
     node.textContent = '正在整理本次将发送的数据…';
     try {
       const payload = {date, kind};
-      if (kind === 'advice') payload.preferences = readPreferences();
+      payload.preferences = readPreferences();
       const data = await api('/api/context-preview', payload);
       node.textContent = `【系统提示词】\n${data?.system || ''}\n\n【本次数据】\n${JSON.stringify(data?.user ?? null, null, 2)}`;
       node.dataset.loaded = date;
@@ -14037,7 +14205,15 @@ feedback(message,'数据已导入。'+report);
       ask.setAttribute("aria-label", hasPlan ? "让 AI 重新排今天的动作顺序" : "让 AI 排今天的动作顺序");
     }
     const postpone = $("#ai-plan-postpone");
-    if (postpone) postpone.hidden = !hasPlan;
+    if (postpone) {
+      const savedToday = typeof exercisesFor === "function" ? exercisesFor(activeDate) : [];
+      const week = typeof cachedWeekPlan === "function" ? cachedWeekPlan() : null;
+      const weekDay = week && Array.isArray(week.days) ? week.days.find(day => day && day.date === activeDate) : null;
+      const hasPendingAI = plan.some(item => item && item.done !== true);
+      const hasDoneAI = plan.some(item => item && item.done === true);
+      const hasPendingWeek = !!(weekDay && Array.isArray(weekDay.exercises) && weekDay.exercises.length);
+      postpone.hidden = savedToday.length > 0 || hasDoneAI || !(hasPendingAI || hasPendingWeek);
+    }
   }
   /** 兼容入口：清单数据一变就同步控件（名字沿用，调用点与断言都还认它）。 */
   function renderAiPlan() {
@@ -14384,16 +14560,7 @@ feedback(message,'数据已导入。'+report);
     if (postpone && !postpone.dataset.wired) {
       postpone.dataset.wired = "1";
       postpone.addEventListener("click", () => {
-        const plan = aiPlanStore(activeDate) || [];
-        if (!plan.length) return;
-        const tomorrow = shiftDay(activeDate, 1);
-        aiPlanStore(tomorrow, plan.map(item => ({...item, done: false})));
-        aiPlanStore(activeDate, []);
-        renderAiPlan();
-        // 顺延后执行区还挂着已经顺延走的动作：表单与今日清单都要立刻重绘，否则今天仍能照着练。
-        if (typeof renderTrainingLog === "function") renderTrainingLog();
-        if (typeof renderAdviceOrder === "function") renderAdviceOrder();
-        notice("已把这份清单顺延到 " + tomorrow.slice(5) + "，今天不再安排。");
+        if (typeof postponeTodayTraining === "function") postponeTodayTraining();
       });
     }
     renderAiPlan();
@@ -14526,7 +14693,7 @@ feedback(message,'数据已导入。'+report);
         const reply = String(data && data.reply || '').trim();
         if (!reply) throw new Error('模型没有返回可读的回答，请重试。');
         const parsedAdvice = parseTrainingStructuredReply(reply);
-        const prose = parsedAdvice.prose || reply.replace(TRAINING_JSON_MARKER, '').trim();
+        const prose = parsedAdvice.prose || (parsedAdvice.actions.length ? '已按今天的训练给出下面的排班，核对后可替换今天的训练。' : reply.replace(TRAINING_JSON_MARKER, '').trim());
         lastTrainingActions = parsedAdvice.actions;
         lastTrainingActionsDate = adviceDate;
         if (answerBox) {
@@ -14648,11 +14815,12 @@ feedback(message,'数据已导入。'+report);
       if (name.length < 2 || seen.has(name)) continue;
       seen.add(name);
       const rawDuration = Number(row.durationMin), rawDistance = Number(row.distanceKm);
+      // 有氧判定只认显式 cardio、有氧动作名，或「没有组次/负重却只给了时长/距离」的行；
+      // 力量动作即使带了 durationMin（总耗时/休息）也不能因此丢掉组次、被改写成有氧。
+      const strengthDose = Number(trainingFirstInt(row.sets) || 0) > 0 || Number(trainingFirstInt(row.reps) || 0) > 0 || Number(row.weight) > 0;
       const cardio = row.cardio === true
         || (typeof isCardioName === 'function' && isCardioName(name))
-        || (Number.isFinite(rawDuration) && rawDuration > 0)
-        || (Number.isFinite(rawDistance) && rawDistance > 0)
-        || (typeof isCardioName === 'function' && isCardioName(name) === false && Number.isFinite(rawDuration) && rawDuration > 0);
+        || (!strengthDose && ((Number.isFinite(rawDuration) && rawDuration > 0) || (Number.isFinite(rawDistance) && rawDistance > 0)));
       if (cardio) {
         const duration = Number.isFinite(rawDuration) && rawDuration > 0 ? Math.min(300, Math.max(1, Math.round(rawDuration))) : null;
         const distance = Number.isFinite(rawDistance) && rawDistance > 0 ? Math.min(200, Math.round(rawDistance * 100) / 100) : null;
@@ -14700,7 +14868,8 @@ feedback(message,'数据已导入。'+report);
         rows = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.actions) ? parsed.actions : []);
       } catch {}
     }
-    return {prose: prose || text, rows};
+    // 模型只回了结构化块、没有正文时，prose 必须保持为空：不能把标记和原始 JSON 当正文展示/存库。
+    return {prose: prose || (rows.length ? '' : text), rows};
   }
   /** Structured actions first; only fall back to legacy prose parsing when the model omitted/garbled the JSON block. */
   function parseTrainingStructuredReply(raw) {

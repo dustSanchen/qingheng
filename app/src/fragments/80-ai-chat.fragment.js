@@ -54,7 +54,7 @@
     node.textContent = '正在整理本次将发送的数据…';
     try {
       const payload = {date, kind};
-      if (kind === 'advice') payload.preferences = readPreferences();
+      payload.preferences = readPreferences();
       const data = await api('/api/context-preview', payload);
       node.textContent = `【系统提示词】\n${data?.system || ''}\n\n【本次数据】\n${JSON.stringify(data?.user ?? null, null, 2)}`;
       node.dataset.loaded = date;
@@ -833,7 +833,15 @@
       ask.setAttribute("aria-label", hasPlan ? "让 AI 重新排今天的动作顺序" : "让 AI 排今天的动作顺序");
     }
     const postpone = $("#ai-plan-postpone");
-    if (postpone) postpone.hidden = !hasPlan;
+    if (postpone) {
+      const savedToday = typeof exercisesFor === "function" ? exercisesFor(activeDate) : [];
+      const week = typeof cachedWeekPlan === "function" ? cachedWeekPlan() : null;
+      const weekDay = week && Array.isArray(week.days) ? week.days.find(day => day && day.date === activeDate) : null;
+      const hasPendingAI = plan.some(item => item && item.done !== true);
+      const hasDoneAI = plan.some(item => item && item.done === true);
+      const hasPendingWeek = !!(weekDay && Array.isArray(weekDay.exercises) && weekDay.exercises.length);
+      postpone.hidden = savedToday.length > 0 || hasDoneAI || !(hasPendingAI || hasPendingWeek);
+    }
   }
   /** 兼容入口：清单数据一变就同步控件（名字沿用，调用点与断言都还认它）。 */
   function renderAiPlan() {
@@ -1180,16 +1188,7 @@
     if (postpone && !postpone.dataset.wired) {
       postpone.dataset.wired = "1";
       postpone.addEventListener("click", () => {
-        const plan = aiPlanStore(activeDate) || [];
-        if (!plan.length) return;
-        const tomorrow = shiftDay(activeDate, 1);
-        aiPlanStore(tomorrow, plan.map(item => ({...item, done: false})));
-        aiPlanStore(activeDate, []);
-        renderAiPlan();
-        // 顺延后执行区还挂着已经顺延走的动作：表单与今日清单都要立刻重绘，否则今天仍能照着练。
-        if (typeof renderTrainingLog === "function") renderTrainingLog();
-        if (typeof renderAdviceOrder === "function") renderAdviceOrder();
-        notice("已把这份清单顺延到 " + tomorrow.slice(5) + "，今天不再安排。");
+        if (typeof postponeTodayTraining === "function") postponeTodayTraining();
       });
     }
     renderAiPlan();
@@ -1322,7 +1321,7 @@
         const reply = String(data && data.reply || '').trim();
         if (!reply) throw new Error('模型没有返回可读的回答，请重试。');
         const parsedAdvice = parseTrainingStructuredReply(reply);
-        const prose = parsedAdvice.prose || reply.replace(TRAINING_JSON_MARKER, '').trim();
+        const prose = parsedAdvice.prose || (parsedAdvice.actions.length ? '已按今天的训练给出下面的排班，核对后可替换今天的训练。' : reply.replace(TRAINING_JSON_MARKER, '').trim());
         lastTrainingActions = parsedAdvice.actions;
         lastTrainingActionsDate = adviceDate;
         if (answerBox) {

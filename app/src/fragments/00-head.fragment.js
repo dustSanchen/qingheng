@@ -403,7 +403,8 @@
   async function api(path, body, method) {
     const controller = new AbortController();
     if (typeof recordAiEgress === 'function') recordAiEgress(path, body);
-    const timer = setTimeout(() => controller.abort(), 90000);
+    // 流式接口由适配器自己等 120 秒（超时会清理回调）；页面层若仍按 90 秒中止，会误判超时并再发一次付费请求。
+    const timer = setTimeout(() => controller.abort(), /\/stream$/.test(String(path)) ? 150000 : 90000);
     try {
       const response = await fetch(path, {method:method || (body === undefined ? 'GET' : 'POST'), headers:body === undefined ? {'Accept':'application/json'} : {'Accept':'application/json','Content-Type':'application/json'}, body:body === undefined ? undefined : JSON.stringify(body), cache:'no-store', signal:controller.signal});
       let data = null;
@@ -616,6 +617,8 @@
   };
   async function toggleFavorite(kind, record) {
     const next = {...record, favorite: record.favorite !== true};
+    // 更新已有餐食时不能带首次确认用的 estimateId：原生把它当幂等键，会把整条更新静默退回旧记录。
+    if (kind !== 'chat') {delete next.estimateId; delete next.draftId;}
     try {
       await api(kind === 'chat' ? '/api/chats' : '/api/meals', next);
       await loadState({quiet: true});

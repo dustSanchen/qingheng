@@ -31,10 +31,11 @@
             if (Number.isFinite(reps) && Number.isFinite(kg) && reps > 0 && kg > 0) lastVolume += reps * kg;
           }
         } else {
-          const sets = Math.max(1, Math.round(Number(item.sets) || 1));
+          // 与 trainingStatsOf 同口径：只有 sets>0 才计组数；有氧/缺组次的行不能按 1 组抬高「最近一次训练」。
+          const sets = Math.max(0, Math.round(Number(item.sets) || 0));
           const reps = Number(item.reps), kg = Number(item.weight);
           lastSets += sets;
-          if (Number.isFinite(reps) && Number.isFinite(kg) && reps > 0 && kg > 0) lastVolume += reps * kg * sets;
+          if (sets > 0 && Number.isFinite(reps) && Number.isFinite(kg) && reps > 0 && kg > 0) lastVolume += reps * kg * sets;
         }
       }
     }

@@ -1979,7 +1979,10 @@ import java.util.concurrent.Executors;
             if (path.startsWith(base + "/")) id = path.substring(base.length() + 1);
             if (id.length() > 128) throw fail("记录 id 过长");
             String draftId = b.optString("estimateId", b.optString("draftId", ""));
-            if (post && collection.equals("meals") && !draftId.isEmpty()) {
+            // estimateId 幂等只保护「首次确认」：更新已有记录（编辑/收藏/补日期）时即使旧记录还带着
+            // estimateId，也必须走正常替换路径，否则会被 confirmedDrafts/旧记录短路成静默无操作。
+            boolean creating = post && id.isEmpty();
+            if (creating && collection.equals("meals") && !draftId.isEmpty()) {
                 if (confirmedDrafts.containsKey(draftId)) return confirmedDrafts.get(draftId);
                 JSONArray savedMeals = state.getJSONArray("meals");
                 for (int j=0;j<savedMeals.length();j++){JSONObject saved=savedMeals.optJSONObject(j);if(saved!=null && draftId.equals(saved.optString("estimateId",saved.optString("draftId",""))))return saved;}
@@ -2002,7 +2005,7 @@ import java.util.concurrent.Executors;
             }
             next.put(collection, replacement);
             // A confirmed or deleted meal must not stay in the draft box.
-            if (post && collection.equals("meals") && !draftId.isEmpty())
+            if (creating && collection.equals("meals") && !draftId.isEmpty())
                 next.put(DRAFTS, withoutDraft(next.optJSONArray(DRAFTS), draftId));
             commit(next);
             // Records-triggered feedback: the first saved meal of the day arms one short follow-up.
@@ -2011,7 +2014,7 @@ import java.util.concurrent.Executors;
                     && !AlarmScheduler.ran(this, AlarmScheduler.today(), AlarmScheduler.SLOT_MEAL)) {
                 AlarmScheduler.scheduleMealFeedback(this, MEAL_FEEDBACK_DELAY_MS);
             }
-            if (post && collection.equals("meals") && !draftId.isEmpty()) {
+            if (creating && collection.equals("meals") && !draftId.isEmpty()) {
                 drafts.remove(draftId); confirmedDrafts.put(draftId, record);
             }
             return post ? record : new JSONObject().put("deleted", true).put("id", id);
@@ -4229,7 +4232,7 @@ import java.util.concurrent.Executors;
                     .put("system", adviceSystemPrompt() + preferenceSuffix(b)).put("user", adviceInput(day));
         if (!"chat".equals(kind)) throw fail("未知的预览类型");
         return new JSONObject().put("kind", "chat").put("date", day)
-                .put("system", chatSystemPrompt()).put("user", new JSONObject(chatDataContext(day)));
+                .put("system", chatSystemPrompt() + preferenceSuffix(b)).put("user", new JSONObject(chatDataContext(day)));
     }
 
     /** 长期偏好：来自「我的 → 偏好与记忆」，最多 20 条、每条截 60 字，总长封顶。 */

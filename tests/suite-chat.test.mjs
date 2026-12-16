@@ -319,6 +319,11 @@ check('the fast tier survives the adapter', bodyFn.includes("body?.tier==='fast'
 check('the library digest survives the adapter', bodyFn.includes('library:body.library'));
 check('the buffered chat route uses the whitelist', adapter.includes("const reply=await nativeRequest(path,method,chatNativeBody(body,image),options.signal);"));
 check('the streaming chat route uses the whitelist', adapter.includes("nativeRequest('/api/chat/stream','POST',chatNativeBody(body,image),options.signal)"));
+check('long-term preferences survive the adapter for Q&A and training advice', bodyFn.includes('Array.isArray(body?.preferences)') && bodyFn.includes('preferences:body.preferences.slice(0,20)'));
+check('streaming estimates also forward long-term preferences (buffered estimates already did)', (() => { const at = adapter.indexOf("if(path==='/api/estimate/stream') {"); const block = at < 0 ? '' : adapter.slice(at, adapter.indexOf("if(path==='/api/advice') {", at)); return block.includes('preferences:body.preferences.slice(0,20)'); })());
+check('chat log entries are dated by the viewed request day, not always today', adapter.includes("const logDateFor=body=>") && adapter.includes('date:logDateFor(body)') && (adapter.match(/date:logDateFor\(body\)/g) || []).length === 2);
+check('the page waits longer than the adapter stream timeout instead of aborting and retrying (double billing)', app.includes("/\\/stream$/.test(String(path)) ? 150000 : 90000") && adapter.includes('},120000);') && adapter.includes("reject(new Error('流式回答超时，请重试。'))"));
+check('chat context preview includes the same preferences the real request now sends', app.includes('payload.preferences = readPreferences();') && main.includes('.put("system", chatSystemPrompt() + preferenceSuffix(b)).put("user", new JSONObject(chatDataContext(day)));'));
 
 // --- the shipped bundle carries the same code ----------------------------------------------------------
 check('the generated app.js is in sync with the fragments', app.includes('function parseAiPlanReply') && app.includes('focus: "plan"'));

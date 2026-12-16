@@ -1730,5 +1730,23 @@ check('the prompt compares against the day range ceiling',
 ;return typeof fail === 'number' ? fail : 0;
 });
 
+await __run("meal-update-idempotency", async () => {
+/** 2026-12-16 全链路排查：带 estimateId 的已存餐食在编辑/收藏/补日期时被原生 collections 的创建幂等
+ *  分支短路，返回旧记录且不报错。锁住「幂等只保护首次创建」，以及前端更新载荷不再带回旧幂等键。 */
+let fail = 0;
+const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
+const appNow = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
+const mainNow = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8').replace(/\r\n/g, '\n');
+const adapterNow = fs.readFileSync('app/src/main/assets/native-adapter.js', 'utf8');
+check('native meal idempotency is gated on creating (no existing id) — confirmation retries still dedupe', mainNow.includes('boolean creating = post && id.isEmpty();') && mainNow.includes('if (creating && collection.equals("meals") && !draftId.isEmpty()) {') && mainNow.includes('if (creating && collection.equals("meals") && !draftId.isEmpty())\n                next.put(DRAFTS, withoutDraft(next.optJSONArray(DRAFTS), draftId));') && mainNow.includes('if (creating && collection.equals("meals") && !draftId.isEmpty()) {\n                drafts.remove(draftId); confirmedDrafts.put(draftId, record);'));
+check('native still refuses an unknown draft only on create', (() => { const at = mainNow.indexOf('boolean creating = post && id.isEmpty();'); const block = at < 0 ? '' : mainNow.slice(at, at + 900); return block.includes('if (creating && collection.equals("meals") && !draftId.isEmpty()) {') && block.includes('throw fail("估算草稿已失效，请重新估算");'); })());
+check('editing a saved meal drops the creation-only estimateId/draftId before posting by id', appNow.includes('const editing = editingFound ? (({estimateId, draftId, ...rest}) => rest)(editingFound) : null;') && appNow.includes("if (editing) await api('/api/meals',{...editing,id:editing.id,...values});") && appNow.includes("else await api('/api/meals',{estimateId:draft.id,...values});"));
+check('favouriting an estimated meal sends only an update (no stale estimateId/draftId)', appNow.includes("if (kind !== 'chat') {delete next.estimateId; delete next.draftId;}") && appNow.includes("api(kind === 'chat' ? '/api/chats' : '/api/meals', next)"));
+check('assigning a missing date to an estimated meal also strips the old idempotency keys', appNow.includes('undatedMeals().map(({needsDate, estimateId, draftId, ...rest}) => ({...rest, needsDate}))'));
+check('browser demo updates existing meals by id instead of returning the pre-edit record', adapterNow.includes("body.id?state.meals.find(row=>row.id===body.id):(body.estimateId?state.meals.find(row=>row.estimateId===body.estimateId):null)") && adapterNow.includes('if(previous) {Object.assign(previous,body);save();return copy(previous);}'));
+console.log('FAIL total: ' + fail);
+;return typeof fail === 'number' ? fail : 0;
+});
+
 console.log('\nFAIL total: ' + __fail);
 process.exitCode = __fail ? 1 : 0;

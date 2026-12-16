@@ -202,10 +202,11 @@ check('the old manual flag is no longer parsed natively', !main.includes('Object
 // --- 3. 图标入口的超链接文字不带下划线 -------------------------------------------------------------------
 check('the icon link clears its underline', /\.check-fix\{[^}]*text-decoration:none/.test(css));
 
-// --- 4. 计划从今天起算 ----------------------------------------------------------------------------------
-check('the window starts at the viewed day', app.includes('function planStartDate()') && app.includes("return validDate(activeDate) ? activeDate : localDate();"));
+// --- 4. 本周安排固定从周一起算 ----------------------------------------------------------------------------
+check('the weekly window starts on Monday of the viewed date', app.includes('function planStartDate()') && app.includes('const day = validDate(activeDate) ? activeDate : localDate();') && app.includes('return shiftDay(day, -weekdayIndex(day));'));
 check('the renderer uses it', app.includes('const startDate = planStartDate();'));
 check('today session and the plan share one start', app.includes('function weekPlanToday() {\n    const weekStart = planStartDate();'));
+check('weekPlanToday only reuses the cached in-memory plan for the same Monday week', app.includes("lastWeekPlan.days && lastWeekPlan.startDate === weekStart"));
 check('the header says this week', app.includes("'<h3 class=\"plan-sub\">本周安排 · '"));
 check('no next-week wording is left in the plan', !app.includes('下周安排 · ') && !app.includes('下周训练安排'));
 check('the strip covers seven days from the start', app.includes('for (let offset = 0; offset < 7; offset++) {') && app.includes('const day = shiftDay(weekStartPlan, offset);'));
@@ -2005,12 +2006,13 @@ check('播种行的 planIndex 指向清单原下标', onboarding.includes('retur
 check('AI plan cardio seeding keeps distance and duration', onboarding.includes('distanceKm: item.distanceKm ?? null, durationMin: item.durationMin ?? null'));
 check('采纳周计划不再截到 24 字', training.includes('name: String(item.name || "").slice(0, 60)'));
 
-// ⑤ 顺延到明天要刷新执行区 ------------------------------------------------------------------------
-// 锚点取监听器本身：`const postpone` 在 renderAiPlan 里也出现过一次（那是显隐，不是点击）。
-const postponeStart = rest.indexOf('postpone.addEventListener');
-const postponeBlock = rest.slice(postponeStart, postponeStart + 1200);
-check('顺延后重绘训练表单', postponeStart > 0 && postponeBlock.includes('renderTrainingLog()'));
-check('顺延后重绘今日清单', postponeBlock.includes('renderAdviceOrder()'));
+// ⑤ 顺延到明天：只移动未完成排班，不写训练记录，同时改周计划与 AI 清单 --------------------------------
+const postponeStart = rest.indexOf('function postponeTodayTraining()');
+const postponeBlock = rest.slice(postponeStart, rest.indexOf('  async function clearTodayTrainingRecord()', postponeStart));
+check('postponing today refuses to move or hide saved training and completed plan items', postponeStart > 0 && postponeBlock.includes('savedToday.length') && postponeBlock.includes('今天已有训练记录，不能整体顺延') && postponeBlock.includes('item.done === true') && postponeBlock.includes('今天的清单已有完成项，不能整体顺延'));
+check('postponing moves pending-items to tomorrow, clears today, and never writes a habit record', postponeBlock.includes('const tomorrow = shiftDay(today, 1)') && postponeBlock.includes('aiPlanStore(tomorrow, [...existingAI, ...additionsAI])') && postponeBlock.includes('aiPlanStore(today, [])') && postponeBlock.includes('forgetTrainingDraft(today)') && !postponeBlock.includes("api('/api/habits'") && !postponeBlock.includes('api("/api/habits"'));
+check('postponing updates the Monday-week cache by removing today and merging into tomorrow without duplicate names', postponeBlock.includes('plan.days = plan.days.filter(day => day && day.date !== today)') && postponeBlock.includes('!have.has(item.name)') && postponeBlock.includes('writeWeekPlanCache(weekKey, {...cache, plan, savedAt: Date.now()})') && postponeBlock.includes('lastWeekPlan = plan'));
+check('postponing refreshes the log, today list and weekly schedule', postponeBlock.includes('renderTrainingLog()') && postponeBlock.includes('renderAdviceOrder()') && postponeBlock.includes('renderWeekPlan()') && rest.includes('if (typeof postponeTodayTraining === "function") postponeTodayTraining();'));
 
 ;return typeof fail === 'number' ? fail : 0;
 });
@@ -2054,7 +2056,11 @@ check('展开会退出收起态', log.includes("row.dataset.expanded = '1'"));
 check('收起只藏 DOM，组次输入仍在（保存照读）', css.includes('.training-row.is-complete .set-list,.training-row.is-complete .set-foot{display:none}') && log.includes('data-set-row'));
 
 // ④ 清空 4 秒撤销与微反馈 --------------------------------------------------------------------
-check('查看当日健身记录只回显已保存动作，不清空也不写库', html.includes('>查看当日健身记录</button>') && !html.includes('>清空今天的训练</button>') && log.includes("$('#training-clear')?.addEventListener('click', () => {") && log.includes('const existing = habitRowFor(activeDate);') && log.includes('renderTrainingLog(saved.length ? saved : null)') && log.includes('可直接修改后点「结束训练」保存'));
+check('查看当日健身记录只回显已保存动作，不清空也不写库', html.includes('>查看当日健身记录</button>') && log.includes("$('#training-clear')?.addEventListener('click', () => {") && log.includes('const existing = habitRowFor(activeDate);') && log.includes('renderTrainingLog(saved.length ? saved : null)') && log.includes('可直接修改后点「结束训练」保存'));
+check('a separate clear-today action is shown only when saved exercises exist', html.includes('id="training-clear-saved" hidden>清空今天的训练</button>') && log.includes("$('#training-clear-saved')?.addEventListener('click'") && log.includes("clearSaved.hidden = !(trainingEnabled() && exercises.length > 0)"));
+check('clearing saved training asks first, removes only training fields, and keeps an undo snapshot', app.includes('async function clearTodayTrainingRecord()') && app.includes('清空今天的训练记录？只会删除训练动作、模板、时长与体感') && app.includes('delete next.exercises; delete next.template; delete next.training;') && app.includes('delete next.durationMin; delete next.effort; delete next.effortAt;') && app.includes('showTrainingUndo(snapshot)'));
+check('ending with no rows clears saved training instead of pointing to a dead clear action', log.includes('await clearTodayTrainingRecord();') && !log.includes('可以先用「清空今天的训练」'));
+check('saving records only sets explicitly checked as done; unchecked planned rows are not written', log.includes("const doneSets = (Array.isArray(item.setDetails) ? item.setDetails : []).filter(set => set.done === true);") && log.includes('if (!doneSets.length) return null;') && log.includes('还没有勾选任何已完成的组，不会记为训练') && log.includes("done: $('[data-set-done]', set)?.getAttribute('aria-pressed') === 'true'"));
 check('all exercises checked and valid auto-opens the end-training confirmation', log.includes('function maybeAutoOpenTrainingFinish()') && log.includes('if (!allDone) { trainingAutoFinishKey = \'\'; return; }') && log.includes('if (!allValid || key === trainingAutoFinishKey) return;') && log.includes('setTimeout(maybeAutoOpenTrainingFinish, 80)') && log.includes("saveTrainingLog().catch(error => notice(error.message, true))"));
 check('collapsing a completed row keeps the active row anchored in the viewport', log.includes('function refreshCompletionState(anchorRow = null)') && log.includes('getBoundingClientRect().top') && log.includes('window.scrollBy(0, delta)') && log.includes('refreshCompletionState(rowNode);'));
 check('removing a set or an exercise asks for confirmation first', log.includes("askConfirm('移除这一组？本组已填的次数和负重不会保存。'") && log.includes("askConfirm('从今天的训练中移除「'") && log.includes("$('#training-exercises')?.addEventListener('click', async event => {"));
@@ -2108,5 +2114,71 @@ check('未知识别回退原名', labels([{template: 'mystery'}]) === 'mystery')
 check('空数组返回空串', labels([]) === '');
 
 console.log('FAIL total: ' + fail);
+;return typeof fail === 'number' ? fail : 0;
+});
+
+await __run("training-integrity", async () => {
+/** 2026-12-16 全链路排查：exercisesFor 曾只保留外层 sets×顶组重量，逐组数据/来源标记在回显、
+ *  取消勾选对账、自动调节与 AI 替换确认里被静默丢掉。这里直接跑真实函数锁住契约。 */
+let fail = 0;
+const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
+const domain = fs.readFileSync('app/src/fragments/55-training-domain.fragment.js', 'utf8');
+const logSrc = fs.readFileSync('app/src/fragments/68-training-log.fragment.js', 'utf8');
+const autoregSrc = fs.readFileSync('app/src/fragments/18-ui-training-autoreg.fragment.js', 'utf8');
+const number = v => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
+const stateObj = {habits: [{date: '2026-12-16', steps: 8000, exercises: [{id: 'e1', name: '杠铃卧推', sets: 3, reps: 5, weight: 80, fromPlan: true, planIndex: 2, weightApprox: true,
+  setDetails: [{reps: 10, weight: 40, done: true}, {reps: 8, weight: 60, done: true}, {reps: 5, weight: 80, done: false}]}]}]};
+const domainApi = new Function('number', 'state', functionSource(domain, 'habitRowFor') + '\n' + functionSource(domain, 'exercisesFor') + '\nreturn {habitRowFor, exercisesFor};')(number, stateObj);
+const rows = domainApi.exercisesFor('2026-12-16');
+check('exercisesFor keeps per-set details and plan provenance instead of flattening to the top set', rows.length === 1 && Array.isArray(rows[0].setDetails) && rows[0].setDetails.length === 3 && rows[0].setDetails.map(set => set.weight).join(',') === '40,60,80' && rows[0].setDetails[0].done === true && rows[0].fromPlan === true && rows[0].planIndex === 2 && rows[0].weightApprox === true);
+rows[0].setDetails[0].weight = 999;
+check('exercisesFor hands out a copy: editing the returned details cannot corrupt the stored row', stateObj.habits[0].exercises[0].setDetails[0].weight === 40);
+
+let rendered = null, repeatNotice = '';
+const repeatLast = new Function('number', 'state', 'activeDate', 'renderTrainingLog', 'rememberTrainingDraft', 'notice', '$',
+  functionSource(logSrc, 'repeatLastTraining') + '\nreturn repeatLastTraining;')(
+  number, {habits: [{date: '2026-12-15', exercises: [{name: '杠铃卧推', sets: 3, reps: 5, weight: 80, setDetails: [{reps: 10, weight: 40, done: true}, {reps: 8, weight: 60, done: true}, {reps: 5, weight: 80, done: true}]}, {name: '跑步', distanceKm: 5, durationMin: 30}]}]},
+  '2026-12-16', nextRows => {rendered = nextRows;}, () => {}, msg => {repeatNotice = msg;}, () => null);
+repeatLast();
+check('照上次练 keeps each set prescription (40/60/80 kg) and clears previous done ticks', Array.isArray(rendered) && rendered[0].setDetails && rendered[0].setDetails.length === 3 && rendered[0].setDetails.map(set => set.weight).join(',') === '40,60,80' && rendered[0].setDetails.every(set => set.done === false) && rendered[1].distanceKm === 5 && rendered[1].durationMin === 30);
+check('照上次练 points at the current end-training action name', /结束训练/.test(repeatNotice));
+
+let planItem = {name: '杠铃卧推', sets: 3, reps: 5, weight: 80, done: true};
+let removed = null, toggleNotice = '';
+const toggle = new Function('number', 'state', 'activeDate', 'localDate', 'aiPlanStore', 'exercisesFor', 'renderAiPlan', 'renderTrainingLog', 'removeExerciseFromToday', 'notice',
+  functionSource(logSrc, 'togglePlanDone') + '\nreturn togglePlanDone;')(
+  number, stateObj, '2026-12-16', () => '2026-12-16', () => [planItem], date => domainApi.exercisesFor(date), () => {}, () => {},
+  async target => {removed = target;}, msg => {toggleNotice = msg;});
+const uniformSet = {reps: 5, weight: 80, done: true};
+stateObj.habits = [{date: '2026-12-16', exercises: [{id: 'e2', name: '杠铃卧推', sets: 3, reps: 5, weight: 80, fromPlan: true, setDetails: [{...uniformSet}, {...uniformSet}, {...uniformSet}]}]}];
+await toggle(0, false);
+check('unchecking an untouched plan row reclaims the auto-recorded row', removed && removed.id === 'e2' && /已取消勾选/.test(toggleNotice), toggleNotice);
+planItem = {name: '杠铃卧推', sets: 3, reps: 5, weight: 80, done: true}; removed = null; toggleNotice = '';
+stateObj.habits = [{date: '2026-12-16', exercises: [{id: 'e3', name: '杠铃卧推', sets: 3, reps: 5, weight: 80, fromPlan: true, setDetails: [{reps: 8, weight: 80, done: true}, {reps: 5, weight: 80, done: true}, {reps: 5, weight: 80, done: true}]}]}];
+await toggle(0, false);
+check('unchecking a row the user actually changed keeps it', removed === null && /已保留/.test(toggleNotice), toggleNotice);
+
+const adjustExercisesForAutoreg = new Function(functionSource(autoregSrc, 'adjustExercisesForAutoreg') + '\nreturn adjustExercisesForAutoreg;')();
+let written = null, undo = null;
+stateObj.habits = [{date: '2026-12-16', steps: 8000, exercises: [{id: 'e1', name: '杠铃卧推', sets: 3, reps: 5, weight: 80, fromPlan: true,
+  setDetails: [{reps: 10, weight: 40, done: true}, {reps: 8, weight: 60, done: true}, {reps: 5, weight: 80, done: true}]}]}];
+const applyAutoreg = new Function('exercisesFor', 'draftRowsFromForm', 'seedExercisesFromPlan', 'adjustExercisesForAutoreg', 'habitRowFor', 'api', 'loadState', 'askConfirm', 'aiPlanStore', 'renderAiPlan', 'renderAdviceOrder', 'renderTrainingLog', 'notice', 'activeDate', 'esc',
+  functionSource(logSrc, 'applyTrainingAutoregulation') + '\nreturn applyTrainingAutoregulation;')(
+  date => domainApi.exercisesFor(date), () => null, () => [], adjustExercisesForAutoreg,
+  date => stateObj.habits.find(row => row && row.date === date) || null,
+  async (path, body) => {if (path === '/api/habits') {written = body; stateObj.habits = stateObj.habits.map(row => row.date === body.date ? body : row);} return body;},
+  async () => {}, async () => true, () => [], () => {}, () => {}, () => {},
+  (msg, isError, options) => {if (options && typeof options.run === 'function') undo = options.run;},
+  '2026-12-16', value => String(value === null || value === undefined ? '' : value));
+await applyAutoreg('deload');
+check('减载 applies to the raw saved row: per-set weights are lowered instead of flattening to outer sets/weight, other habit fields kept', written && written.steps === 8000 && written.exercises[0].setDetails && written.exercises[0].setDetails.length === 2 && written.exercises[0].setDetails.map(set => set.weight).join(',') === '36,54' && written.exercises[0].setDetails.every(set => set.done === false) && written.exercises[0].fromPlan === true, written ? JSON.stringify(written.exercises[0]) : 'no write');
+check('减载 undo keeps the full original setDetails instead of a shallow outer-only snapshot', typeof undo === 'function');
+await undo();
+check('undo restores all three original sets with their exact weights and done flags', written.exercises[0].setDetails.length === 3 && written.exercises[0].setDetails.map(set => set.weight).join(',') === '40,60,80' && written.exercises[0].setDetails.every(set => set.done === true) && written.steps === 8000);
+
+console.log('FAIL total: ' + fail);
+// 本块位于文件既有 exitCode 赋值之后：必须自己把失败计入并回写退出码，否则失败会被后续块吞掉。
+__fail += fail;
+process.exitCode = __fail ? 1 : 0;
 ;return typeof fail === 'number' ? fail : 0;
 });

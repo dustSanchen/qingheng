@@ -3148,6 +3148,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
   display:block!important;border:0!important;border-left:2px solid var(--accent-line)!important;border-radius:0!important;
   background:transparent!important;padding:0 0 0 12px!important;margin:0 0 14px!important;
 }
+.estimate-card #draft-box.draft-box[hidden]{display:none!important}
 .estimate-card #draft-box #draft-box-text{margin:0 0 4px!important;font-size:13px!important;line-height:1.5;color:var(--muted)}
 #draft-list .list-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:4px 0;border-bottom:0}
 #draft-list .list-main{min-width:0}
