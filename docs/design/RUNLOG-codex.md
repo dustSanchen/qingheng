@@ -2529,3 +2529,9 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 日常习惯数字：31-body 新增 syncHabitFormValues()：从 habitRowFor(form date/activeDate) 回填 steps/water/sleep 到 #habit-form（跳过当前 focus 字段），dispatch input 让 paintMeter 更新 --habit-width/is-empty，并 syncRecordClearButtons；renderBody 在 renderBodyWeight 后调用。修复此前习惯表单从未 hydrate、刷新后大数字只剩占位的问题。
 - 测试：suite-visual 新增 3 条断言（收藏筛选 active flag+空态、meal-memory long-press hide/restore、copy-meal入口+habit回填）；更新 suite-today/suite-food/suite-records/suite-training 旧契约（复制入口重新存在、renderRecordMeals 第二参、render 顺序窗口）；13 套件 / 2,684 PASS；真机 1.5.83 smoke 无 JS 错误（未真机逐一手势验证长按/收藏筛选/习惯回填，由断言与构建 smoke 覆盖）。
 - 版本 1.5.83 / 583，APK `dist/qingheng-1.5.83.apk` 802,013 B（783 KB）；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-16 文档校准（README / AGENTS，版本仍 1.5.83）
+
+- 用户要求检查 app 整体框架组成并核对 README、AGENTS 的删改。
+- README：删除安装前的 `apksigner verify --print-certs` 与证书 SHA-256 展示（对外不发签名/防御性说明），纠正「首次只有两项权限」为按实际使用申请相机/相册/通知/健康连接等；更新今天页（去掉已不存在的今日体检/1-N 行动行，写今日焦点/为什么依据/建议来源）、记录页（计划偏好/教练说明/双进阶/跑步日、训练教练替换未完成、常吃的一餐长按隐藏/复制一餐/只看收藏、日常习惯步数饮水睡眠）、我的（AI 与提醒、外观与偏好、数据与关于）；新增「整体框架」章节（单 Activity+WebView、28 fragments、原生 Java 组件、训练知识库、零依赖构建链、13 套件）。
+- AGENTS：新增整体框架（2026-12-16 核对）；更新样式大小 81KB→约 270KB、测试 12/2374→13/2684；dev-loop 示例改占位符不再写旧版本 1.1.44；adb 路径改为 PATH 或 toolchain\platform-tools\adb.exe；新增 verify-training-library 命令；架构警告更新为 49 checks/7 warnings；文档索引补 38/27/42/43/44/45/46，12-handoff 标为历史。
+- tests/suite-infra：README release facts 断言更新为含「整体框架」且不包含证书 SHA-256/apksigner verify/核对签名；13 套件 / 2,684 断言全绿。仅文档变更未重新装机。

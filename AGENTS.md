@@ -3,13 +3,20 @@
 Android 本地优先的健康记录 app：单 Activity + WebView，无服务端、无账号、无云同步。
 包名 `cn.qingheng.health`。本文件是**工具与路径的权威说明**，动手前先读它，能省掉一半试错。
 
+## 整体框架（2026-12-16 核对）
+
+- **前端**：`app/src/fragments/` 28 个编号片段拼成 `app/src/main/assets/app.js`（单 IIFE）；入口页 `assets/index.html`，样式 `assets/styles.css`，双皮肤 `paper/ledger`，模块走 `QH.define`。领域片段 `42-diet-domain` / `55-training-domain` 零 DOM。
+- **原生 Java**：`MainActivity`（WebView 宿主/状态/API 路由/导出导入）+ `bridge/*`；`AlarmScheduler/AlarmReceiver/BootReceiver/PushService/PushNotify` 每日提醒；`ChatCompletion/DeepSeekWebSearch/OpenFoodFacts/WebSearch` 可选外部 AI；`SecretStore`（Keystore）；`SyncDatabase`（SQLite 镜像）；`HealthConnectSync`；`ai/Prompts`；`store/NutritionMath、RecordMath`；`AdviceText`、`PublicError`。
+- **数据与知识库**：`state.json` + SQLite 镜像保存记录；`assets/training-principles.js` 为本地训练知识库（18 来源、105 规则、6 模板、17 动作目录、`evidencePolicy` 仅内部使用）；`food-models.js/anchors.js/calc.js` 为本地营养估算/计算。
+- **构建与质量**：`build.ps1` 用仓库自带 JDK/Android build-tools 直接 `javac + d8 + aapt2 + apksigner`，无 Gradle/第三方运行时依赖；`tools/test-all.mjs` 跑架构体检 + 13 套件；`tools/verify-training-library.mjs` 校验知识库；`tools/dev-loop.ps1` 同步版本→构建→装机；`tools/publish-pages.ps1` 刷新展示页。
+
 ## 权威路径（不要猜）
 
 | 东西 | 真实路径 | 常见错误写法 |
 |---|---|---|
 | 逻辑源码（片段） | `app/src/fragments/*.fragment.js` | ~~`app/src/main/assets/fragments`~~（不存在） |
 | 生成物 | `app/src/main/assets/app.js` | 手改它（**禁止**，由 assemble 生成） |
-| 样式 | `app/src/main/assets/styles.css` | 整份读入上下文（81KB，贵） |
+| 样式 | `app/src/main/assets/styles.css` | 整份读入上下文（约 270KB，大文件，按需 grep） |
 | 结构 | `app/src/main/assets/index.html` | — |
 | 测试 | `tests/*.test.mjs`、`tools/test-all.mjs` | — |
 | 装机/截图 | `tools/device.mjs`、`tools/dev-loop.ps1` | — |
@@ -28,19 +35,22 @@ node tools/aesthetic-audit.mjs
 # 入口预算审计（同动作可点入口 ≤2、每页卡片 ≤8；只报告不修改，WARN 不阻断）
 node tools/entry-budget-audit.mjs
 
-# 全量测试（12 个套件 / 2,374 条断言，必须全绿；会先跑架构体检）
+# 全量测试（13 个套件 / 2,684 条断言，必须全绿；会先跑架构体检）
 node tools/test-all.mjs
 
 # 架构边境体检（分层编号 / 领域层零 DOM / window.QH 在无 DOM 环境可执行）
 node tools/check-architecture.mjs
 
+# 训练知识库 schema/引用校验（schemaVersion、topics、6 模板、17 动作目录、evidencePolicy）
+node tools/verify-training-library.mjs
+
 # 片段 → app.js
 tools\assemble-app.ps1
 
-# 装机（版本号 +1）
-tools\dev-loop.ps1 -Version 1.1.44 -VersionCode 144 -SkipBackup
+# 装机（版本号 +1；版本同步由 dev-loop 第一步完成，不要手改版本字面量）
+tools\dev-loop.ps1 -Version <版本号> -VersionCode <versionCode> -SkipBackup
 
-# 设备交互（adb 已在 PATH：D:\Tools\platform-tools\adb.exe）
+# 设备交互（adb 在 PATH；或用 toolchain\platform-tools\adb.exe）
 adb devices
 node tools/device.mjs tap <x> <y>          # 设备像素
 node tools/device.mjs tap <x> <y> --preview # 截图预览像素（877x1904）换算
@@ -90,7 +100,7 @@ adb shell dumpsys package cn.qingheng.health | Select-String 'versionName'
 5. **模块越界**（2026-11-24 起）。片段拼进同一个 IIFE 后任何一片都能摸别人的 DOM/state；现在
    `tools/check-architecture.mjs` 兜底：片段编号必须落在分层带宽、`*-domain.fragment.js` 出现 `document.` /
    `querySelector` / `innerHTML` 等直接 exit 1、app.js 与片段必须逐字节一致、`window.QH` 必须在无 DOM 的 vm 里
-   跑通。`test-all` 每次先跑它。存量 7 个片段编号与语义层不符，记为 WARN；改名迁移用 `--strict-bands` 验收。
+   跑通。`test-all` 每次先跑它。当前为 49 checks / 7 warnings（存量片段编号偏差、3 个超 1500 行片段等，记为 WARN）；改名迁移用 `--strict-bands` 验收。
 
 ## 双皮肤约束
 
@@ -108,9 +118,10 @@ adb shell dumpsys package cn.qingheng.health | Select-String 'versionName'
 ## 文档索引
 
 - `docs/design/00-START-HERE.md` 交接入口与必读顺序
-- `docs/design/12-handoff-20261026-2310.md` 最近一次交接（含 r19–r23 缺记说明）
-- `docs/design/13-aesthetic-claude.md` 审美执行清单与交付前十项自检
-- `docs/design/14-design-thinking.md` 设计思考的表达模板与评审四问
+- `docs/design/12-handoff-20261026-2310.md` 2026-10-26 历史交接（含 r19–r23 缺记说明）
+- `docs/design/38-training-prescriptions.md`、`27-evidence-requirements.md` 训练处方与目标证据口径
+- `docs/design/42-ai-era-visual-refresh-20261215.md`、`43-training-visual-refresh-proposal-20261215.md`、`44-qa-training-merge-proposal-20261215.md` 近期视觉/训练/问答设计
+- `docs/design/45-private-health-decision-roadmap-20261215.md`、`46-decision-system-acceptance-20261215.md` 本地健康决策路线与验收
 - `docs/design/RUNLOG-codex.md` 迭代日志（**每轮必须追加**）
 
 ## 交付格式

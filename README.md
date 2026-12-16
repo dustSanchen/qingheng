@@ -8,7 +8,7 @@
 
 <table>
 <tr>
-<td align="center"><img src="site/shots/today.jpg" width="210" alt="今天页：能量环、剩余额度与今日体检"><br><sub>今天 · 一屏看完怎么吃</sub></td>
+<td align="center"><img src="site/shots/today.jpg" width="210" alt="今天页：能量环与今日焦点"><br><sub>今天 · 一屏看完怎么吃</sub></td>
 <td align="center"><img src="site/shots/log.jpg" width="210" alt="训练日志：一组一行，次数与负重同排"><br><sub>训练 · 一组一行</sub></td>
 <td align="center"><img src="site/shots/chat.jpg" width="210" alt="问答页：先给依据再给动作"><br><sub>问答 · 先依据后动作</sub></td>
 <td align="center"><img src="site/shots/trends.jpg" width="210" alt="趋势页：按真实测量日期连线"><br><sub>趋势 · 只连实测点</sub></td>
@@ -19,8 +19,8 @@
 
 多数健康 App 要么把记录做成表格，要么把建议做成口号。轻衡只做两件事：**让记录足够短**、**让结论有出处**。
 
-- 记一餐：说一句「米饭 100 克、鸡胸 150 克」就能算，数字跟着输入实时变；本地食品库常年可用，常吃的一餐一键复制。
-- 记训练：一组一行，10 次 × 60 kg 写在同一行，容量立刻看得见；组间休息按动作给时长，勾完就自动开始。
+- 记一餐：说一句「米饭 100 克、鸡胸 150 克」就能算，数字跟着输入实时变；本地食品库常年可用，常吃的一餐轻点带出最近一次，也可在「最近的餐食记录」里复制一餐。
+- 记训练：一组一行，10 次 × 60 kg 写在同一行，容量立刻看得见；组间休息按动作给时长，勾完自动开始；全部动作完成后提醒结束并确认保存。
 - 看结论：热量区间、蛋白缺口、本周容量、体重趋势——缺数据就写缺，不补零、不编数。
 - 要建议：先给依据，再给行动；不诊断、不开处方、不推荐极端节食。
 
@@ -28,11 +28,11 @@
 
 | 页面 | 能做什么 |
 |---|---|
-| **今天** | 能量环与三大宏量、剩余额度、今日体检（四项加权，接近/偏离分档）、一条行动行（右侧 1/N 翻建议）、三枚快捷入口、今日记录按餐次折叠 |
-| **记录** | 饮食：拍照 / 相册 / 一句话估算，预览确认后入档，本地食品库、一键复制一餐；训练：本周容量与概览、周计划与处方重量（组次 / RIR，推算值标「约」）、逐组记录与组间休息、自重动作按次数记、课后总结；身体：体重 + 睡眠一次保存 |
-| **问答** | 流式回答、联网检索开关、按天回看、收藏与搜索、拍照提问；发送前可展开核对将发送的数据 |
+| **今天** | 今日焦点与「为什么·看依据」、三枚快捷入口、今日能量环与三大宏量、今日记录按餐次折叠、小习惯、给今天的一点建议（标注手动获取/推送与来源） |
+| **记录** | 饮食：拍照 / 相册 / 一句话估算，预览确认后入档，本地食品库、常吃的一餐（长按可隐藏，仅不展示）、复制一餐、只看收藏；训练：训练计划（频率/分化/器械/时长/常练与不想练动作/训练要求）、本周安排与教练口吻说明、处方重量（双进阶/可装档位/推算值标「约」）、可选跑步日、逐组记录与组间休息、自调节、训练教练结构化建议替换未完成排班；身体：体重等身体数据、日常习惯（步数/饮水/睡眠） |
+| **问答** | 流式回答、联网检索开关、按天回看、收藏与搜索、拍照提问；训练教练可输出结构化处方并替换今天训练；发送前可展开核对将发送的数据 |
 | **趋势** | 体重按真实测量日期绘制、不插值；上周回看；饮食、训练与体重三块面板 |
-| **我的** | 身体档案与目标、AI 模型与密钥（含用量与余额）、提醒与每日建议、偏好与记忆、外观与餐次时间、数据管理 |
+| **我的** | 身体档案与目标、AI 与提醒（模型/密钥、用量与余额、每日推送与今天的建议）、外观与偏好（含偏好与记忆、餐次时间）、数据与关于（导出/导入、自动备份、隐私中心） |
 
 ## 数据在哪
 
@@ -42,20 +42,21 @@
 
 ## AI 是可选的
 
-模型连接是可选项：填自己的 key（存在系统 Keystore），或干脆不填——饮食、训练、趋势、体检都能本地算。
+模型连接是可选项：填自己的 key（存在系统 Keystore），或干脆不填——饮食、训练、趋势都能本地算。
 不填 key 时，餐食估算走本地食品库；问答页会说明「还没连接模型」。
+
+## 整体框架
+
+- **形态**：单 Activity（`MainActivity`）+ WebView 的离线 Android app，无账号、无服务端；`minSdk 26 / targetSdk 35`，零第三方运行时依赖，随仓库工具链用 `javac + d8 + aapt2 + apksigner` 直接打包。
+- **前端**：`app/src/fragments/` 下 28 个按编号分层的 fragment 拼成单个 `assets/app.js`（禁止手改生成物），配 `assets/index.html`、`app/src/main/assets/styles.css` 与 `native-adapter.js`；模块统一用 `QH.define` 注册，领域层保持 DOM-free，`paper / ledger` 双皮肤 + 夜间。
+- **原生能力（Java）**：`MainActivity` 与 `bridge/*` 路由负责状态、导出导入、AI 代理；`AlarmScheduler/AlarmReceiver/BootReceiver/PushService/PushNotify` 负责每日提醒；`ChatCompletion/DeepSeekWebSearch/OpenFoodFacts/WebSearch` 负责可选外部 AI；`SecretStore` 存 Keystore；`SyncDatabase` 写 SQLite 镜像；`HealthConnectSync` 为可选手表/健康连接。
+- **本地数据与知识库**：`state.json` + SQLite 镜像保存记录；`training-principles.js`（v2026-12-16.1）内含 18 来源、105 条规则、6 套训练模板、17 个规范动作目录与内部证据合并策略（证据等级只用于内部评估，不在界面展示）；`food-models.js / anchors.js / calc.js` 负责本地营养估算与计算。
+- **质量与发布**：`tests/` 13 个测试套件，由 `tools/test-all.mjs` 串行运行；`tools/assemble-app.ps1` 拼装、`check-architecture.mjs` 架构体检、`verify-training-library.mjs` 校验知识库、`dev-loop.ps1` 统一同步版本号/构建/装机，`tools/publish-pages.ps1` 刷新展示页。
 
 ## 安装
 
 1. 到 [Releases](https://github.com/dustSanchen/qingheng/releases/latest) 下载 `qingheng-<版本>.apk`。
-2. 安装前可核对签名：
-
-```powershell
-apksigner verify --print-certs qingheng-1.5.83.apk
-# 期望 SHA-256: b23aba9a2955e620dad5453c15a879ffab3ca4ad90a3e5b1b63beb5f55fab1ac
-```
-
-3. 首次打开只有两项权限：通知与精确闹钟；其余（相机/相册、文件读写）都在用到时再问。
+2. 按系统提示允许安装；应用会在首次真正用到相机、相册/文件、通知或健康连接时再向你申请对应权限，拒绝不影响本地手记与计算。
 
 ## 版本与测试
 

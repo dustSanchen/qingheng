@@ -282,7 +282,7 @@ check('it states the no-resale terms', html.includes('禁止二次转售') && re
 const readme = read('README.md');
 const site = read('site/index.html');
 const apkVersion = (read('app/src/fragments/70-rest.fragment.js').match(/APP_VERSION = '([0-9.]+)'/) || [])[1];
-check('the readme keeps the release facts', readme.includes('LICENSE') && readme.includes('site/shots/today.jpg') && readme.includes('version-' + apkVersion) && readme.includes('b23aba9a2955e620dad5453c15a879ffab3ca4ad90a3e5b1b63beb5f55fab1ac'));
+check('the readme keeps the release facts without publishing signing/anti-tamper details', readme.includes('LICENSE') && readme.includes('site/shots/today.jpg') && readme.includes('version-' + apkVersion) && readme.includes('整体框架') && !readme.includes('b23aba9a2955e620dad5453c15a879ffab3ca4ad90a3e5b1b63beb5f55fab1ac') && !readme.includes('apksigner verify') && !readme.includes('核对签名'));
 check('the readme screenshots are on disk', fs.readdirSync('site/shots').filter(name => name.endsWith('.jpg')).length >= 8);
 check('the showcase page also drops the source link', site.includes('个人作品') && site.includes('许可') && !site.includes('>打开仓库<'));
 const publisher = read('tools/publish-pages.ps1');
