@@ -1297,9 +1297,13 @@ check('the arrow has a fixed 14px box so it cannot be clipped', arrow.includes('
 check('there is exactly one arrow definition', (css.match(/details>summary::after\{[^}]*content:/g) || []).length === 1);
 check('no page keeps its own arrow box', !/summary::after\{[^}]*border-radius:8px/.test(css) && !/summary::after\{[^}]*background:var\(--accent-soft\)/.test(css));
 check('the rotation pair is 0 and 180', css.includes('transform:rotate(0deg)') && css.includes('details[open]>summary::after{transform:rotate(180deg)}'));
-check('closed points up and open points down (2026-12-15)', arrow.includes('M6 15l6-6 6 6') && !arrow.includes('M6 9l6 6 6-6'));
+check('closed points down and open rotates up (2026-12-16)', arrow.includes('M6 9l6 6 6-6') && !arrow.includes('M6 15l6-6 6 6'));
 check('summaries do not clip the arrow', /details>summary\{[^}]*overflow:visible/.test(css));
 check('the animation uses the shared duration token', arrow.includes('transition:transform var(--dur-disclose)'));
+check('custom disclosure icons reuse the same down-chevron mask and 0/180 rotation', ['.collapse-icon{', '.plan-explain-arrow{', '.meal-slot-caret{', '.meal-entry .meal-items-toggle::after{'].every(rule => { const at = css.indexOf(rule); if (at < 0) return false; const block = css.slice(at, css.indexOf('}', at)); return block.includes("mask:url(\"data:image/svg+xml") && block.includes("<path d='M6 9l6 6 6-6'/>") && block.includes('transform:rotate(0deg)'); }) && css.includes('.collapse-toggle[aria-expanded="true"] .collapse-icon{transform:rotate(180deg)}') && css.includes('#plan-explain-open[aria-expanded="true"] .plan-explain-arrow{transform:rotate(180deg)}') && css.includes('.meal-slot.is-open>.meal-slot-head .meal-slot-caret{transform:rotate(180deg)}') && css.includes('.meal-entry .meal-items-toggle[aria-expanded="true"]::after{transform:rotate(180deg)}'));
+const appText = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
+const htmlText = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
+check('no legacy glyph/caret arrows remain; voice, meal and plan-sheet arrows share the mask', !appText.includes('▾') && !appText.includes('▴') && !appText.includes("M9.4 6.2") && !css.includes('border-right:1.4px solid currentColor') && appText.includes('<span class="collapse-icon" aria-hidden="true"></span>') && appText.includes('<span class="meal-slot-caret" aria-hidden="true"></span>') && htmlText.includes('计划说明<span class="plan-explain-arrow" aria-hidden="true"></span>') && appText.includes("if (trigger) $(trigger)?.setAttribute('aria-expanded', 'true');") && appText.includes("if (trigger) $(trigger)?.setAttribute('aria-expanded', 'false');"));
 check('text affordances stay text', css.includes(".card-fold>summary::after{content:'展开'"));
 ;return typeof fail === 'number' ? fail : 0;
 });

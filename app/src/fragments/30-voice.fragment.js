@@ -277,7 +277,7 @@
       button.setAttribute('aria-expanded', String(!collapsed));
       button.title = collapsed ? `展开${label}` : `收起${label}`;
       button.setAttribute('aria-label', button.title);
-      button.innerHTML = `<span class="collapse-icon" aria-hidden="true">${collapsed ? '▾' : '▴'}</span>`;
+      button.innerHTML = '<span class="collapse-icon" aria-hidden="true"></span>';
       heading.appendChild(button);
       body.hidden = collapsed;
       button.addEventListener('click', () => {
@@ -286,7 +286,6 @@
         button.setAttribute('aria-expanded', String(expanded));
         button.title = expanded ? `收起${label}` : `展开${label}`;
         button.setAttribute('aria-label', button.title);
-        button.querySelector('.collapse-icon').textContent = expanded ? '▴' : '▾';
         try {localStorage.setItem(storageKey, body.hidden ? '1' : '0');} catch {}
       });
       card.dataset.collapsibleReady = 'true';

@@ -2467,3 +2467,10 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 真机验证：1.5.75 安装后 Today 下滑显示「手动获取 · 外部模型」来源胶囊 + 「查看今天的建议 →」，无 stale 误报，两要点建议仍留存（`build/advice-unified-card2.png`）；点链接直接进我的→AI与提醒→今天的建议，列表显示手动获取/餐后反馈/晚间复盘 + 外部模型来源，不再显示 raw meal（`build/advice-unified-profile.png`）。
 - 测试：suite-visual 更新 advice 持久化断言为最新有效记录并新增 profile 统一标签、Today 来源/历史入口断言（净 +1）；suite-training 更新今日分组顺序断言；13 套件 / 2,670 条 PASS；真机 1.5.75 smoke 无 JS 错误。
 - 版本 1.5.75 / 575，APK `dist/qingheng-1.5.75.apk` 793,824 B（775 KB）；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-16 追加（1.5.76 / 576 · 统一收纳箭头：默认向下，展开向上；全站同一枚 chevron 图标）
+
+- 用户纠正（1.5.76）：`为什么·看依据` 与很多收纳箭头仍是默认向上；要求统一成默认向下、点击展开后图标转为向上，并统一箭头图标。推翻 1.5.46 的「收起 ^ / 展开 v」旧约定。
+- CSS 全局 `details>summary::after` 内联 SVG mask path 由 `M6 15l6-6 6 6`（上）改为 `M6 9l6 6 6-6`（下），闭合 0°、`details[open]` rotate(180deg) 向上；`:active` 0/180 配合同步。
+- 统一所有自定义收纳箭头为同一枚 14×14 下 chevron mask（stroke 2.4、圆头，muted 色），0°→展开 180°：`.collapse-icon`（30-voice 按钮由 ▾/▴ 字形改为空 span，移除 textContent 互换；`.collapse-toggle[aria-expanded="true"]` 旋转）；`.meal-slot-caret`（45-diet-ui 去掉内联右箭头 SVG path，改为空 span + mask；`.meal-slot.is-open` 由 rotate(90deg) 改 rotate(180deg)）；`.meal-entry .meal-items-toggle::after`（由 5×5 border 拼角 45/225° 改为同一 mask + 0/180°）；`.plan-explain-arrow`（index `计划说明 ▾` 改为 span mask，trigger 初始 aria-expanded=false；68-training-log 的 open/close 设置 trigger aria-expanded true/false，展开时旋转向上）。
+- 测试：suite-infra disclosure-arrows 更新为默认向下/展开向上（拒绝旧 `M6 15l6-6 6 6`），新增 2 条断言（自定义箭头共用同一 mask/0-180、无遗留 ▾/▴/M9.4/边框拼角、voice/meal/plan-sheet 接线）；13 套件 / 2,672 条 PASS；真机 1.5.76 截图验证：Today「为什么·看依据」默认向下（build/arrow-today-collapsed2.png），点击展开后变向上（build/arrow-today-expanded.png）；Q&A 训练上下文折叠默认向下（build/arrow-today-collapsed.png）。
+- 版本 1.5.76 / 576，APK `dist/qingheng-1.5.76.apk` 793,821 B（775 KB）；仅本地提交/安装，未推远端/未发 Release。

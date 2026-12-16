@@ -1580,10 +1580,16 @@
       const node = sheetOf(id);
       if (!node) return;
       node.hidden = false;
+      const trigger = pairs.find(row => row[1] === id)?.[0];
+      if (trigger) $(trigger)?.setAttribute('aria-expanded', 'true');
       const first = node.querySelector('button, textarea, [data-sheet-focus]');
       if (first) first.focus({preventScroll: true});
     };
-    const close = id => { const node = sheetOf(id); if (node) node.hidden = true; };
+    const close = id => {
+      const node = sheetOf(id); if (node) node.hidden = true;
+      const trigger = pairs.find(row => row[1] === id)?.[0];
+      if (trigger) $(trigger)?.setAttribute('aria-expanded', 'false');
+    };
     const pairs = [['#plan-explain-open', '#plan-sheet', '#plan-sheet-close']];
     for (const [trigger, sheet, closer] of pairs) {
       $(trigger)?.addEventListener('click', () => open(sheet));

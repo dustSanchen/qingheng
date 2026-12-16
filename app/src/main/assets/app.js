@@ -3926,7 +3926,7 @@ function applyTrainingVisibility() {
       button.setAttribute('aria-expanded', String(!collapsed));
       button.title = collapsed ? `展开${label}` : `收起${label}`;
       button.setAttribute('aria-label', button.title);
-      button.innerHTML = `<span class="collapse-icon" aria-hidden="true">${collapsed ? '▾' : '▴'}</span>`;
+      button.innerHTML = '<span class="collapse-icon" aria-hidden="true"></span>';
       heading.appendChild(button);
       body.hidden = collapsed;
       button.addEventListener('click', () => {
@@ -3935,7 +3935,6 @@ function applyTrainingVisibility() {
         button.setAttribute('aria-expanded', String(expanded));
         button.title = expanded ? `收起${label}` : `展开${label}`;
         button.setAttribute('aria-label', button.title);
-        button.querySelector('.collapse-icon').textContent = expanded ? '▴' : '▾';
         try {localStorage.setItem(storageKey, body.hidden ? '1' : '0');} catch {}
       });
       card.dataset.collapsibleReady = 'true';
@@ -5948,7 +5947,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
         + `<button type="button" class="meal-slot-head" aria-expanded="${open}" aria-controls="today-slot-${key}">`
         + `<span class="meal-slot-name">${label}</span>`
         + `<span class="meal-slot-meta">${list.length} 餐 · ${fmt(kcal, 0)} kcal</span>`
-        + `<span class="meal-slot-caret" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.4 6.2 15.2 12l-5.8 5.8"/></svg></span>`
+        + `<span class="meal-slot-caret" aria-hidden="true"></span>`
         + `</button>`
         + `<div class="meal-slot-body" id="today-slot-${key}" role="list"${open ? '' : ' hidden'}>${rows}</div></div>`;
     }).join('');
@@ -11821,10 +11820,16 @@ function metricIcon(label) {
       const node = sheetOf(id);
       if (!node) return;
       node.hidden = false;
+      const trigger = pairs.find(row => row[1] === id)?.[0];
+      if (trigger) $(trigger)?.setAttribute('aria-expanded', 'true');
       const first = node.querySelector('button, textarea, [data-sheet-focus]');
       if (first) first.focus({preventScroll: true});
     };
-    const close = id => { const node = sheetOf(id); if (node) node.hidden = true; };
+    const close = id => {
+      const node = sheetOf(id); if (node) node.hidden = true;
+      const trigger = pairs.find(row => row[1] === id)?.[0];
+      if (trigger) $(trigger)?.setAttribute('aria-expanded', 'false');
+    };
     const pairs = [['#plan-explain-open', '#plan-sheet', '#plan-sheet-close']];
     for (const [trigger, sheet, closer] of pairs) {
       $(trigger)?.addEventListener('click', () => open(sheet));
@@ -11858,7 +11863,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.75';
+  const APP_VERSION = '1.5.76';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
