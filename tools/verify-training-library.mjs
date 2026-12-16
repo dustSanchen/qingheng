@@ -38,6 +38,16 @@ for (const entry of lib.exerciseCatalog || []) need(entry.name && entry.id && en
 for (const [alias, canonical] of Object.entries(lib.actionAliases || {})) {
   need((lib.exerciseCatalog || []).some(entry => entry.name === canonical), `alias ${alias}: canonical action not found (${canonical})`);
 }
+const policy = lib.evidencePolicy;
+need(policy && policy.internalOnly === true && policy.userFacing === false, 'evidencePolicy must stay internal-only');
+need(policy && typeof policy.pickMoreReliable === 'function' && policy.sourceTierRank && policy.sourceTierRank.A > policy.sourceTierRank.B && policy.sourceTierRank.B > policy.sourceTierRank.C, 'evidencePolicy reliability ranking missing');
+const seenClaims = new Map();
+for (const rule of lib.rules || []) {
+  if (!policy || typeof policy.sameClaim !== 'function') break;
+  const duplicate = (lib.rules || []).find(other => other.id !== rule.id && policy.sameClaim(rule, other));
+  if (duplicate) seenClaims.set([rule.id, duplicate.id].sort().join('<->'), true);
+}
+for (const pair of seenClaims.keys()) errors.push(`duplicate claim pair ${pair}: merge with evidencePolicy.pickMoreReliable`);
 if (errors.length) {
   console.error('FAIL training-library validation:');
   for (const error of errors) console.error('  - ' + error);

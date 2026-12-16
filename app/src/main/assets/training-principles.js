@@ -1491,3 +1491,28 @@ window.TRAINING_PRINCIPLES.rules.push(
     {version: '2026-12-16.1', date: '2026-12-16', changes: ['清理 designNotes 元数据污染', '补齐 topics', '来源/置信度结构化', '规范动作目录与别名归一', 'P1 补齐 upper/lower/full 日模板与 moves.other']}
   ];
 })(window.TRAINING_PRINCIPLES);
+
+// 证据等级只用于内部评估与新数据合并决策，不在用户界面展示。
+window.TRAINING_PRINCIPLES.evidencePolicy = {
+  internalOnly: true,
+  userFacing: false,
+  sourceTierRank: {A: 4, B: 3, C: 2, other: 1},
+  confidenceRank: {high: 5, 'moderate-high': 4, moderate: 3, 'low-moderate': 2, low: 1},
+  valueScore(rule) {
+    const r = rule || {};
+    return Object.keys(r.plan || {}).length + (r.evidence ? 2 : 0) + (r.citation ? 1 : 0) + (r.video ? 1 : 0);
+  },
+  pickMoreReliable(a, b) {
+    const ar = this.sourceTierRank[(a && a.sourceTier) || 'other'] || 1;
+    const br = this.sourceTierRank[(b && b.sourceTier) || 'other'] || 1;
+    if (ar !== br) return ar > br ? a : b;
+    const ac = this.confidenceRank[(a && a.confidenceLevel) || 'moderate'] || 0;
+    const bc = this.confidenceRank[(b && b.confidenceLevel) || 'moderate'] || 0;
+    if (ac !== bc) return ac > bc ? a : b;
+    return this.valueScore(a) >= this.valueScore(b) ? a : b;
+  },
+  sameClaim(a, b) {
+    const norm = text => String(text || '').replace(/[\s，。；、,.;:：]/g, '');
+    return !!norm(a && a.claim) && norm(a && a.claim) === norm(b && b.claim);
+  }
+};

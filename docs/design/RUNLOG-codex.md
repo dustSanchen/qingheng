@@ -2497,3 +2497,10 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - P3：`planWhy` 为每条依据增加 sourceTier/confidenceLevel/evidenceLabel（如「A级证据 · 高置信」）；`renderWeekPlan` 的「为什么这样排」在依据文字后渲染 `.plan-evidence-tag` 徽标（title 带原始来源与 confidence），CSS 使用现有 tokens（C/other 弱化，最小字号 var(--text-xs)）。仍无可视化交互式证据卡详情页。
 - 测试：suite-visual 新增 1 条（evidence badges + 校验脚本存在）；13 套件 / 2,676 PASS；真机 1.5.79 smoke 无 JS 错误。未新增未核验视频/口述规则；经核验的新可靠数据/视频入库仍为后续。
 - 版本 1.5.79 / 579，APK `dist/qingheng-1.5.79.apk` 797,918 B（779 KB）；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-16 追加（1.5.80 / 580 · 取消证据等级 UI 展示；证据等级仅内部评估与数据合并）
+
+- 用户纠正：「不做证据等级展示，所有证据等级用于内部评估方案，并用于与新加入的数据对比思考，如有重复或冲突内容，则保留更可靠更有价值的数据」。
+- 移除 1.5.79 引入的公开证据徽标：`renderWeekPlan` 依据恢复纯文本 `<p>`；`planWhy` 不再生成 evidenceLabel，仅保留 source/confidence/sourceTier/confidenceLevel 内部字段；删除 `.plan-evidence-tag` CSS。训练库 sourceTier/confidenceLevel 数据保留。
+- `training-principles.js` 增 `evidencePolicy`：`internalOnly:true`、`userFacing:false`、`sourceTierRank`(A4>B3>C2>other1)、`confidenceRank`(high5>moderate-high4>moderate3>low-moderate2>low1)、`valueScore`（plan 字段数 + evidence/citation/video 加权）、`pickMoreReliable(a,b)`（先比来源等级，再比置信度，最后比可执行价值分）、`sameClaim(a,b)` 归一化 claim 判重。工具 `verify-training-library.mjs` 校验 policy 存在且 internalOnly、A>B>C，并检测重复 claim 对提示用 pickMoreReliable 合并；当前校验 PASS。
+- 测试：suite-visual 将徽标断言替换为「无 plan-evidence-tag/evidenceLabel UI 且 evidencePolicy 仅内部、A级优先于C级、价值分破平」；13 套件 / 2,676 PASS；真机 1.5.80 smoke 无 JS 错误。
+- 版本 1.5.80 / 580，APK `dist/qingheng-1.5.80.apk` 797,920 B（779 KB）；仅本地提交/安装，未推远端/未发 Release。

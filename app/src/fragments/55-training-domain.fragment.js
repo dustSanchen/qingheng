@@ -1171,11 +1171,8 @@
     const reasons = [];
     const push = (id, text) => {
       const rule = libraryRule(id);
-      const tierLabel = {A: 'A级证据', B: 'B级证据', C: 'C级证据', other: '补充来源'}[rule && rule.sourceTier] || '';
-      const levelLabel = {high: '高置信', 'moderate-high': '中高置信', moderate: '中等置信', 'low-moderate': '中低置信', low: '低置信'}[rule && rule.confidenceLevel] || '';
       reasons.push({id, text, source: rule ? librarySourceLabel(rule.source) : '', confidence: rule ? rule.confidence : '',
-        sourceTier: rule ? rule.sourceTier || '' : '', confidenceLevel: rule ? rule.confidenceLevel || '' : '',
-        evidenceLabel: [tierLabel, levelLabel].filter(Boolean).join(' · ')});
+        sourceTier: rule ? rule.sourceTier || '' : '', confidenceLevel: rule ? rule.confidenceLevel || '' : ''});
     };
     if (src.deload) push('deload-rule', '本周按减载周排：负荷偏高时负重 ×0.9、组数 −1');
     else if (src.templateId) push(src.templateId, '动作顺序与组次来自三分化整理图（推/拉/腿各 5 个动作）');

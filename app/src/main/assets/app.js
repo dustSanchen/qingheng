@@ -8219,11 +8219,8 @@ const values = points.length<=7 ? points.map((item,i) => {
     const reasons = [];
     const push = (id, text) => {
       const rule = libraryRule(id);
-      const tierLabel = {A: 'A级证据', B: 'B级证据', C: 'C级证据', other: '补充来源'}[rule && rule.sourceTier] || '';
-      const levelLabel = {high: '高置信', 'moderate-high': '中高置信', moderate: '中等置信', 'low-moderate': '中低置信', low: '低置信'}[rule && rule.confidenceLevel] || '';
       reasons.push({id, text, source: rule ? librarySourceLabel(rule.source) : '', confidence: rule ? rule.confidence : '',
-        sourceTier: rule ? rule.sourceTier || '' : '', confidenceLevel: rule ? rule.confidenceLevel || '' : '',
-        evidenceLabel: [tierLabel, levelLabel].filter(Boolean).join(' · ')});
+        sourceTier: rule ? rule.sourceTier || '' : '', confidenceLevel: rule ? rule.confidenceLevel || '' : ''});
     };
     if (src.deload) push('deload-rule', '本周按减载周排：负荷偏高时负重 ×0.9、组数 −1');
     else if (src.templateId) push(src.templateId, '动作顺序与组次来自三分化整理图（推/拉/腿各 5 个动作）');
@@ -9478,7 +9475,7 @@ const values = points.length<=7 ? points.map((item,i) => {
     const whyBody = '<p class="plan-why-lead">为什么这样排：这一周的框架按训练库与你最近两周的记录生成。</p>'
       + '<p>' + esc(plan.note) + '</p>'
       + (Array.isArray(plan.reasons) ? plan.reasons.map(reason =>
-        '<p>' + esc(reason.text) + (reason.evidenceLabel ? ` <span class="plan-evidence-tag" data-tier="${esc(reason.sourceTier || 'other')}" title="${esc(reason.source || '')} · ${esc(reason.confidence || '')}">${esc(reason.evidenceLabel)}</span>` : '') + '</p>').join('') : '');
+        '<p>' + esc(reason.text) + '</p>').join('') : '');
     // 2026-11-22：常驻的「动作要点」折叠块撤掉——动作名旁的 ? 已是唯一入口。
     // 「怎么来的」是这一周的口径，与哪天选中无关，所以单独折叠、切日期也不动它。
     const whyHtml = '<details class="plan-why"><summary>这周怎么排的</summary>' + whyBody + '</details>';
@@ -11880,7 +11877,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.79';
+  const APP_VERSION = '1.5.80';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
