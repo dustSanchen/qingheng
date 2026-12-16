@@ -30,6 +30,25 @@
       }
     }
   }
+  /** 把当天已保存的步数/饮水量/睡眠回填到「日常习惯」表单；此前这些字段没有 hydrate，刷新后大数字只剩占位「—」。 */
+  function syncHabitFormValues() {
+    const form = $('#habit-form');
+    if (!form || !state) return;
+    const dateField = form.elements.date;
+    if (dateField && !validDate(dateField.value)) dateField.value = activeDate;
+    const date = validDate(dateField?.value) ? dateField.value : activeDate;
+    const row = typeof habitRowFor === 'function' ? (habitRowFor(date) || {}) : {};
+    for (const key of ['steps', 'water', 'sleep']) {
+      const field = form.elements.namedItem(key);
+      if (!field || document.activeElement === field) continue;
+      const value = number(row[key]);
+      const next = value === null ? '' : String(value);
+      if (field.value === next) continue;
+      field.value = next;
+      field.dispatchEvent(new Event('input', {bubbles: true}));
+    }
+    syncRecordClearButtons();
+  }
   function installFieldClearControls(form) {
     if (!form || form.dataset.clearWired === '1') return;
     form.dataset.clearWired = '1';

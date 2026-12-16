@@ -13,7 +13,7 @@
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.82';
+  const APP_VERSION = '1.5.83';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -560,6 +560,14 @@
   installRestDock();
   // 药丸是「控制」：点它要么取消、要么重开一轮，原先那根线不再代表新的计时。
   $('#rest-timer')?.addEventListener('click', () => {clearRestLine(); startRestTimer(false, restLength);});
+  $('#copy-meal-open')?.addEventListener('click', event => {
+    const panel = $('#copy-meal-panel'), button = event.currentTarget;
+    if (!panel) return;
+    const open = panel.hidden;
+    panel.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (open && typeof renderCopyMeals === 'function') renderCopyMeals();
+  });
   $('#copy-meal-buttons')?.addEventListener('click', event => {
     const button = event.target.closest?.('[data-copy-meal]');
     if (button) copyMeal(button.dataset.copyMeal).catch(error => notice(error.message, true));

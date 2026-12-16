@@ -37,3 +37,23 @@
         };
       });
   }
+
+  /** 「常吃的一餐」只做展示管理：隐藏某张回忆卡不删除任何原始饮食记录。 */
+  const MEAL_MEMORY_HIDDEN_KEY = 'qingheng.mealMemoryHidden';
+  function mealMemoryHiddenKeys() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(MEAL_MEMORY_HIDDEN_KEY) || '[]');
+      return Array.isArray(raw) ? [...new Set(raw.map(String).filter(Boolean))] : [];
+    } catch { return []; }
+  }
+  function setMealMemoryHiddenKeys(keys) {
+    try { localStorage.setItem(MEAL_MEMORY_HIDDEN_KEY, JSON.stringify([...new Set((keys || []).map(String).filter(Boolean))])); } catch {}
+  }
+  function hideMealMemory(key) {
+    const next = [...new Set([...mealMemoryHiddenKeys(), String(key)])];
+    setMealMemoryHiddenKeys(next);
+  }
+  function restoreMealMemory(key) {
+    setMealMemoryHiddenKeys(mealMemoryHiddenKeys().filter(item => item !== String(key)));
+  }
+  function clearHiddenMealMemory() { setMealMemoryHiddenKeys([]); }

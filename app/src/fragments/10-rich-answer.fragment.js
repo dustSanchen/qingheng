@@ -483,14 +483,16 @@
     installHabitBumps(HABIT_STEP);
     const recordMeals=[...state.meals].sort((a,b) => String(b.date).localeCompare(String(a.date)));
     renderTodayTimeline($('#today-meals'), meals);
-    renderRecordMeals(favoriteOnlyMeals ? recordMeals.filter(row => row.favorite === true) : recordMeals);
+    renderRecordMeals(favoriteOnlyMeals ? recordMeals.filter(row => row.favorite === true) : recordMeals, favoriteOnlyMeals);
     if (typeof renderMealMemory === 'function') renderMealMemory();
+    if (typeof renderCopyMeals === 'function') renderCopyMeals();
     $('#settings-status').textContent = state.settings.apiConfigured === true ? '已配置 · 密钥不回传' : settingsKnown ? '未配置外部 API' : '配置状态未知';
     $('#estimate-mode').textContent = state.settings.apiConfigured === true ? '照片还需已启用视觉模型。' : settingsKnown ? '当前使用本地估算，不发送给外部模型；结果仍需手动检查确认。' : '尚未加载手机配置，请稍后重试。';
     renderChat();
     renderTrainingInsights();
     renderDailyCheck();
     renderBodyWeight();
+    if (typeof syncHabitFormValues === 'function') syncHabitFormValues();
     renderWeekPlan();
     renderTrendWarnings();
     if (typeof renderDietTrend === 'function') renderDietTrend();

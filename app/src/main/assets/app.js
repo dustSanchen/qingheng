@@ -702,7 +702,28 @@
     } catch (error) {notice(error.message, true);}
   }
   async function showRowActions(row) {
-    const [kind, id] = String(row.dataset.longPress || '').split(':');
+    const longPress = String(row.dataset.longPress || '');
+    const sep = longPress.indexOf(':');
+    const kind = sep >= 0 ? longPress.slice(0, sep) : longPress;
+    const id = sep >= 0 ? longPress.slice(sep + 1) : '';
+    // 「常吃的一餐」长按只管理回忆卡是否展示，绝不删除原始饮食记录。
+    if (kind === 'meal-memory') {
+      let key = id;
+      try { key = decodeURIComponent(id); } catch {}
+      const memoryRows = typeof buildMealMemory === 'function' ? buildMealMemory(state.meals, 3) : [];
+      const memory = memoryRows.find(item => item.key === key);
+      if (!memory) return;
+      const choice = await openSheet({title: memory.name || '常吃的一餐', options: [{label: '不再展示', icon: 'icon-trash.svg'}]});
+      if (choice !== 0) return;
+      if (typeof hideMealMemory === 'function') hideMealMemory(key);
+      if (typeof renderMealMemory === 'function') renderMealMemory();
+      notice('已从「常吃的一餐」隐藏「' + (memory.name || '这道餐') + '」，原始饮食记录保留。', false, {label: '撤销', run: () => {
+        if (typeof restoreMealMemory === 'function') restoreMealMemory(key);
+        if (typeof renderMealMemory === 'function') renderMealMemory();
+        notice('已恢复显示。');
+      }});
+      return;
+    }
     const record = kind === 'chat'
       ? (state.chats || []).find(item => String(item.id) === id)
       : (state.meals || []).find(item => String(item.id) === id);
@@ -2246,14 +2267,16 @@ function applyTrainingVisibility() {
     installHabitBumps(HABIT_STEP);
     const recordMeals=[...state.meals].sort((a,b) => String(b.date).localeCompare(String(a.date)));
     renderTodayTimeline($('#today-meals'), meals);
-    renderRecordMeals(favoriteOnlyMeals ? recordMeals.filter(row => row.favorite === true) : recordMeals);
+    renderRecordMeals(favoriteOnlyMeals ? recordMeals.filter(row => row.favorite === true) : recordMeals, favoriteOnlyMeals);
     if (typeof renderMealMemory === 'function') renderMealMemory();
+    if (typeof renderCopyMeals === 'function') renderCopyMeals();
     $('#settings-status').textContent = state.settings.apiConfigured === true ? '已配置 · 密钥不回传' : settingsKnown ? '未配置外部 API' : '配置状态未知';
     $('#estimate-mode').textContent = state.settings.apiConfigured === true ? '照片还需已启用视觉模型。' : settingsKnown ? '当前使用本地估算，不发送给外部模型；结果仍需手动检查确认。' : '尚未加载手机配置，请稍后重试。';
     renderChat();
     renderTrainingInsights();
     renderDailyCheck();
     renderBodyWeight();
+    if (typeof syncHabitFormValues === 'function') syncHabitFormValues();
     renderWeekPlan();
     renderTrendWarnings();
     if (typeof renderDietTrend === 'function') renderDietTrend();
@@ -2977,6 +3000,26 @@ function applyTrainingVisibility() {
         };
       });
   }
+
+  /** 「常吃的一餐」只做展示管理：隐藏某张回忆卡不删除任何原始饮食记录。 */
+  const MEAL_MEMORY_HIDDEN_KEY = 'qingheng.mealMemoryHidden';
+  function mealMemoryHiddenKeys() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(MEAL_MEMORY_HIDDEN_KEY) || '[]');
+      return Array.isArray(raw) ? [...new Set(raw.map(String).filter(Boolean))] : [];
+    } catch { return []; }
+  }
+  function setMealMemoryHiddenKeys(keys) {
+    try { localStorage.setItem(MEAL_MEMORY_HIDDEN_KEY, JSON.stringify([...new Set((keys || []).map(String).filter(Boolean))])); } catch {}
+  }
+  function hideMealMemory(key) {
+    const next = [...new Set([...mealMemoryHiddenKeys(), String(key)])];
+    setMealMemoryHiddenKeys(next);
+  }
+  function restoreMealMemory(key) {
+    setMealMemoryHiddenKeys(mealMemoryHiddenKeys().filter(item => item !== String(key)));
+  }
+  function clearHiddenMealMemory() { setMealMemoryHiddenKeys([]); }
 /* Fragment 18-ui-training-autoreg -- local training auto-regulation advice.
  * Reads actual effort tags, completed exercises and missed planned days; explains one adjustment
  * for the next session. No diagnosis, no readiness score, no writes. */
@@ -3976,6 +4019,25 @@ function applyTrainingVisibility() {
         button.setAttribute('aria-label', (cleared ? '已清空' : '清空') + (button.getAttribute('aria-label') || '').replace(/^(?:清空|已清空)/, ''));
       }
     }
+  }
+  /** 把当天已保存的步数/饮水量/睡眠回填到「日常习惯」表单；此前这些字段没有 hydrate，刷新后大数字只剩占位「—」。 */
+  function syncHabitFormValues() {
+    const form = $('#habit-form');
+    if (!form || !state) return;
+    const dateField = form.elements.date;
+    if (dateField && !validDate(dateField.value)) dateField.value = activeDate;
+    const date = validDate(dateField?.value) ? dateField.value : activeDate;
+    const row = typeof habitRowFor === 'function' ? (habitRowFor(date) || {}) : {};
+    for (const key of ['steps', 'water', 'sleep']) {
+      const field = form.elements.namedItem(key);
+      if (!field || document.activeElement === field) continue;
+      const value = number(row[key]);
+      const next = value === null ? '' : String(value);
+      if (field.value === next) continue;
+      field.value = next;
+      field.dispatchEvent(new Event('input', {bubbles: true}));
+    }
+    syncRecordClearButtons();
   }
   function installFieldClearControls(form) {
     if (!form || form.dataset.clearWired === '1') return;
@@ -5967,10 +6029,12 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       });
     }
   }
-  function renderRecordMeals(rows) {
+  function renderRecordMeals(rows, favoriteOnly = false) {
     const container = $('#record-meals');
     if (!container) return;
-    if (!rows.length) { container.innerHTML = stateBlock({kind: 'empty', title: '还没有餐食记录', body: '记下第一餐，从了解自己开始。'}); return; }
+    if (!rows.length) { container.innerHTML = favoriteOnly
+      ? stateBlock({kind: 'empty', title: '还没有收藏的餐食', body: '长按一条餐食 → 选择「收藏」，再点这里只看收藏。'})
+      : stateBlock({kind: 'empty', title: '还没有餐食记录', body: '记下第一餐，从了解自己开始。'}); return; }
     const shown = recordMealsExpanded ? rows : rows.slice(0, RECORD_MEALS_COLLAPSED);
     const groups = new Map();
     for (const row of shown) {
@@ -5991,18 +6055,26 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   function renderMealMemory() {
     const box = $('#meal-memory');
     if (!box) return;
-    const rows = typeof buildMealMemory === 'function' ? buildMealMemory(state.meals, 3) : [];
-    if (!rows.length) {box.hidden = true; box.innerHTML = ''; return;}
+    const allRows = typeof buildMealMemory === 'function' ? buildMealMemory(state.meals, 3) : [];
+    const hiddenKeys = typeof mealMemoryHiddenKeys === 'function' ? new Set(mealMemoryHiddenKeys()) : new Set();
+    const rows = allRows.filter(row => !hiddenKeys.has(row.key));
+    if (!rows.length && !hiddenKeys.size) {box.hidden = true; box.innerHTML = ''; return;}
     box.hidden = false;
     const typeLabel = {breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐'};
-    box.innerHTML = `<div class="meal-memory-head"><span>常吃的一餐</span><small>先带出最近一次，确认份量再保存</small></div><div class="meal-memory-row">`
-      + rows.map(row => `<button type="button" class="meal-memory-card" data-meal-memory="${esc(row.id)}" aria-label="再记一次${esc(row.name)}，${row.count}次记录">`
+    box.innerHTML = `<div class="meal-memory-head"><span>常吃的一餐</span><small>轻点带出最近一次 · 长按可隐藏</small>${hiddenKeys.size ? `<button type="button" class="text-button" id="meal-memory-restore">恢复已隐藏（${hiddenKeys.size}）</button>` : ''}</div><div class="meal-memory-row">`
+      + rows.map(row => `<button type="button" class="meal-memory-card" data-meal-memory="${esc(row.id)}" data-long-press="meal-memory:${esc(encodeURIComponent(row.key))}" aria-label="再记一次${esc(row.name)}，${row.count}次记录；长按可隐藏">`
         + `<span class="meal-memory-name">${esc(row.name)}</span><span class="meal-memory-meta">${esc(typeLabel[row.mealType] || '')}${row.kcal !== null ? ' · ' + row.kcal + ' kcal' : ''}</span>`
         + `<span class="meal-memory-count">吃过 ${row.count} 次${row.protein !== null ? ' · 蛋白 ' + fmt(row.protein, row.protein % 1 ? 1 : 0) + ' g' : ''}</span></button>`).join('')
       + '</div>';
     if (!box.dataset.bound) {
       box.dataset.bound = '1';
       box.addEventListener('click', event => {
+        if (event.target.closest('#meal-memory-restore')) {
+          if (typeof clearHiddenMealMemory === 'function') clearHiddenMealMemory();
+          renderMealMemory();
+          notice('已恢复所有隐藏的常吃的一餐，饮食记录未受影响。');
+          return;
+        }
         const card = event.target.closest('[data-meal-memory]');
         if (card) openQuickRecord(card.dataset.mealMemory);
       });
@@ -11982,7 +12054,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.82';
+  const APP_VERSION = '1.5.83';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -12529,6 +12601,14 @@ function metricIcon(label) {
   installRestDock();
   // 药丸是「控制」：点它要么取消、要么重开一轮，原先那根线不再代表新的计时。
   $('#rest-timer')?.addEventListener('click', () => {clearRestLine(); startRestTimer(false, restLength);});
+  $('#copy-meal-open')?.addEventListener('click', event => {
+    const panel = $('#copy-meal-panel'), button = event.currentTarget;
+    if (!panel) return;
+    const open = panel.hidden;
+    panel.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (open && typeof renderCopyMeals === 'function') renderCopyMeals();
+  });
   $('#copy-meal-buttons')?.addEventListener('click', event => {
     const button = event.target.closest?.('[data-copy-meal]');
     if (button) copyMeal(button.dataset.copyMeal).catch(error => notice(error.message, true));

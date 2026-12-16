@@ -2521,3 +2521,11 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 移除确认：移除单组/移除动作均改为先 `askConfirm` 确认（危险按钮「移除」），取消不做任何修改。
 - 测试：更新/新增 date、preserve-completed、auto-finish、scroll anchor、view-record、remove-confirm 断言；13 套件 / 2,681 PASS；真机 1.5.82 smoke 无 JS 错误（未在真机实际走逐组自动弹窗/移除确认全部手势，逻辑由断言覆盖）。
 - 版本 1.5.82 / 582，APK `dist/qingheng-1.5.82.apk` 802,015 B（783 KB）；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-16 追加（1.5.83 / 583 · 饮食收藏筛选、常吃的一餐长按隐藏、复制一餐入口回归、日常习惯数字回填）
+
+- 只看收藏：renderBody 传 `renderRecordMeals(filtered, favoriteOnlyMeals)`；renderRecordMeals(rows, favoriteOnly=false) 在收藏筛选为空时给出「还没有收藏的餐食 · 长按一条餐食 → 选择『收藏』」提示；renderCopyMeals 随 renderBody 重算。
+- 常吃的一餐：17 新增 MEAL_MEMORY_HIDDEN_KEY='qingheng.mealMemoryHidden'、mealMemoryHiddenKeys/setMealMemoryHiddenKeys/hideMealMemory/restoreMealMemory/clearHiddenMealMemory；45 renderMealMemory 过滤 hidden keys、卡片加 data-long-press="meal-memory:<encodeURIComponent(row.key)>"、头部「恢复已隐藏（N）」；00 showRowActions 识别 kind='meal-memory'，长按 openSheet 仅提供「不再展示」，确认后只隐藏回忆卡，toast 撤销恢复显示，绝不改原始 meals；无隐藏且无卡时才隐藏模块。
+- 复制一餐：index 最近餐食记录卡恢复入口 #copy-meal-open（chip）与 #copy-meal-panel/#copy-meal-buttons；70-rest 绑定展开按钮，打开时调用既有 renderCopyMeals()，点击 data-copy-meal 走既有 copyMeal(id)（确认后复制到 activeDate、quick-copy 标签）；CSS .copy-meal-panel/#copy-meal-buttons .button。
+- 日常习惯数字：31-body 新增 syncHabitFormValues()：从 habitRowFor(form date/activeDate) 回填 steps/water/sleep 到 #habit-form（跳过当前 focus 字段），dispatch input 让 paintMeter 更新 --habit-width/is-empty，并 syncRecordClearButtons；renderBody 在 renderBodyWeight 后调用。修复此前习惯表单从未 hydrate、刷新后大数字只剩占位的问题。
+- 测试：suite-visual 新增 3 条断言（收藏筛选 active flag+空态、meal-memory long-press hide/restore、copy-meal入口+habit回填）；更新 suite-today/suite-food/suite-records/suite-training 旧契约（复制入口重新存在、renderRecordMeals 第二参、render 顺序窗口）；13 套件 / 2,684 PASS；真机 1.5.83 smoke 无 JS 错误（未真机逐一手势验证长按/收藏筛选/习惯回填，由断言与构建 smoke 覆盖）。
+- 版本 1.5.83 / 583，APK `dist/qingheng-1.5.83.apk` 802,013 B（783 KB）；仅本地提交/安装，未推远端/未发 Release。

@@ -161,7 +161,7 @@ check('training days are read from planPrefs', targets.includes('function planne
 check('sedentary is a real answer, not an unset value', targets.includes("const trainingOff = String(rawTraining) === 'none';") && targets.includes('const trainingUnset = !trainingOff'));
 check('the UI has one switch for training visibility', app.includes('function trainingEnabled()') && app.includes('function applyTrainingVisibility()'));
 check('it hides the training cards', app.includes("'training-log', 'training-advice', 'training-volume-card'"));
-check('it re-runs on every render', /renderTrainingInsights\(\);[\s\S]{0,200}applyTrainingVisibility\(\);/.test(app));
+check('it re-runs on every render', /renderTrainingInsights\(\);[\s\S]{0,500}applyTrainingVisibility\(\);/.test(app));
 ;return typeof fail === 'number' ? fail : 0;
 });
 

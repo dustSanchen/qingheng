@@ -590,10 +590,12 @@
       });
     }
   }
-  function renderRecordMeals(rows) {
+  function renderRecordMeals(rows, favoriteOnly = false) {
     const container = $('#record-meals');
     if (!container) return;
-    if (!rows.length) { container.innerHTML = stateBlock({kind: 'empty', title: '还没有餐食记录', body: '记下第一餐，从了解自己开始。'}); return; }
+    if (!rows.length) { container.innerHTML = favoriteOnly
+      ? stateBlock({kind: 'empty', title: '还没有收藏的餐食', body: '长按一条餐食 → 选择「收藏」，再点这里只看收藏。'})
+      : stateBlock({kind: 'empty', title: '还没有餐食记录', body: '记下第一餐，从了解自己开始。'}); return; }
     const shown = recordMealsExpanded ? rows : rows.slice(0, RECORD_MEALS_COLLAPSED);
     const groups = new Map();
     for (const row of shown) {
@@ -614,18 +616,26 @@
   function renderMealMemory() {
     const box = $('#meal-memory');
     if (!box) return;
-    const rows = typeof buildMealMemory === 'function' ? buildMealMemory(state.meals, 3) : [];
-    if (!rows.length) {box.hidden = true; box.innerHTML = ''; return;}
+    const allRows = typeof buildMealMemory === 'function' ? buildMealMemory(state.meals, 3) : [];
+    const hiddenKeys = typeof mealMemoryHiddenKeys === 'function' ? new Set(mealMemoryHiddenKeys()) : new Set();
+    const rows = allRows.filter(row => !hiddenKeys.has(row.key));
+    if (!rows.length && !hiddenKeys.size) {box.hidden = true; box.innerHTML = ''; return;}
     box.hidden = false;
     const typeLabel = {breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐'};
-    box.innerHTML = `<div class="meal-memory-head"><span>常吃的一餐</span><small>先带出最近一次，确认份量再保存</small></div><div class="meal-memory-row">`
-      + rows.map(row => `<button type="button" class="meal-memory-card" data-meal-memory="${esc(row.id)}" aria-label="再记一次${esc(row.name)}，${row.count}次记录">`
+    box.innerHTML = `<div class="meal-memory-head"><span>常吃的一餐</span><small>轻点带出最近一次 · 长按可隐藏</small>${hiddenKeys.size ? `<button type="button" class="text-button" id="meal-memory-restore">恢复已隐藏（${hiddenKeys.size}）</button>` : ''}</div><div class="meal-memory-row">`
+      + rows.map(row => `<button type="button" class="meal-memory-card" data-meal-memory="${esc(row.id)}" data-long-press="meal-memory:${esc(encodeURIComponent(row.key))}" aria-label="再记一次${esc(row.name)}，${row.count}次记录；长按可隐藏">`
         + `<span class="meal-memory-name">${esc(row.name)}</span><span class="meal-memory-meta">${esc(typeLabel[row.mealType] || '')}${row.kcal !== null ? ' · ' + row.kcal + ' kcal' : ''}</span>`
         + `<span class="meal-memory-count">吃过 ${row.count} 次${row.protein !== null ? ' · 蛋白 ' + fmt(row.protein, row.protein % 1 ? 1 : 0) + ' g' : ''}</span></button>`).join('')
       + '</div>';
     if (!box.dataset.bound) {
       box.dataset.bound = '1';
       box.addEventListener('click', event => {
+        if (event.target.closest('#meal-memory-restore')) {
+          if (typeof clearHiddenMealMemory === 'function') clearHiddenMealMemory();
+          renderMealMemory();
+          notice('已恢复所有隐藏的常吃的一餐，饮食记录未受影响。');
+          return;
+        }
         const card = event.target.closest('[data-meal-memory]');
         if (card) openQuickRecord(card.dataset.mealMemory);
       });

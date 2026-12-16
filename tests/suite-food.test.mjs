@@ -507,8 +507,8 @@ check('the meal window is registered for pref sync',
 // --- 6. 目标文案统一 + 复制壳 ---
 check('lean label agrees between modules',
   /function goalLabel\(goal\)[\s\S]{0,240}lean: '薄肌（线条）'/.test(domain) && /lean: '薄肌（线条）'/.test(targets));
-check('copy list has no container but keeps compatible names',
-  !fs.readFileSync('app/src/main/assets/index.html', 'utf8').includes('id="copy-meal-buttons"')
+check('copy list container is restored inside the records diet panel',
+  fs.readFileSync('app/src/main/assets/index.html', 'utf8').includes('id="copy-meal-buttons"')
   && /function copyCandidates\(\)/.test(content) && /function renderCopyMeals\(\)/.test(content) && /async function copyMeal\(/.test(content));
 
 // --- 7. 行为：食材行按当前用油档位补回烹调用油（校核不再清零） ---
@@ -1120,7 +1120,7 @@ check('entering a sub-page pushes history for the system back button', app.inclu
 check('restoring the tab ignores the sub-page', /function restoreTab\(\) \{\s*const fromHash = parseHash\(\)\.tab;/.test(app));
 check('hub summaries are refreshed from state', app.includes('function renderHub()') && app.includes('renderHub();'));
 check('the storage panel is driven by the new route', app.includes("api(remirror ? '/api/storage-remirror' : '/api/storage-status'"));
-check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.82'"));
+check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.83'"));
 check('the shown version matches the build script', (() => {
   const shown = /const APP_VERSION = '([0-9.]+)'/.exec(app);
   const built = /\$Version='([0-9.]+)'/.exec(fs.readFileSync('build.ps1', 'utf8'));

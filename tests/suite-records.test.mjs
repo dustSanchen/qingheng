@@ -108,7 +108,7 @@ check('the weight history table is folded below its chart', app.includes("folded
 check('the list is capped at five', app.includes('const RECORD_MEALS_COLLAPSED = 5;'));
 check('a show-all toggle exists', app.includes('显示全部 ') && app.includes("id=\"record-meals-toggle\"") || app.includes("record-meals-toggle"));
 check('expanding is remembered in the session', app.includes('recordMealsExpanded = !recordMealsExpanded;'));
-check('rows are grouped by day', app.includes('function renderRecordMeals(rows)') && app.includes('const groups = new Map();'));
+check('rows are grouped by day', app.includes('function renderRecordMeals(rows, favoriteOnly = false)') && app.includes('const groups = new Map();'));
 check('each day shows its own total', app.includes('${list.length} 餐 · ${fmt(kcal, 0)} kcal'));
 check('the record list uses the grouped renderer', app.includes('renderRecordMeals(favoriteOnlyMeals ? recordMeals.filter'));
 check('today has one timeline for meals and same-day health events', html.includes('id="today-records-card"') &&

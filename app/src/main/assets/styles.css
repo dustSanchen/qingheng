@@ -3014,6 +3014,11 @@ input[type=number]{font-variant-numeric:tabular-nums}
 
 /* 1.5.58 · 个人餐食记忆：只展示重复/收藏过的餐，点一下带出份量再确认保存。 */
 .meal-memory-wrap{margin:8px 0 12px;padding:12px 0 10px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.copy-meal-panel{margin:6px 0 10px;padding:8px 0 2px;border-top:1px solid var(--line)}
+.copy-meal-panel .button-row{margin-top:6px;gap:6px}
+.copy-meal-panel .button{min-height:34px;padding:5px 10px;font-size:var(--text-sm)}
+#copy-meal-buttons .button{justify-content:flex-start}
+#meal-memory-restore{min-height:28px;padding:0 2px;font-size:var(--text-xs);flex:0 0 auto}
 .meal-memory-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 8px}
 .meal-memory-head span{font-size:var(--text-xs);font-weight:600;letter-spacing:.06em;color:var(--muted)}
 .meal-memory-head small{font-size:11px;color:var(--muted);text-align:right}

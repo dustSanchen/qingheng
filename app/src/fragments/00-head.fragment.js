@@ -702,7 +702,28 @@
     } catch (error) {notice(error.message, true);}
   }
   async function showRowActions(row) {
-    const [kind, id] = String(row.dataset.longPress || '').split(':');
+    const longPress = String(row.dataset.longPress || '');
+    const sep = longPress.indexOf(':');
+    const kind = sep >= 0 ? longPress.slice(0, sep) : longPress;
+    const id = sep >= 0 ? longPress.slice(sep + 1) : '';
+    // 「常吃的一餐」长按只管理回忆卡是否展示，绝不删除原始饮食记录。
+    if (kind === 'meal-memory') {
+      let key = id;
+      try { key = decodeURIComponent(id); } catch {}
+      const memoryRows = typeof buildMealMemory === 'function' ? buildMealMemory(state.meals, 3) : [];
+      const memory = memoryRows.find(item => item.key === key);
+      if (!memory) return;
+      const choice = await openSheet({title: memory.name || '常吃的一餐', options: [{label: '不再展示', icon: 'icon-trash.svg'}]});
+      if (choice !== 0) return;
+      if (typeof hideMealMemory === 'function') hideMealMemory(key);
+      if (typeof renderMealMemory === 'function') renderMealMemory();
+      notice('已从「常吃的一餐」隐藏「' + (memory.name || '这道餐') + '」，原始饮食记录保留。', false, {label: '撤销', run: () => {
+        if (typeof restoreMealMemory === 'function') restoreMealMemory(key);
+        if (typeof renderMealMemory === 'function') renderMealMemory();
+        notice('已恢复显示。');
+      }});
+      return;
+    }
     const record = kind === 'chat'
       ? (state.chats || []).find(item => String(item.id) === id)
       : (state.meals || []).find(item => String(item.id) === id);

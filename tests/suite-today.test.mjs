@@ -120,7 +120,7 @@ check('habit validation runs on save', main.includes('if (collection.equals("hab
 
 // --- copying a meal -----------------------------------------------------------------------------------
 // 1.4.47 入口预算：复制一餐卡已删，复制能力留在每行餐食的「复制」按钮上。
-check('the copy card is gone, row-level copy stays', !html.includes('id="copy-meal"') && app.includes("data-copy-meal="));
+check('copy meal entry lives in records diet panel without restoring the old standalone card', !html.includes('id="copy-meal"') && html.includes('id="copy-meal-open"') && html.includes('id="copy-meal-buttons"') && app.includes("data-copy-meal=") && app.includes("$('#copy-meal-open')?.addEventListener('click'"));
 check('candidates prefer yesterday', app.includes("const rank = row => (row.date === yesterday ? 0 : 1);"));
 check('candidates are deduplicated by name, meal and calories', app.includes('const key = row => `${row.date}|${row.mealType || \'\'}|${row.name || \'\'}|${fmt(row.calories, 0)}`;'));
 check('at most five candidates are offered', app.includes('.slice(0, 5);'));
