@@ -2491,3 +2491,9 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 测试：suite-visual 新增 P1 元数据/六模板/other 池断言（现 13 套件 / 2,675 PASS）；真机 1.5.78 smoke 无 JS 错误；未在真机逐日内点开全部新模板计划，生成器行为由训练套件覆盖。
 - 仍待后续：P2 完整版本更新流程、P3 证据卡展示与经核验的更多可靠数据/来源作者最新视频入库（本轮仍未抓取视频，不把未核验内容包装成证据）。
 - 版本 1.5.78 / 578，APK `dist/qingheng-1.5.78.apk` 797,917 B（779 KB）；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-16 追加（1.5.79 / 579 · 健身库 P2 校验脚本 + P3 证据等级徽标展示）
+
+- P2：新增 `tools/verify-training-library.mjs` 可重复校验脚本，检查 schemaVersion/updatedAt/changelog、designNotes 无污染、规则 topic 声明、source 引用、confidenceLevel/sourceTier 合法、规则 ID 唯一、6 套 dayTemplates 各≥5 动作且元数据完整、moves.other≥4、exerciseCatalog≥17、actionAliases 目标存在；运行 PASS（version 2026-12-16.1 schema 2, 18 sources, 105 rules, 6 templates, 17 catalog actions）。
+- P3：`planWhy` 为每条依据增加 sourceTier/confidenceLevel/evidenceLabel（如「A级证据 · 高置信」）；`renderWeekPlan` 的「为什么这样排」在依据文字后渲染 `.plan-evidence-tag` 徽标（title 带原始来源与 confidence），CSS 使用现有 tokens（C/other 弱化，最小字号 var(--text-xs)）。仍无可视化交互式证据卡详情页。
+- 测试：suite-visual 新增 1 条（evidence badges + 校验脚本存在）；13 套件 / 2,676 PASS；真机 1.5.79 smoke 无 JS 错误。未新增未核验视频/口述规则；经核验的新可靠数据/视频入库仍为后续。
+- 版本 1.5.79 / 579，APK `dist/qingheng-1.5.79.apk` 797,918 B（779 KB）；仅本地提交/安装，未推远端/未发 Release。

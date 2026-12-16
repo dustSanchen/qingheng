@@ -929,7 +929,7 @@
     const whyBody = '<p class="plan-why-lead">为什么这样排：这一周的框架按训练库与你最近两周的记录生成。</p>'
       + '<p>' + esc(plan.note) + '</p>'
       + (Array.isArray(plan.reasons) ? plan.reasons.map(reason =>
-        '<p>' + esc(reason.text) + '</p>').join('') : '');
+        '<p>' + esc(reason.text) + (reason.evidenceLabel ? ` <span class="plan-evidence-tag" data-tier="${esc(reason.sourceTier || 'other')}" title="${esc(reason.source || '')} · ${esc(reason.confidence || '')}">${esc(reason.evidenceLabel)}</span>` : '') + '</p>').join('') : '');
     // 2026-11-22：常驻的「动作要点」折叠块撤掉——动作名旁的 ? 已是唯一入口。
     // 「怎么来的」是这一周的口径，与哪天选中无关，所以单独折叠、切日期也不动它。
     const whyHtml = '<details class="plan-why"><summary>这周怎么排的</summary>' + whyBody + '</details>';

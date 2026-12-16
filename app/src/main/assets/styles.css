@@ -2869,6 +2869,9 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .plan-generated-body .fine-print,.plan-generated-body .plan-quality{margin:4px 0;font-size:var(--text-sm);line-height:1.65;color:var(--muted)}
 .plan-generated-body p{font-size:var(--text-sm);line-height:1.7;color:var(--ink-soft)}
 .plan-why-lead{font-weight:500;color:var(--ink)!important}
+.plan-evidence-tag{display:inline-flex;align-items:center;min-height:20px;padding:0 7px;margin-left:4px;border:1px solid color-mix(in srgb,var(--accent) 24%,transparent);border-radius:999px;background:color-mix(in srgb,var(--accent) 8%,transparent);color:var(--accent);font-family:var(--font-ui);font-size:var(--text-xs);line-height:1.3;font-variant-numeric:tabular-nums;vertical-align:1px}
+.plan-evidence-tag[data-tier="C"]{border-color:var(--line);background:var(--surface-soft);color:var(--muted)}
+.plan-evidence-tag[data-tier="other"]{border-color:var(--line);background:var(--surface-soft);color:var(--muted)}
 
 /* T12 偏好面板：纵向分组胶囊，一组只做一类选择。 */
 .plan-prefs{padding:2px 0 6px}
