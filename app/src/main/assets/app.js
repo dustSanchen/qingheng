@@ -9381,6 +9381,65 @@ const values = points.length<=7 ? points.map((item,i) => {
    * 「为什么这样排？」：把生成时真正用上的参数摊开——时长上限、动作数、器械、起始部位、
    * 被排除的要求、是否减载。默认收起，挂在计划标题下面，不占首屏。
    */
+  /** 教练口吻解释：把本周/今天的训练安排与用户档案、今日饮食与训练记录、预期收益讲清楚。 */
+  function planCoachWhyHtml(plan, date = activeDate) {
+    const p = typeof effectiveProfileForDate === 'function' ? (effectiveProfileForDate(date) || {}) : ((state && state.profile) || {});
+    const profile = state && state.profile ? state.profile : {};
+    const goalKey = String(p.goal || profile.goal || '');
+    const goalName = typeof goalLabelOf === 'function' ? goalLabelOf(goalKey) : ({gain: '增肌', cut: '减脂', lean: '薄肌（线条）', maintain: '保持身材', recomp: '增肌同时减脂'}[goalKey] || '规律训练');
+    const weight = number(p.weight) || number(profile.weight);
+    const meals = ((state && state.meals) || []).filter(meal => meal && meal.date === date);
+    const totals = typeof totalsFor === 'function' ? totalsFor(meals) : {};
+    const eatenKcal = number(totals.calories), eatenProtein = number(totals.protein);
+    const proteinMin = number(p.proteinMin), proteinMax = number(p.proteinMax), kcalTarget = number(p.calorieTarget);
+    const days = Array.isArray(plan && plan.days) ? plan.days : [];
+    const strengthDays = days.filter(day => day && day.template !== 'cardio');
+    const cardioDays = days.filter(day => day && day.template === 'cardio');
+    const labels = typeof planDayLabels === 'function' ? planDayLabels(strengthDays) : '';
+    const prefNow = typeof planPrefs === 'function' ? (planPrefs() || {}) : {};
+    const minutes = Number((plan && plan.applied && plan.applied.minutes) || prefNow.minutes || 45);
+    const todayPlan = days.find(day => day && day.date === date) || null;
+    const todayMoves = todayPlan ? (todayPlan.exercises || []).filter(item => item && item.name && item.role !== 'cardio').slice(0, 4).map(item => item.name) : [];
+    const logged = ((state && state.habits) || []).find(row => row && row.date === date);
+    const loggedCount = logged && Array.isArray(logged.exercises) ? logged.exercises.filter(item => item && item.name).length : 0;
+    const lead = '教练视角：这周给你安排了 ' + strengthDays.length + ' 个力量日' + (labels ? '（' + labels + '）' : '')
+      + (cardioDays.length ? '，另留 ' + cardioDays.length + ' 次可选轻有氧' : '') + '，每次按约 ' + minutes + ' 分钟控制动作和组数。'
+      + '你的目标是' + goalName + (weight ? '，当前体重约 ' + fmt(weight, 1) + ' kg' : '') + '；'
+      + (plan && plan.deload ? '本周按减载周处理，先把恢复和动作质量拉回来。' : '本周按双进阶节奏推进：次数到上限再加重量或组数，不靠每次拼命加重量。');
+    const diet = [];
+    if (!meals.length) diet.push('今天还没有餐食记录，练完记得把蛋白质和主食补上，别让训练后长时间空着。');
+    else {
+      const kcalText = eatenKcal !== null ? (kcalTarget ? '热量约 ' + fmt(eatenKcal, 0) + ' / 目标 ' + fmt(kcalTarget, 0) + ' kcal' : '热量约 ' + fmt(eatenKcal, 0) + ' kcal') : '';
+      const proteinText = eatenProtein !== null ? (proteinMin && proteinMax ? '蛋白约 ' + fmt(eatenProtein, 0) + ' / ' + fmt(proteinMin, 0) + '~' + fmt(proteinMax, 0) + ' g' : '蛋白约 ' + fmt(eatenProtein, 0) + ' g') : '';
+      const facts = [kcalText, proteinText].filter(Boolean);
+      let line = '今天已记录 ' + meals.length + ' 餐' + (facts.length ? '：' + facts.join('，') + '。' : '。');
+      if (eatenProtein !== null && proteinMin && eatenProtein < proteinMin) line += '蛋白距下限还差约 ' + fmt(proteinMin - eatenProtein, 0) + ' g，训练后优先把蛋白质补到位，给肌肉修复提供材料。';
+      else if (eatenProtein !== null && proteinMin && eatenProtein >= proteinMin) line += '蛋白质已达到目标下限，训练后的恢复更有保障。';
+      else if (eatenProtein === null) line += '部分餐食缺少蛋白质数据，记录完整后可以更准确评估。';
+      if (eatenKcal !== null && kcalTarget && eatenKcal > kcalTarget) line += '今天热量已高于目标，训练消耗按实际记录为准，不用额外加练去补偿。';
+      diet.push(line);
+    }
+    const trainingState = loggedCount ? '今天训练已记录 ' + loggedCount + ' 个动作，按已完成的强度调整余下安排即可。' : '今天还没有训练记录，按上方清单从主项开始，先把动作质量做好。';
+    let todayLine = '';
+    if (todayPlan) {
+      if (todayPlan.template === 'cardio') todayLine = '今天排的是可选轻有氧，按体力和时间决定是否进行，累了就跳过。';
+      else todayLine = '今天正好是' + ((TRAINING_TEMPLATES[todayPlan.template] || todayPlan.template)) + '日'
+        + (todayMoves.length ? '：' + todayMoves.join('、') + ' 等' : '') + (todayPlan.light ? '，按轻量日控制总量。' : '，按清单顺序完成即可。');
+    }
+    const benefitByGoal = {
+      gain: '以肌肥大和力量增长为主：每周覆盖主要动作模式、次数落在中高区间并保留 1~3 次余力，配合渐进超负荷，预期收益是更稳定的肌肉和力量增长。',
+      cut: '以减脂保肌为主：力量训练保留肌肉与力量，配合温和热量缺口和足够蛋白，预期收益是尽量减脂而少掉肌肉。',
+      lean: '以薄肌线条为主：中等容量力量训练配合蛋白达标，预期收益是体脂更可控、肌肉线条更清晰。',
+      maintain: '以保持身材和体能为主：规律力量刺激配合可选轻有氧，预期收益是力量、体态和体重更稳定。',
+      recomp: '以增肌减脂同时进行为主：力量训练配合蛋白达标与温和能量管理，预期收益是体成分逐步改善。'
+    };
+    const benefit = benefitByGoal[goalKey] || '以安全可持续为主：先建立规律训练与恢复节奏，预期收益是动作更稳、体能更好、更容易长期坚持。';
+    return '<div class="plan-coach-why" data-plan-coach><p><strong>教练视角</strong>：' + esc(lead) + '</p>'
+      + (todayLine ? '<p>' + esc(todayLine) + '</p>' : '')
+      + (diet.length ? '<p>' + esc(diet.join(' ')) + '</p>' : '')
+      + '<p>' + esc(trainingState) + '</p>'
+      + '<p class="plan-benefit"><strong>预期收益</strong>：' + esc(benefit) + '</p></div>';
+  }
   function planWhyBadgeHtml(plan) {
     const a = (plan && plan.applied) || {};
     const tpl = n => TRAINING_TEMPLATES[n] || n;
@@ -9472,7 +9531,8 @@ const values = points.length<=7 ? points.map((item,i) => {
     if (!weekDetailDay || weekDetailDay < previewStart || weekDetailDay >= previewEnd) weekDetailDay = activeDate;
     // 只讲「这一周怎么排的」。AI 给单个动作的理由已经在「今日顺序」每行下面，这里再列一遍
     // 会与预览日期脱节（切到 21 号还挂着 19 号的清单），所以不重复。
-    const whyBody = '<p class="plan-why-lead">为什么这样排：这一周的框架按训练库与你最近两周的记录生成。</p>'
+    const coachWhyHtml = typeof planCoachWhyHtml === 'function' ? planCoachWhyHtml(plan) : '';
+    const whyBody = coachWhyHtml + '<p class="plan-why-lead">排法依据：这一周的框架按训练库与你最近两周的记录生成。</p>'
       + '<p>' + esc(plan.note) + '</p>'
       + (Array.isArray(plan.reasons) ? plan.reasons.map(reason =>
         '<p>' + esc(reason.text) + '</p>').join('') : '');
@@ -11877,7 +11937,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.80';
+  const APP_VERSION = '1.5.81';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}

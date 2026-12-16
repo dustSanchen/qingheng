@@ -2504,3 +2504,10 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - `training-principles.js` 增 `evidencePolicy`：`internalOnly:true`、`userFacing:false`、`sourceTierRank`(A4>B3>C2>other1)、`confidenceRank`(high5>moderate-high4>moderate3>low-moderate2>low1)、`valueScore`（plan 字段数 + evidence/citation/video 加权）、`pickMoreReliable(a,b)`（先比来源等级，再比置信度，最后比可执行价值分）、`sameClaim(a,b)` 归一化 claim 判重。工具 `verify-training-library.mjs` 校验 policy 存在且 internalOnly、A>B>C，并检测重复 claim 对提示用 pickMoreReliable 合并；当前校验 PASS。
 - 测试：suite-visual 将徽标断言替换为「无 plan-evidence-tag/evidenceLabel UI 且 evidencePolicy 仅内部、A级优先于C级、价值分破平」；13 套件 / 2,676 PASS；真机 1.5.80 smoke 无 JS 错误。
 - 版本 1.5.80 / 580，APK `dist/qingheng-1.5.80.apk` 797,920 B（779 KB）；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-16 追加（1.5.81 / 581 · 「为什么这样排」升级为教练口吻：结合档案/训练/饮食数据 + 预期收益）
+
+- 用户要求优化“为什么这么排”为结合用户健身饮食数据的方案阐述 + 预期收益简述（丰富经验健身教练口吻）。
+- `60-training-copy` 新增 `planCoachWhyHtml(plan,date=activeDate)`：读取 effectiveProfileForDate（目标/体重/proteinMin/proteinMax/calorieTarget）、今日 meals totalsFor（餐数/热量/蛋白，蛋白距目标下限差值、达标/超标提示；无记录提示训练后补蛋白和主食）、今日训练 habits 动作数、周计划 strengthDays/cardioDays/planDayLabels/当日 todayPlan moves/light/deload 等；输出 `.plan-coach-why` 段落：教练视角安排概括（力量日数量与分化、可选轻有氧、时长、目标+体重、双进阶/减载）、今天是什么日/动作、今日饮食数据反馈、今日训练记录状态、`.plan-benefit` 预期收益（按 gain/cut/lean/maintain/recomp 目标映射不同收益文案，无目标用通用安全可持续收益）。
+- `whyBody` 置于 `为什么这样排`（这周怎么排的 / 计划说明·为什么这样排？）最前，其下保留原 `排法依据` 与 plan.note/reasons 文本；CSS 加 `.plan-coach-why`/`.plan-benefit` 样式（tokens，无新视觉体系）。
+- 测试：suite-visual 新增 1 条断言（教练口吻函数、档案/饮食/训练数据读取、预期收益映射与 whyBody 接入）；13 套件 / 2,677 PASS；真机 1.5.81 smoke 无 JS 错误（未逐项展开真机计划说明验证所有目标分支，逻辑由测试覆盖）。
+- 版本 1.5.81 / 581，APK `dist/qingheng-1.5.81.apk` 802,015 B（783 KB）；仅本地提交/安装，未推远端/未发 Release。
