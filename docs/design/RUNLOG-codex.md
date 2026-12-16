@@ -2511,3 +2511,13 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - `whyBody` 置于 `为什么这样排`（这周怎么排的 / 计划说明·为什么这样排？）最前，其下保留原 `排法依据` 与 plan.note/reasons 文本；CSS 加 `.plan-coach-why`/`.plan-benefit` 样式（tokens，无新视觉体系）。
 - 测试：suite-visual 新增 1 条断言（教练口吻函数、档案/饮食/训练数据读取、预期收益映射与 whyBody 接入）；13 套件 / 2,677 PASS；真机 1.5.81 smoke 无 JS 错误（未逐项展开真机计划说明验证所有目标分支，逻辑由测试覆盖）。
 - 版本 1.5.81 / 581，APK `dist/qingheng-1.5.81.apk` 802,015 B（783 KB）；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-16 追加（1.5.82 / 582 · 训练问答一致性、已完成数据保护、自动结束确认、查看当日记录与移除确认）
+
+- 日期一致性：`installTrainingAdvice` 用 `adviceDate=activeDate` 统一 templateNote/payload.date/chatlog.date/saveLastTrainingAdvice；`lastTrainingActionsDate` 记录生成日期，替换按钮若发现 `lastTrainingActionsDate !== activeDate` 则提示重新获取或切回，不再把今天建议写到另一个选中日。
+- 不覆盖已完成数据：`trainingRowIsCompleted(item)` 判定 setDetails 中任一 set.done===true；`addExercisesToToday(..., {replace:true})` 从 `existing.exercises.filter(trainingRowIsCompleted)` 开始、同名已完成动作跳过建议、只替换未完成排班；`aiPlanStore(activeDate)` 用 final current 映射并把 preserved 行标 done:true；toast 显示新增动作与保留已完成数量；undo 仍恢复 previousExercises + previousPlan。确认弹窗文案区分「已完成 N 个会原样保留；只替换未完成 M 个」/无已完成时替换未完成并声明已完成记录不动，确认按钮在已有完成项时改为「替换未完成排班」。
+- 收纳不跳顶：`refreshCompletionState(anchorRow)` 记录 anchorRow.getBoundingClientRect().top，折叠后按差值 `window.scrollBy(0, delta)`；refreshSetRow/勾组传入当前 row。
+- 完成自动结束：`maybeAutoOpenTrainingFinish()` 检查所有动作（力量每组 done 且 reps/weight 有效；有氧有距离或时长），全部完成且 key 未弹过时 160ms 后调用 `saveTrainingLog()` 打开结束训练确认框（不是自动保存），取消后同 key 不重复弹；勾组完成 80ms 后触发。
+- 「清空今天的训练」改为「查看当日健身记录」：点击读取 `habitRowFor(activeDate).exercises` 已保存记录、清掉未保存草稿后用 `renderTrainingLog(saved)` 回显到可编辑表单并滚动到表单，不调用 /api/habits、不删除任何数据；无保存记录时回显待记录清单并提示填写保存。
+- 移除确认：移除单组/移除动作均改为先 `askConfirm` 确认（危险按钮「移除」），取消不做任何修改。
+- 测试：更新/新增 date、preserve-completed、auto-finish、scroll anchor、view-record、remove-confirm 断言；13 套件 / 2,681 PASS；真机 1.5.82 smoke 无 JS 错误（未在真机实际走逐组自动弹窗/移除确认全部手势，逻辑由断言覆盖）。
+- 版本 1.5.82 / 582，APK `dist/qingheng-1.5.82.apk` 802,015 B（783 KB）；仅本地提交/安装，未推远端/未发 Release。

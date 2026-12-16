@@ -212,16 +212,49 @@
     }, 0);
     const out = $('[data-set-volume]', row);
     if (out) out.textContent = volume > 0 ? fmt(volume, 0) + ' kg' : bodyweight && repsTotal > 0 ? fmt(repsTotal, 0) + ' 次' : '—';
-    refreshCompletionState();
+    refreshCompletionState(row);
   }
 
   /**
    * 全部组勾完后把动作收成一行「✓ 名称 · N 组 · 容量 X kg」；点「展开」或改动任一组就展开。
    * 收起只是 CSS 收起——组次输入仍在 DOM 里，保存与草稿照常读得到。
    */
-  function refreshCompletionState() {
+  let trainingAutoFinishKey = '';
+  /** 所有动作都勾选完成（有氧需有距离或时长）且每项数据可保存时，自动打开结束训练确认框；只弹一次，取消后不反复骚扰。 */
+  function maybeAutoOpenTrainingFinish() {
     const box = $('#training-exercises');
     if (!box) return;
+    const rows = $$('[data-exercise-row]', box).filter(row => String($('[data-exercise="name"]', row)?.value || '').trim());
+    if (!rows.length) { trainingAutoFinishKey = ''; return; }
+    let allDone = true, allValid = true;
+    const parts = [];
+    for (const row of rows) {
+      const name = String($('[data-exercise="name"]', row)?.value || '').trim();
+      if (row.dataset.cardio === '1') {
+        const km = number($('[data-cardio="distance"]', row)?.value), min = number($('[data-cardio="minutes"]', row)?.value);
+        if (!(km > 0 || min > 0)) { allDone = false; allValid = false; }
+        parts.push(name + ':cardio:' + km + ':' + min);
+        continue;
+      }
+      const sets = $$('[data-set-row]', row);
+      const bw = isBodyweightMove(name);
+      const rowDone = sets.length > 0 && sets.every(set => $('[data-set-done]', set)?.getAttribute('aria-pressed') === 'true');
+      if (!rowDone) { allDone = false; parts.push(name + ':pending'); continue; }
+      const valid = sets.every(set => number($('[data-set="reps"]', set)?.value) !== null && (bw || number($('[data-set="weight"]', set)?.value) !== null));
+      if (!valid) allValid = false;
+      parts.push(name + ':' + sets.map(set => (number($('[data-set="reps"]', set)?.value) ?? '-') + 'x' + (number($('[data-set="weight"]', set)?.value) ?? '-')).join(','));
+    }
+    if (!allDone) { trainingAutoFinishKey = ''; return; }
+    const key = activeDate + '|' + parts.join('|');
+    if (!allValid || key === trainingAutoFinishKey) return;
+    trainingAutoFinishKey = key;
+    setTimeout(() => { if (typeof saveTrainingLog === 'function') saveTrainingLog().catch(error => notice(error.message, true)); }, 160);
+  }
+  function refreshCompletionState(anchorRow = null) {
+    const box = $('#training-exercises');
+    if (!box) return;
+    const anchor = anchorRow || document.activeElement?.closest?.('[data-exercise-row]') || null;
+    const topBefore = anchor && typeof anchor.getBoundingClientRect === 'function' ? anchor.getBoundingClientRect().top : null;
     const rows = $$('[data-exercise-row]', box);
     rows.forEach(row => {
       if (row.dataset.cardio === '1') { row.classList.remove('is-complete'); return; }
@@ -239,6 +272,11 @@
       }
       row.classList.toggle('is-complete', collapse);
     });
+    // 收起会缩短文档，浏览器可能把页面夹回顶部；把当前动作钉在原来的视口位置。
+    if (anchor && topBefore !== null && typeof anchor.getBoundingClientRect === 'function' && typeof window !== 'undefined' && typeof window.scrollBy === 'function') {
+      const delta = anchor.getBoundingClientRect().top - topBefore;
+      if (Math.abs(delta) > 0.5) window.scrollBy(0, delta);
+    }
   }
 
   /** 增删动作后统一重排序号：行前的数字、移除按钮与输入框的 aria-label 都跟着行序走。 */
@@ -930,7 +968,7 @@
       if (event.target.closest?.('.exercise-name-row')) return;
       $$('.exercise-name-row:not(.is-locked)').forEach(wrap => lockExerciseName(wrap));
     }, true);
-    $('#training-exercises')?.addEventListener('click', event => {
+    $('#training-exercises')?.addEventListener('click', async event => {
       // 「练完自动收起」的行，点「展开」随时回到组次（修改后不会再自动收起，直到改动组次）。
       const expandDone = event.target.closest?.('[data-done-expand]');
       if (expandDone) {
@@ -989,7 +1027,7 @@
         // 勾/取消都算「动过这一行」：之前手动展开的状态作废，全勾完可以再收成一行。
         const rowNode = done.closest('[data-exercise-row]');
         if (rowNode) delete rowNode.dataset.expanded;
-        refreshCompletionState();
+        refreshCompletionState(rowNode);
         if (on) {
           // 第一次勾组就是这一节的起点：结束训练时按它算「实际耗时」。
           if (typeof markSessionStart === 'function') markSessionStart();
@@ -999,6 +1037,7 @@
           startRestTimer(true, restSecondsFor(name));
           // restLength 由 startRestTimer 按动作定下；0 秒（有氧）不挂线。
           if (restLength > 0) attachRestLine(row || set);
+          setTimeout(maybeAutoOpenTrainingFinish, 80);
         } else {
           clearRestLine();
         }
@@ -1027,39 +1066,38 @@
       if (removeSet) {
         const row = removeSet.closest('[data-exercise-row]');
         if ($$('[data-set-row]', row).length <= 1) return;
+        if (typeof askConfirm === 'function' && !await askConfirm('移除这一组？本组已填的次数和负重不会保存。', {title: '移除一组', ok: '移除', danger: true})) return;
         removeSet.closest('[data-set-row]')?.remove();
         refreshSetRow(row);
         if (row) delete row.dataset.expanded;
+        trainingAutoFinishKey = '';
         return;
       }
       const button = event.target.closest?.('[data-exercise-remove]');
       if (!button) return;
-      button.closest('[data-exercise-row]')?.remove();
+      const removeRow = button.closest('[data-exercise-row]');
+      if (!removeRow) return;
+      const removeName = String($('[data-exercise="name"]', removeRow)?.value || '').trim();
+      if (typeof askConfirm === 'function' && !await askConfirm('从今天的训练中移除「' + (removeName || '这个动作') + '」？未保存的组次和负重不会保留。', {title: '移除动作', ok: '移除', danger: true})) return;
+      removeRow.remove();
       if (typeof renumberExerciseRows === 'function') renumberExerciseRows();
       refreshCompletionState();
+      trainingAutoFinishKey = '';
     });
     $('#training-form')?.addEventListener('submit', event => {event.preventDefault(); saveTrainingLog().catch(error => notice(error.message, true));});
-    $('#training-clear')?.addEventListener('click', async () => {
-      if (!await askConfirm('清空今天的训练记录？习惯行的其他数据（步数、睡眠、饮水、用油）会保留。', {title: '清空训练', ok: '清空', danger: true})) return;
-      // 清空前留一份当天整行快照：4 秒内点「撤销」原样写回（2026-11-23）。
-      const snapshot = habitRowFor(activeDate);
-      // 清空即「今天不按计划走了」：把当时那份清单记下来抑制自动播种，刷新后也不会播回来。
-      if (typeof markSeedMuted === 'function') markSeedMuted(aiPlanStore(activeDate) || []);
-      if (typeof forgetTrainingDraft === 'function') forgetTrainingDraft();
-      setDraftState('');
+    $('#training-clear')?.addEventListener('click', () => {
+      // 现为「查看当日健身记录」：只把已保存的当天动作回显到可编辑表单，不写库、不清空任何数据。
       const existing = habitRowFor(activeDate);
-      if (!existing) {renderTrainingLog(); return;}
-      const next = {...existing};
-      delete next.exercises;
-      delete next.template;
-      delete next.training;
-      try {
-        await api('/api/habits', next);
-        await loadState({quiet: true});
-        renderTrainingLog();
-        // 底部轻提示 + 4 秒撤销；只有真的删掉了东西才给撤销入口。
-        showTrainingUndo(snapshot);
-      } catch (error) {notice(error.message, true);}
+      const saved = existing && Array.isArray(existing.exercises)
+        ? existing.exercises.filter(item => item && item.name).map(item => ({...item, setDetails: Array.isArray(item.setDetails) ? item.setDetails.map(set => ({...set})) : item.setDetails}))
+        : [];
+      if (typeof forgetTrainingDraft === 'function') forgetTrainingDraft();
+      if (typeof markSeedMuted === 'function' && saved.length) markSeedMuted(aiPlanStore(activeDate) || []);
+      renderTrainingLog(saved.length ? saved : null);
+      trainingAutoFinishKey = '';
+      const form = $('#training-form');
+      if (form && typeof uiScrollIntoView === 'function') uiScrollIntoView(form, {block: 'start'});
+      notice(saved.length ? '已回显当日已保存的 ' + saved.length + ' 个健身动作，可直接修改后点「结束训练」保存。' : '当天还没有已保存的健身记录，当前显示的是待记录计划，可直接填写后保存。');
     });
     $('#training-undo-go')?.addEventListener('click', () => { undoClearTraining().catch(error => notice(error.message, true)); });
     $('#training-rest')?.addEventListener('click', async () => {
@@ -1173,6 +1211,10 @@
    * 把一批动作并入当天训练记录：同名跳过，只追加不覆盖。
    * 训练日志与 AI 计划是两份数据，这里是唯一把它们接起来的入口。
    */
+  /** 已保存且至少有一组被用户勾选完成的行：任何 AI/模板替换都必须原样保留。 */
+  function trainingRowIsCompleted(item) {
+    return !!(item && Array.isArray(item.setDetails) && item.setDetails.some(set => set && set.done === true));
+  }
   async function addExercisesToToday(items, options = {}) {
     const wanted = (items || []).filter(item => item && String(item.name || "").trim());
     if (!wanted.length) { notice("没有可加入的动作。"); return; }
@@ -1180,7 +1222,10 @@
     const replace = options.replace === true;
     const previousExercises = Array.isArray(existing.exercises) ? existing.exercises.map(item => ({...item})) : [];
     const previousPlan = typeof aiPlanStore === "function" ? aiPlanStore(activeDate) : null;
-    const current = replace ? [] : (Array.isArray(existing.exercises) ? existing.exercises.map(item => ({...item})) : []);
+    const existingList = Array.isArray(existing.exercises) ? existing.exercises : [];
+    const preserved = replace ? existingList.filter(trainingRowIsCompleted).map(item => ({...item, setDetails: Array.isArray(item.setDetails) ? item.setDetails.map(set => ({...set})) : item.setDetails})) : [];
+    const preservedNames = new Set(preserved.map(item => String(item && item.name || '').trim()));
+    const current = replace ? preserved : existingList.map(item => ({...item}));
     const names = new Set(current.map(item => String(item && item.name || "").trim()));
     const added = [];
     for (const item of wanted) {
@@ -1205,23 +1250,23 @@
       names.add(name);
       added.push(name);
     }
-    if (!added.length) { notice("这些动作已经在今天的训练记录里了。"); return; }
+    if (!added.length && (!replace || current.length === existingList.length)) { notice("这些动作已经在今天的训练记录里了。"); return; }
     try {
       await api("/api/habits", {...existing, date: activeDate, exercises: current});
       await loadState({quiet: true});
       if (replace) {
         if (typeof aiPlanStore === "function") {
-          aiPlanStore(activeDate, wanted.map(item => ({
+          aiPlanStore(activeDate, current.map(item => ({
             name: String(item.name).trim().slice(0, 60),
             sets: number(item.sets) === null ? null : number(item.sets),
             reps: number(item.reps) === null ? null : number(item.reps),
             weight: number(item.weight) === null ? null : number(item.weight),
-            done: false
+            done: preservedNames.has(String(item.name).trim())
           })));
           if (typeof renderAiPlan === "function") renderAiPlan();
           if (typeof renderAdviceOrder === "function") renderAdviceOrder();
         }
-        notice("已用建议替换今天的训练：" + added.join("、") + "。", false, {
+        notice("已用建议替换今天的训练：" + (added.length ? added.join("、") : "未新增动作") + (preserved.length ? "（保留 " + preserved.length + " 个已完成动作）" : "") + "。", false, {
           label: "撤销",
           run: async () => {
             try {

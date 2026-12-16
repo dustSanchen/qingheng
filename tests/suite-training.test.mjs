@@ -412,7 +412,7 @@ const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
 check('部位来源只有一个函数', training.includes('function dayTemplateSlot(date = activeDate)')
   && training.includes('function dayTemplateNote(date = activeDate)'));
 check('排今天用共享那一句', rest.includes("const rotationText = typeof dayTemplateNote === \"function\" ? dayTemplateNote(activeDate) : \"\";"));
-check('问答的训练建议也用同一句', rest.includes("const templateNote = typeof dayTemplateNote === 'function' ? dayTemplateNote(localDate()) : '';")
+check('问答的训练建议也用同一句', rest.includes("const templateNote = typeof dayTemplateNote === 'function' ? dayTemplateNote(adviceDate) : '';")
   && rest.includes("const questionWithNote = [templateNote, moveNote, question].filter(Boolean).join('\\n');"));
 check('两处都不再各自硬编码部位名', !rest.includes("const TEMPLATE_LABEL = {push: \"推\", pull: \"拉\", legs: \"腿\"};"));
 
@@ -1377,7 +1377,7 @@ check('an incomplete exercise is refused instead of stored',
   && app.includes('missing[0]?.focus();'));
 check('saving marks the day as trained', app.includes('await api(\'/api/habits\', {...existing, date: activeDate, training: true, template:'));
 check('the log keeps other fields of the day row', app.includes('const existing = habitRowFor(activeDate) || {};'));
-check('clearing keeps the rest of the day row', app.includes('习惯行的其他数据（步数、睡眠、饮水、用油）会保留'));
+check('viewing today record never clears the rest of the day row', !app.includes('清空今天的训练记录？习惯行的其他数据') && app.includes('只把已保存的当天动作回显到可编辑表单，不写库、不清空任何数据'));
 check('the tag summarises what is logged', app.includes('`${TRAINING_TEMPLATES[template]} · ${exercises.length} 个动作`'));
 
 // --- one row per day ------------------------------------------------------------------------------------
@@ -2020,7 +2020,10 @@ check('展开会退出收起态', log.includes("row.dataset.expanded = '1'"));
 check('收起只藏 DOM，组次输入仍在（保存照读）', css.includes('.training-row.is-complete .set-list,.training-row.is-complete .set-foot{display:none}') && log.includes('data-set-row'));
 
 // ④ 清空 4 秒撤销与微反馈 --------------------------------------------------------------------
-check('清空前留当天整行快照', log.includes('const snapshot = habitRowFor(activeDate)') && log.includes('showTrainingUndo(snapshot)'));
+check('查看当日健身记录只回显已保存动作，不清空也不写库', html.includes('>查看当日健身记录</button>') && !html.includes('>清空今天的训练</button>') && log.includes("$('#training-clear')?.addEventListener('click', () => {") && log.includes('const existing = habitRowFor(activeDate);') && log.includes('renderTrainingLog(saved.length ? saved : null)') && log.includes('可直接修改后点「结束训练」保存'));
+check('all exercises checked and valid auto-opens the end-training confirmation', log.includes('function maybeAutoOpenTrainingFinish()') && log.includes('if (!allDone) { trainingAutoFinishKey = \'\'; return; }') && log.includes('if (!allValid || key === trainingAutoFinishKey) return;') && log.includes('setTimeout(maybeAutoOpenTrainingFinish, 80)') && log.includes("saveTrainingLog().catch(error => notice(error.message, true))"));
+check('collapsing a completed row keeps the active row anchored in the viewport', log.includes('function refreshCompletionState(anchorRow = null)') && log.includes('getBoundingClientRect().top') && log.includes('window.scrollBy(0, delta)') && log.includes('refreshCompletionState(rowNode);'));
+check('removing a set or an exercise asks for confirmation first', log.includes("askConfirm('移除这一组？本组已填的次数和负重不会保存。'") && log.includes("askConfirm('从今天的训练中移除「'") && log.includes("$('#training-exercises')?.addEventListener('click', async event => {"));
 check('4 秒后自动收起', log.includes('setTimeout(hideTrainingUndo, 4000)'));
 check('撤销把整行写回并解除播种抑制', log.includes("api('/api/habits', {...row, date: activeDate})") && log.includes('clearSeedMuted()'));
 check('底部撤销条与按钮存在', html.includes('id="training-undo"') && html.includes('id="training-undo-go"'));
