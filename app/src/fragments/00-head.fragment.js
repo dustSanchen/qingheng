@@ -56,18 +56,6 @@
       });
     });
   }
-  function photoMeta(value) {
-    const source = ['camera','exif','exif-local'].includes(value?.photoTimeSource) ? value.photoTimeSource : 'unknown';
-    const raw = value?.photoTakenAt;
-    const time = source !== 'unknown' && typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(raw) && Number.isFinite(Date.parse(raw)) ? raw : null;
-    return {photoTakenAt:time,photoTimeSource:time ? source : 'unknown'};
-  }
-  function photoTimeLabel(meta) {
-    return meta?.photoTakenAt ? `拍摄时间：${new Date(meta.photoTakenAt).toLocaleString('zh-CN')}${meta.photoTimeSource === 'exif-local' ? '（原照片未注明时区，按本机时区解释，请核对）' : ''}` : '拍摄时间未知；请手动核对饮食日期，不以导入时间代替拍摄时间。';
-  }
-  function showPhotoTime(target, meta) {
-    const node = $(`#${target}-photo-time`); if (node) node.textContent = photoTimeLabel(meta);
-  }
   // ---- Meal time ------------------------------------------------------------------------------
   // The meal time is when the food was eaten, which is not the same as when the photo was taken or
   // when the record was written. Defaults run from strongest evidence to weakest: the photo's own
@@ -205,33 +193,6 @@
   // 浏览器/WebView 有 rAF；node 里的片段测试没有，退回 setTimeout 才跑得起来。
   const nextFrame = fn => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : setTimeout(fn, 16));
   const cancelFrame = id => {if (!id) return; if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id); else clearTimeout(id);};
-  /** The wall clock written on the photo: an offset in the string is the camera's own zone. */
-  function photoWallClock(meta) {
-    const iso = meta?.photoTakenAt;
-    if (typeof iso !== 'string' || iso.length < 16) return null;
-    const clock = iso.slice(11, 16);
-    return clockPattern.test(clock) ? clock : null;
-  }
-  /** Spoken Chinese numerals, e.g. 「早上七点」「晚上十点半」. */
-  function chineseHour(text) {
-    const digits = {一:1,两:2,二:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10};
-    if (!text) return null;
-    if (text.includes('十')) {
-      const parts = text.split('十');
-      const tens = parts[0] === '' ? 1 : (digits[parts[0]] ?? null);
-      const ones = parts[1] === '' || parts[1] === undefined ? 0 : (digits[parts[1]] ?? null);
-      if (tens === null || ones === null) return null;
-      return tens * 10 + ones;
-    }
-    return digits[text] ?? null;
-  }
-  /** 上午/下午/晚上/凌晨 around a stated hour. */
-  function adjustHour(hour, before) {
-    if (/下午|晚上|傍晚|夜/.test(before) && hour < 12) return hour + 12;
-    if (/凌晨/.test(before) && hour === 12) return 0;
-    return hour;
-  }
-
   let activeDate = localDate();
   let lastObservedToday = activeDate;
   function syncCalendarDay() {
@@ -409,46 +370,6 @@
     const kept = (Array.isArray(keys) ? keys : []).filter(key => TODAY_METRIC_DEFS.some(def => def.key === key));
     try { localStorage.setItem(TODAY_METRICS_KEY, JSON.stringify(kept)); } catch {}
     return kept.length ? kept : TODAY_METRIC_DEFS.map(def => def.key);
-  }
-  /**
-   * 视觉识读的统一契约（2026-11-22 第七轮）：秤面与餐食两个端点都先过这里，
-   * 越界/非数字一律丢弃并记下来，不让脏值进表单；缺失保持缺失，不编造。
-   */
-  const VISION_FIELD_LIMITS = {weight: [20, 300], bodyFat: [1, 70], muscle: [5, 120], visceralFat: [1, 60], bmr: [500, 6000]};
-  const VISION_ITEM_LIMITS = {grams: [0, 5000], kcal: [0, 5000], protein: [0, 500], fat: [0, 500], carbs: [0, 500]};
-  function normaliseVision(data, kind) {
-    const out = {kind: kind || 'scale', fields: {}, items: [], notes: [], rejected: []};
-    const source = data && typeof data === 'object' ? data : {};
-    const fields = source.fields && typeof source.fields === 'object' ? source.fields : source;
-    for (const [key, [min, max]] of Object.entries(VISION_FIELD_LIMITS)) {
-      const raw = fields[key];
-      if (raw === undefined || raw === null || raw === '') continue;
-      const value = Number(raw);
-      if (!Number.isFinite(value)) { out.rejected.push({path: key, reason: '不是数字'}); continue; }
-      if (value < min || value > max) { out.rejected.push({path: key, reason: `超出 ${min}–${max}`}); continue; }
-      out.fields[key] = value;
-    }
-    const items = Array.isArray(source.items) ? source.items.slice(0, 24) : [];
-    if (Array.isArray(source.items) && source.items.length > 24) out.rejected.push({path: 'items', reason: '超过 24 条'});
-    for (const item of items) {
-      if (!item || typeof item !== 'object') { out.rejected.push({path: 'items', reason: '格式不对'}); continue; }
-      const name = String(item.name || '').trim().slice(0, 60);
-      if (!name) { out.rejected.push({path: 'items', reason: '缺少名称'}); continue; }
-      const row = {name};
-      for (const [key, [min, max]] of Object.entries(VISION_ITEM_LIMITS)) {
-        const raw = item[key];
-        if (raw === undefined || raw === null || raw === '') continue;
-        const value = Number(raw);
-        if (!Number.isFinite(value) || value < min || value > max) {
-          out.rejected.push({path: `items.${name}.${key}`, reason: `超出 ${min}–${max}`});
-          continue;
-        }
-        row[key] = key === 'grams' ? Math.round(value) : Math.round(value * 10) / 10;
-      }
-      out.items.push(row);
-    }
-    if (Array.isArray(source.notes)) out.notes = source.notes.map(text => String(text)).filter(Boolean).slice(0, 6);
-    return out;
   }
   function askConfirm(text, options = {}) {
     const root = $('#app-dialog');

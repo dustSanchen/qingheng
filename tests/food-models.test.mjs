@@ -199,6 +199,40 @@ test('dish bases include oil; ingredient bases exclude added oil; never auto-add
   assert.match(withOil.notes.join('\n'), /额外油或重复计入/);
 });
 
+test('draft calibration resolves parenthetical preparation wording conservatively and prefers cooked basis when available', () => {
+  const noodles = foods.calibrateDraft({items:[{name:'面条（熟）',grams:200,method:'煮',calories:999,protein:1,fat:1,carbs:1}]});
+  assert.equal(noodles.items[0].name, '面条');
+  assert.equal(noodles.items[0].model.basis, 'cooked');
+  assert.equal(noodles.model.matchedItems, 1);
+  assert.equal(noodles.totals.calories, 276);
+  const chicken = foods.calibrateDraft({items:[{name:'鸡胸肉（熟）',grams:100,method:'炒'}]});
+  assert.equal(chicken.items[0].name, '熟鸡胸肉');
+  assert.equal(chicken.items[0].model.basis, 'cooked');
+  const beef = foods.calibrateDraft({items:[{name:'牛肉片（熟）',grams:150,method:'煮',calories:888,protein:77,fat:66,carbs:12}]});
+  assert.equal(beef.model.matchedItems, 0);
+  assert.equal(beef.items[0].name, '牛肉片（熟）');
+  assert.equal(beef.totals.calories, 888);
+  assert.equal(beef.items[0].protein, 77);
+  const pickled = foods.calibrateDraft({items:[{name:'酸菜（雪菜/酸菜）',grams:50,calories:31}]});
+  assert.equal(pickled.model.matchedItems, 0);
+  assert.equal(pickled.totals.calories, 31);
+});
+
+test('calibrating an oil-including dish clears old managed oil markers; ingredient rows keep prior included oil in the totals', () => {
+  const mixed = foods.calibrateDraft({items:[{name:'番茄炒蛋',grams:200,calories:420,protein:8,fat:30,carbs:8,oilGrams:8,oilIncluded:true,oilManaged:true,oilMethod:'炒'}]});
+  assert.equal(mixed.items[0].model.includesOil, true);
+  assert.equal(mixed.items[0].oilIncluded, true);
+  assert.equal('oilGrams' in mixed.items[0], false);
+  assert.equal('oilManaged' in mixed.items[0], false);
+  assert.equal(mixed.totals.calories, 210);
+  const ingredient = foods.calibrateDraft({items:[{name:'鸡胸肉',grams:100,method:'炒',calories:130,protein:25,fat:5,carbs:0,oilGrams:10,oilIncluded:true,oilManaged:true,oilMethod:'炒'}]});
+  assert.equal(ingredient.items[0].name, '熟鸡胸肉');
+  assert.equal(ingredient.items[0].oilGrams, 10);
+  assert.equal(ingredient.items[0].oilManaged, true);
+  assert.equal(ingredient.totals.calories, 255);
+  assert.equal(ingredient.totals.fat, 13.57);
+});
+
 test('invalid or zero draft grams stay unchanged; incomplete nutrition totals remain unknown', () => {
   for (const grams of [0,-1,NaN,Infinity,20001,'100',null]) {
     const item = {name:'米饭',grams,calories:7,protein:1,fat:2,carbs:3,nested:{kept:true}};

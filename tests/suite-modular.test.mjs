@@ -15,6 +15,7 @@ const read = path => fs.readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 const core = read('app/src/fragments/05-core-runtime.fragment.js');
 const domain = read('app/src/fragments/55-training-domain.fragment.js');
 const log = read('app/src/fragments/68-training-log.fragment.js');
+const overview = read('app/src/fragments/69-training-overview.fragment.js');
 const copy = read('app/src/fragments/60-training-copy.fragment.js');
 
 // 样本：今天一条金字塔组 + 一条自重 + 一条有氧；上周四一条旧格式（只有 sets/reps/weight）。
@@ -53,7 +54,7 @@ vm.createContext(sandbox);
 vm.runInContext(core, sandbox, {filename: '05-core-runtime.fragment.js'});
 vm.runInContext(domain, sandbox, {filename: '55-training-domain.fragment.js'});
 vm.runInContext(functionSource(copy, 'weekdayIndex'), sandbox, {filename: 'weekdayIndex'});
-vm.runInContext(functionSource(log, 'weekTrainingStats'), sandbox, {filename: 'weekTrainingStats'});
+vm.runInContext(functionSource(overview, 'weekTrainingStats'), sandbox, {filename: 'weekTrainingStats'});
 
 const blockAt = log.indexOf("QH.define('training'");
 check('the training contract block exists', blockAt > 0, String(blockAt));
@@ -109,7 +110,7 @@ check('the array feeds the ACWR calculation directly', (() => {
 })(), JSON.stringify(training && sandbox.acwrFromDailyLoads(training.getDailyLoads(28), '2026-11-19')));
 
 // --- 事件联动：保存成功并刷新界面之后才广播 -------------------------------------------------------
-const saveBlock = log.slice(log.indexOf('async function saveTrainingLog'), log.indexOf('function renderVolumeTable'));
+const saveBlock = log.slice(log.indexOf('async function saveTrainingLog'), log.indexOf('function installTrainingLog'));
 const emitAt = saveBlock.indexOf('QH.bus.emit(QH.EVENTS.TRAINING_SAVED');
 check('saveTrainingLog broadcasts TRAINING_SAVED', emitAt > 0);
 check('the broadcast carries the saved date', emitAt > 0 && saveBlock.slice(emitAt, emitAt + 80).includes('{date: activeDate}'));
@@ -119,6 +120,10 @@ check('the broadcast runs after the write and the UI refresh',
 check('the broadcast stays inside the success path',
   emitAt < saveBlock.indexOf('} catch (error) {feedback(message, error.message, true);}'),
   saveBlock.indexOf('} catch (error) {feedback(message, error.message, true);}'));
+check('training overview and capacity table live in their own same-layer fragment',
+  overview.includes("QH.define('trainingOverview'") && overview.includes('renderOverview: renderTrainingOverview') &&
+  overview.includes('renderVolumeTable,') && overview.includes('weekTrainingStats') &&
+  !log.includes('function renderTrainingOverview') && overview.split(/\r?\n/).length <= 1500, String(overview.split(/\r?\n/).length));
 
 console.log('FAIL total: ' + fail);
 process.exitCode = fail ? 1 : 0;

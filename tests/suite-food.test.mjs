@@ -126,11 +126,8 @@ check('a meal row shows the oil amount', app.includes('function oilLabel(meal)')
 check('a confirmed estimate keeps the oil amount from its effective snapshot', app.includes('draft.oilGrams=snapshot.oilGrams;') && app.includes('...(snapshot.oilGrams>0?{oilGrams:snapshot.oilGrams,oilIncluded:true}:{})'));
 
 // --- the interval and the warning reach the user ---------------------------------------------------
-check('the preview shows the estimate interval', app.includes('估算区间：约 '));
-check('the preview warns that photo estimates may drift', app.includes('不必刻意往高报'));
-check('the preview says what to check', app.includes('请核对份量与克重'));
-check('the preview explains the dish-level oil estimate', app.includes('用油按菜式与克重估算') && app.includes('整餐可调「少 / 一般 / 多」'));
-check('the preview states the oil that was counted', app.includes('已计入烹调用油'));
+check('the preview keeps only user-facing totals and hides internal estimate notes', app.includes('estimate-total-kcal') && app.includes('estimate-hero-oil') && !app.includes('估算区间：约 ') && !app.includes('不必刻意往高报') && !app.includes('用油按菜式与克重估算') && !app.includes('已计入烹调用油'));
+check('preview note rendering helpers are retired from the UI path', !app.includes('function setEstimateNotes') && !app.includes('function previewLightNote'));
 ;return typeof fail === 'number' ? fail : 0;
 });
 
@@ -489,14 +486,21 @@ check('the day check receives the relax flag',
 check('the hidden verdict block is closed', /check\.verdict\)\}<\/p>` \+ '<\/div>'/.test(daily));
 
 // --- 4. 校核保留烹饪方式与用油 ---
-check('calibration keeps the row cooking method', /row\.dataset\.method/.test(app) && /data-method="\$\{esc\(item\.oilMethod\|\|item\.method\|\|''\)\}"/.test(app));
+check('calibration keeps the row cooking method', /row\.dataset\.method/.test(app) && app.includes('data-method="${esc(method)}"') && app.includes('data-item-method'));
 check('calibration re-applies oil for ingredient rows', app.includes('applyOilToItems([next]'));
-check('calibration keeps the interval node alive', ui.includes("'<li id=\"estimate-interval\"></li>'"));
-check('calibration refreshes the row oil label', app.includes('菜品基准已含烹调油，不另加') && app.includes('row.insertBefore(line, grid)'));
+check('calibration no longer writes estimate notes into the preview', !ui.includes('setEstimateNotes') && !ui.includes('estimate-interval'));
+check('calibration refreshes the row oil label with just the oil amount', app.includes('油 ${fmt(next.oilGrams,1)}g') && app.includes('row.insertBefore(line, grid)') && !app.includes('已计入'));
+check('calibration reports matched and unmatched dishes instead of silently doing nothing', ui.includes("本地食品库尚未加载，请重新打开应用后再试。") && ui.includes("已按本地食品模型校准 ${matched} 项") && ui.includes("本地食品库未匹配到${names?") && ui.includes('数值和用油均未改动'));
+check('calibrated rows update the canonical dish name and clear managed oil from oil-including dishes', ui.includes("if(nameInput && matched && typeof next.name==='string' && next.name.trim()) nameInput.value=next.name.trim();") && ui.includes('delete next.oilMethod;') && ui.includes('delete next.oilManaged;'));
+check('ingredient calibration removes the restored old oil before applying the current oil level once', ui.includes('const base = oilAdjustedValues(next.calories, next.fat, previousOil, 0);') && ui.includes('next.calories = base.calories;') && ui.includes('next.fat = base.fat;') && ui.includes('calibrateDraft 已把原来那份额度的油补回被替换掉的营养'));
+check('a fresh estimate resets the oil level instead of inheriting the previous preview', ui.includes("if (!restored) estimateOilLevel = 'normal';") && ui.includes("if (restored && Object.prototype.hasOwnProperty.call(OIL_LEVELS, view.oilLevel)) estimateOilLevel = view.oilLevel;"));
+const estimatePromptSource=fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java','utf8');
+check('estimate prompt fixes dish naming, cooked-weight portions and macro consistency for repeat runs', estimatePromptSource.includes('同一张图/同一段描述的重复估算必须可复现') && estimatePromptSource.includes('不在“白米饭/熟米饭”等近义名之间随机切换') && estimatePromptSource.includes('一碗米饭150g、一碗熟面条200g') && estimatePromptSource.includes('同一张照片重复估算不要今天用生重、下次用熟重') && estimatePromptSource.includes('method 按可见油迹、焦边与器皿判断一次'));
 check('backup import carries portable prefs and anchors', app.includes('...(data.prefs && typeof data.prefs===\'object\'') && app.includes('...(data.foodAnchors') && app.includes('...(data.temporaryTargets'));
 check('calibration leaves unmatched rows and their oil alone',
   app.includes('const matched = !!(item.model && typeof item.model === \'object\')') && app.includes('if (!matched) {')
-  && app.includes('next.calories = Math.round((number(next.calories) || 0) + previousOil * 9)'));
+  && app.includes('next.oilGrams = previousOil;') && app.includes('delete next.oilMethod;')
+  && !app.includes('next.calories = Math.round((number(next.calories) || 0) + previousOil * 9)'));
 
 // --- 5. mealWindow 随备份 ---
 check('the meal window is registered for pref sync',
@@ -595,7 +599,7 @@ const local = new Function('window', extractFunction(app, 'localFoodEstimate') +
 const draft = local('米饭 100g、鸡胸肉 150g');
 check('two exact USDA foods become a local draft', draft && draft.items.length === 2, draft && draft.items.length);
 check('the local source is explicit', draft.source === 'local' && draft.confidence === 'medium' && draft.localFoodModel === true, draft.source);
-check('the preview labels the local food library, not generic local fallback', app.includes("view.localFoodModel?'本地食品库':'本地估算'"));
+check('the local food model stays an internal flag without a technical label in preview', app.includes('localFoodModel:data.localFoodModel === true') && !app.includes("本地食品库':'本地估算'"));
 check('grams are preserved', draft.items[0].grams === 100 && draft.items[1].grams === 150, draft.items.map(item => item.grams).join(','));
 check('macros come from FoodModels.estimate', draft.items[0].calories === foods.estimate('米饭', 100).calories);
 check('no implicit cooking oil is added to a plain ingredient', draft.items[0].oilGrams === undefined && draft.items[0].method === '蒸');
@@ -691,8 +695,11 @@ const mainJava = fs.readFileSync(new URL('../app/src/main/java/cn/qingheng/healt
 
 // --- Behavior: the photo-time helpers must never invent a capture time -------------------------
 const start = app.indexOf('  function photoMeta(value) {');
-const end = app.indexOf('  let activeDate = localDate();', start);
+const end = app.indexOf('  /** The wall clock written on the photo', start);
 assert(start > 0 && end > start, 'photo metadata helpers are delimited');
+const photoVisionFragment = fs.readFileSync('app/src/fragments/06-head-photo-vision.fragment.js', 'utf8');
+assert(photoVisionFragment.includes("QH.define('photoVision'") && photoVisionFragment.includes('normaliseVision') && photoVisionFragment.includes('photoMeta,') && photoVisionFragment.includes('adjustHour,'), 'photo metadata and vision validation publish an explicit QH contract');
+assert(photoVisionFragment.split(/\r?\n/).length <= 1500 && fs.readFileSync('app/src/fragments/00-head.fragment.js', 'utf8').split(/\r?\n/).length <= 1500, 'head and extracted photo-vision fragments stay within the 1500-line ceiling');
 const timeNodes = [];
 const ctx = {
   $: selector => ({textContent: '', selector, set value(v) {}, get value() { return ''; }}),
@@ -736,13 +743,13 @@ assert.match(app, /date:submittedDate/, 'the chat request carries the analysed d
 assert.match(app, /\.\.\.submittedPhotoMeta/, 'the chat request carries the verified photo time');
 assert.match(html, /id="estimate-date"/);
 assert.match(html, /id="estimate-meal-type"/);
-assert.match(html, /id="estimate-photo-time"/);
+assert.doesNotMatch(html, /id="preview-light-note"|id="estimate-source"|id="estimate-notes-more"/);
 assert.match(html, /id="meal-photo-time"/);
 assert.match(html, /id="chat-photo-time"/);
 assert.match(html, /id="chat-data-context"/, 'the chat card states which day will be analysed');
 assert.match(html, /id="advice-data-context"/, 'the advice card states which day will be analysed');
 assert.match(app, /基于今天已保存的记录/, 'advice card states its basis without repeating the date and meal count');
-assert.match(html, /拍摄时间 ≠ 进餐日期/, 'the UI separates capture time from the meal date');
+assert.doesNotMatch(app, /未读取到拍摄时间，请核对饮食日期|已恢复草稿，请核对日期与份量|外部模型 ·|低置信度/, 'internal capture/draft status wording stays out of the preview');
 
 // --- Adapter: the native layer must receive the date and the photo provenance ------------------
 // 2026-11-07: both chat routes now build one shared body, so the assertions pin that single source.
@@ -756,7 +763,7 @@ assert.match(adapter, /chatNativeBody\(body,image\)/, 'both chat routes go throu
 const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
 const duplicated = ids.filter((id, index) => ids.indexOf(id) !== index);
 assert.deepEqual(duplicated, [], 'no element id may be duplicated');
-for (const id of ['estimate-date', 'estimate-meal-type', 'estimate-photo-time', 'meal-photo-time', 'chat-photo-time', 'chat-data-context', 'advice-data-context']) {
+for (const id of ['estimate-date', 'estimate-meal-type', 'estimate-total-kcal', 'estimate-hero-oil', 'meal-photo-time', 'chat-photo-time', 'chat-data-context', 'advice-data-context']) {
   assert(ids.includes(id), `the page defines #${id}`);
 }
 assert.match(app, /function setActiveDate\(value\)/, 'one helper owns the analysed day');
@@ -798,6 +805,7 @@ assert.match(adapter, /path==='\/api\/context-preview'\) throw/, 'the demo refus
 
 // --- Meal time: the photo's own clock first, then the description, then the record moment ------
 const clockBlock = app.slice(app.indexOf('  const clockPattern ='), app.indexOf('  let activeDate = localDate();'))
+  + '\n' + app.slice(app.indexOf('  /** The wall clock written on the photo'), app.indexOf('  const VISION_FIELD_LIMITS', app.indexOf('  /** The wall clock written on the photo')))
   + '\n' + app.slice(app.indexOf('  function clockFromText('), app.indexOf('  function sumMeals('));
 assert(clockBlock.length > 200, 'the meal-time helpers are delimited');
 const clockCtx = {Date};
@@ -825,7 +833,7 @@ assert.equal(fallback.mealTimeSource, 'now', 'with no evidence the record moment
 assert.match(fallback.mealTime, /^\d{2}:\d{2}$/);
 assert.match(clockCtx.mealTimeNote({mealTimeSource: 'photo'}), /拍摄时刻/);
 assert.match(clockCtx.mealTimeNote({mealTimeSource: 'now'}), /记录时刻/);
-for (const id of ['estimate-meal-time', 'estimate-meal-time-note']) assert(ids.includes(id), `the page defines #${id}`);
+for (const id of ['estimate-meal-time', 'preview-feedback']) assert(ids.includes(id), `the page defines #${id}`);
 assert.match(app, /mealTime=\$\('#estimate-meal-time'\)\.value/, 'the confirmed meal time is read from the field');
 assert.match(app, /draft\.mealTime=mealTime; draft\.mealTimeSource='manual';/, 'a confirmed time is no longer a guess');
 assert.match(app, /mealTime:draft\.mealTime,/, 'the saved meal carries the confirmed time');
@@ -1625,7 +1633,7 @@ check('per-item oil survives the edit view', perItem.items[0].oilGrams === 12 &&
 
 const ui = fs.readFileSync('app/src/fragments/45-diet-ui.fragment.js', 'utf8');
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
-check('the preview interval shares the totals path', ui.includes('const totalCalories=estimateTotals(oiledItems, number(view.oilGrams) ?? 0).calories;'));
+check('the hero totals and oil summary share the snapshot update path', ui.includes("put('#estimate-total-kcal',fmt(totals.calories,0));") && ui.includes("put('#estimate-hero-oil',`总用油 ${fmt(snap.oilGrams,0)} g`);"));
 check('calibration leaves oiled rows alone', ui.includes('if (wasOilIncluded && previousOil <= 0) return;'));
 check('the target prompt uses the effective range', /const p = effectiveProfileForDate\(activeDate\);/.test(ui));
 
@@ -1647,15 +1655,16 @@ check('saved items keep their cooking method and included flag', savedItem.metho
 
 // updatePreviewTotals 同时刷新估算区间（旧值只在首渲染写死，改油后与合计脱节）
 const totalsSrc = ui.slice(ui.indexOf('function updatePreviewTotals'), ui.indexOf('async function loadDrafts'));
-const nodes = {'#estimate-totals': {textContent: ''}, '#estimate-interval': {textContent: ''}, '#estimate-oil-note': {textContent: ''}};
-const updateTotals = new Function('previewSnapshot', '$', 'fmt', 'number', 'draft', totalsSrc + '\nreturn updatePreviewTotals;')(
+const nodes = {'#estimate-total-kcal': {textContent: ''}, '#estimate-total-protein': {textContent: ''}, '#estimate-total-fat': {textContent: ''}, '#estimate-total-carbs': {textContent: ''}, '#estimate-hero-oil': {textContent: ''}};
+const updateTotals = new Function('previewSnapshot', 'refreshEstimateItemSummaries', '$', 'fmt', 'number', 'draft', totalsSrc + '\nreturn updatePreviewTotals;')(
   () => ({totals: {calories: 900, protein: 50, fat: 40, carbs: 60}, oilGrams: 18, items: [{oilGrams: 18}]}),
+  () => {},
   sel => nodes[sel] || null,
   v => String(Math.round(Number(v))), number, {uncertaintyPercent: 18});
 updateTotals();
-check('the interval note follows the edited totals', nodes['#estimate-interval'].textContent.includes('738') && nodes['#estimate-interval'].textContent.includes('1062'), nodes['#estimate-interval'].textContent);
-check('the oil note follows the edited oil sum', nodes['#estimate-oil-note'].textContent.includes('共 18 g'), nodes['#estimate-oil-note'].textContent);
-check('the row oil label refreshes with the level', ui.includes('oilLabel.textContent') && ui.includes('用油 ${fmt(newOil,0)} g'));
+check('the hero shows big kcal and three macro values from the same snapshot', nodes['#estimate-total-kcal'].textContent === '900' && nodes['#estimate-total-protein'].textContent === '50' && nodes['#estimate-total-fat'].textContent === '40' && nodes['#estimate-total-carbs'].textContent === '60', JSON.stringify(nodes));
+check('the hero oil summary follows the edited oil sum', nodes['#estimate-hero-oil'].textContent === '总用油 18 g', nodes['#estimate-hero-oil'].textContent);
+check('the row oil label refreshes with the level without repeating a long explanation', ui.includes('oilLabel.textContent = `油 ${fmt(newOil,1)}g`') && ui.includes('oilLabel.hidden = !(newOil > 0)') && !ui.includes('已计入'));
 
 
 // --- 3. 行为：estimateTotals 把整餐油加回来（区间与合计同源的前提） ----------------------------
@@ -1675,6 +1684,8 @@ check('mealOilTotal prefers per-item oil over the legacy top-level value', calc.
 const oiledSnap = calc.mealSnapshot(oiledMeal, 30);
 check('mealSnapshot totals equal the sum of effective item rows', oiledSnap.totals.calories === 440 && oiledSnap.totals.protein === 7 && oiledSnap.oilGrams === 12, JSON.stringify(oiledSnap.totals));
 check('a legacy meal without per-item oil still uses the explicit top-level oil', calc.mealSnapshot(legacyItems, 30).oilGrams === 30 && Math.abs(calc.mealSnapshot(legacyItems, 30).totals.calories - (plain + 270)) < 0.01);
+const zeroOilManaged = calc.mealSnapshot([{name: '清蒸鱼', grams: 200, calories: 180, protein: 30, fat: 6, carbs: 0, oilManaged: true, method: '蒸'}], 12);
+check('a managed row changed to zero oil is not re-inflated by the legacy top-level fallback', zeroOilManaged.oilGrams === 0 && zeroOilManaged.totals.calories === 180 && zeroOilManaged.totals.fat === 6, JSON.stringify(zeroOilManaged));
 const sourceMeal = {id: 'm1', favorite: true, date: '2026-12-16', mealType: 'lunch', mealTime: '12:00', name: '炒饭', calories: 440, protein: 7, fat: 16, carbs: 62, oilGrams: 12, items: oiledMeal};
 const halfMeal = calc.buildPortionedMeal(sourceMeal, 0.5, {date: '2026-12-17', mealType: 'dinner', mealTime: '18:30', name: '半份炒饭', source: 'quick-copy'});
 check('portion copy scales every item and its oil', halfMeal.items[0].grams === 100 && halfMeal.items[1].grams === 75 && halfMeal.items[1].oilGrams === 6 && halfMeal.oilGrams === 6, JSON.stringify(halfMeal.items));

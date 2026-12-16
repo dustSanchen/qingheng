@@ -56,18 +56,6 @@
       });
     });
   }
-  function photoMeta(value) {
-    const source = ['camera','exif','exif-local'].includes(value?.photoTimeSource) ? value.photoTimeSource : 'unknown';
-    const raw = value?.photoTakenAt;
-    const time = source !== 'unknown' && typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(raw) && Number.isFinite(Date.parse(raw)) ? raw : null;
-    return {photoTakenAt:time,photoTimeSource:time ? source : 'unknown'};
-  }
-  function photoTimeLabel(meta) {
-    return meta?.photoTakenAt ? `拍摄时间：${new Date(meta.photoTakenAt).toLocaleString('zh-CN')}${meta.photoTimeSource === 'exif-local' ? '（原照片未注明时区，按本机时区解释，请核对）' : ''}` : '拍摄时间未知；请手动核对饮食日期，不以导入时间代替拍摄时间。';
-  }
-  function showPhotoTime(target, meta) {
-    const node = $(`#${target}-photo-time`); if (node) node.textContent = photoTimeLabel(meta);
-  }
   // ---- Meal time ------------------------------------------------------------------------------
   // The meal time is when the food was eaten, which is not the same as when the photo was taken or
   // when the record was written. Defaults run from strongest evidence to weakest: the photo's own
@@ -205,33 +193,6 @@
   // 浏览器/WebView 有 rAF；node 里的片段测试没有，退回 setTimeout 才跑得起来。
   const nextFrame = fn => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : setTimeout(fn, 16));
   const cancelFrame = id => {if (!id) return; if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id); else clearTimeout(id);};
-  /** The wall clock written on the photo: an offset in the string is the camera's own zone. */
-  function photoWallClock(meta) {
-    const iso = meta?.photoTakenAt;
-    if (typeof iso !== 'string' || iso.length < 16) return null;
-    const clock = iso.slice(11, 16);
-    return clockPattern.test(clock) ? clock : null;
-  }
-  /** Spoken Chinese numerals, e.g. 「早上七点」「晚上十点半」. */
-  function chineseHour(text) {
-    const digits = {一:1,两:2,二:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10};
-    if (!text) return null;
-    if (text.includes('十')) {
-      const parts = text.split('十');
-      const tens = parts[0] === '' ? 1 : (digits[parts[0]] ?? null);
-      const ones = parts[1] === '' || parts[1] === undefined ? 0 : (digits[parts[1]] ?? null);
-      if (tens === null || ones === null) return null;
-      return tens * 10 + ones;
-    }
-    return digits[text] ?? null;
-  }
-  /** 上午/下午/晚上/凌晨 around a stated hour. */
-  function adjustHour(hour, before) {
-    if (/下午|晚上|傍晚|夜/.test(before) && hour < 12) return hour + 12;
-    if (/凌晨/.test(before) && hour === 12) return 0;
-    return hour;
-  }
-
   let activeDate = localDate();
   let lastObservedToday = activeDate;
   function syncCalendarDay() {
@@ -409,46 +370,6 @@
     const kept = (Array.isArray(keys) ? keys : []).filter(key => TODAY_METRIC_DEFS.some(def => def.key === key));
     try { localStorage.setItem(TODAY_METRICS_KEY, JSON.stringify(kept)); } catch {}
     return kept.length ? kept : TODAY_METRIC_DEFS.map(def => def.key);
-  }
-  /**
-   * 视觉识读的统一契约（2026-11-22 第七轮）：秤面与餐食两个端点都先过这里，
-   * 越界/非数字一律丢弃并记下来，不让脏值进表单；缺失保持缺失，不编造。
-   */
-  const VISION_FIELD_LIMITS = {weight: [20, 300], bodyFat: [1, 70], muscle: [5, 120], visceralFat: [1, 60], bmr: [500, 6000]};
-  const VISION_ITEM_LIMITS = {grams: [0, 5000], kcal: [0, 5000], protein: [0, 500], fat: [0, 500], carbs: [0, 500]};
-  function normaliseVision(data, kind) {
-    const out = {kind: kind || 'scale', fields: {}, items: [], notes: [], rejected: []};
-    const source = data && typeof data === 'object' ? data : {};
-    const fields = source.fields && typeof source.fields === 'object' ? source.fields : source;
-    for (const [key, [min, max]] of Object.entries(VISION_FIELD_LIMITS)) {
-      const raw = fields[key];
-      if (raw === undefined || raw === null || raw === '') continue;
-      const value = Number(raw);
-      if (!Number.isFinite(value)) { out.rejected.push({path: key, reason: '不是数字'}); continue; }
-      if (value < min || value > max) { out.rejected.push({path: key, reason: `超出 ${min}–${max}`}); continue; }
-      out.fields[key] = value;
-    }
-    const items = Array.isArray(source.items) ? source.items.slice(0, 24) : [];
-    if (Array.isArray(source.items) && source.items.length > 24) out.rejected.push({path: 'items', reason: '超过 24 条'});
-    for (const item of items) {
-      if (!item || typeof item !== 'object') { out.rejected.push({path: 'items', reason: '格式不对'}); continue; }
-      const name = String(item.name || '').trim().slice(0, 60);
-      if (!name) { out.rejected.push({path: 'items', reason: '缺少名称'}); continue; }
-      const row = {name};
-      for (const [key, [min, max]] of Object.entries(VISION_ITEM_LIMITS)) {
-        const raw = item[key];
-        if (raw === undefined || raw === null || raw === '') continue;
-        const value = Number(raw);
-        if (!Number.isFinite(value) || value < min || value > max) {
-          out.rejected.push({path: `items.${name}.${key}`, reason: `超出 ${min}–${max}`});
-          continue;
-        }
-        row[key] = key === 'grams' ? Math.round(value) : Math.round(value * 10) / 10;
-      }
-      out.items.push(row);
-    }
-    if (Array.isArray(source.notes)) out.notes = source.notes.map(text => String(text)).filter(Boolean).slice(0, 6);
-    return out;
   }
   function askConfirm(text, options = {}) {
     const root = $('#app-dialog');
@@ -1782,6 +1703,105 @@ function applyTrainingVisibility() {
     if (owner && owner !== String(module ?? '')) throw new Error('[QH.storage] ' + module + ' 不能写 ' + owner + ' 的键：' + key);
     return true;
   };
+  /* 06-head-photo-vision（00-09 核心基座）
+   * 契约：照片元数据/拍摄时间与餐食口语时间解析、视觉识读统一校验；
+   * normaliseVision 只校验与统计（越界/非数字丢弃并记 rejected、缺失保持缺失），不写库、不改写真值；
+   * 仅 showPhotoTime 更新对应的只读显示节点。由 00-head 拆出（2026-12-16 P1），旧全局名保留，
+   * 并注册 QH 模块 photoVision 供其他模块调用。
+   */
+  function photoMeta(value) {
+    const source = ['camera','exif','exif-local'].includes(value?.photoTimeSource) ? value.photoTimeSource : 'unknown';
+    const raw = value?.photoTakenAt;
+    const time = source !== 'unknown' && typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(raw) && Number.isFinite(Date.parse(raw)) ? raw : null;
+    return {photoTakenAt:time,photoTimeSource:time ? source : 'unknown'};
+  }
+  function photoTimeLabel(meta) {
+    return meta?.photoTakenAt ? `拍摄时间：${new Date(meta.photoTakenAt).toLocaleString('zh-CN')}${meta.photoTimeSource === 'exif-local' ? '（原照片未注明时区，按本机时区解释，请核对）' : ''}` : '拍摄时间未知；请手动核对饮食日期，不以导入时间代替拍摄时间。';
+  }
+  function showPhotoTime(target, meta) {
+    const node = $(`#${target}-photo-time`); if (node) node.textContent = photoTimeLabel(meta);
+  }
+
+  /** The wall clock written on the photo: an offset in the string is the camera's own zone. */
+  function photoWallClock(meta) {
+    const iso = meta?.photoTakenAt;
+    if (typeof iso !== 'string' || iso.length < 16) return null;
+    const clock = iso.slice(11, 16);
+    return clockPattern.test(clock) ? clock : null;
+  }
+  /** Spoken Chinese numerals, e.g. 「早上七点」「晚上十点半」. */
+  function chineseHour(text) {
+    const digits = {一:1,两:2,二:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10};
+    if (!text) return null;
+    if (text.includes('十')) {
+      const parts = text.split('十');
+      const tens = parts[0] === '' ? 1 : (digits[parts[0]] ?? null);
+      const ones = parts[1] === '' || parts[1] === undefined ? 0 : (digits[parts[1]] ?? null);
+      if (tens === null || ones === null) return null;
+      return tens * 10 + ones;
+    }
+    return digits[text] ?? null;
+  }
+  /** 上午/下午/晚上/凌晨 around a stated hour. */
+  function adjustHour(hour, before) {
+    if (/下午|晚上|傍晚|夜/.test(before) && hour < 12) return hour + 12;
+    if (/凌晨/.test(before) && hour === 12) return 0;
+    return hour;
+  }
+
+  /**
+   * 视觉识读的统一契约（2026-11-22 第七轮）：秤面与餐食两个端点都先过这里，
+   * 越界/非数字一律丢弃并记下来，不让脏值进表单；缺失保持缺失，不编造。
+   */
+  const VISION_FIELD_LIMITS = {weight: [20, 300], bodyFat: [1, 70], muscle: [5, 120], visceralFat: [1, 60], bmr: [500, 6000]};
+  const VISION_ITEM_LIMITS = {grams: [0, 5000], kcal: [0, 5000], protein: [0, 500], fat: [0, 500], carbs: [0, 500]};
+  function normaliseVision(data, kind) {
+    const out = {kind: kind || 'scale', fields: {}, items: [], notes: [], rejected: []};
+    const source = data && typeof data === 'object' ? data : {};
+    const fields = source.fields && typeof source.fields === 'object' ? source.fields : source;
+    for (const [key, [min, max]] of Object.entries(VISION_FIELD_LIMITS)) {
+      const raw = fields[key];
+      if (raw === undefined || raw === null || raw === '') continue;
+      const value = Number(raw);
+      if (!Number.isFinite(value)) { out.rejected.push({path: key, reason: '不是数字'}); continue; }
+      if (value < min || value > max) { out.rejected.push({path: key, reason: `超出 ${min}–${max}`}); continue; }
+      out.fields[key] = value;
+    }
+    const items = Array.isArray(source.items) ? source.items.slice(0, 24) : [];
+    if (Array.isArray(source.items) && source.items.length > 24) out.rejected.push({path: 'items', reason: '超过 24 条'});
+    for (const item of items) {
+      if (!item || typeof item !== 'object') { out.rejected.push({path: 'items', reason: '格式不对'}); continue; }
+      const name = String(item.name || '').trim().slice(0, 60);
+      if (!name) { out.rejected.push({path: 'items', reason: '缺少名称'}); continue; }
+      const row = {name};
+      for (const [key, [min, max]] of Object.entries(VISION_ITEM_LIMITS)) {
+        const raw = item[key];
+        if (raw === undefined || raw === null || raw === '') continue;
+        const value = Number(raw);
+        if (!Number.isFinite(value) || value < min || value > max) {
+          out.rejected.push({path: `items.${name}.${key}`, reason: `超出 ${min}–${max}`});
+          continue;
+        }
+        row[key] = key === 'grams' ? Math.round(value) : Math.round(value * 10) / 10;
+      }
+      out.items.push(row);
+    }
+    if (Array.isArray(source.notes)) out.notes = source.notes.map(text => String(text)).filter(Boolean).slice(0, 6);
+    return out;
+  }
+
+  // 显式模块契约：照片/时间/视觉识读校验入口，调用方通过 QH.require('photoVision') 使用。
+  if (typeof QH !== 'undefined' && QH && typeof QH.define === 'function' && !QH.has('photoVision')) {
+    QH.define('photoVision', {
+      photoMeta,
+      photoTimeLabel,
+      showPhotoTime,
+      photoWallClock,
+      chineseHour,
+      adjustHour,
+      normaliseVision
+    });
+  }
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
   // ---- Rich answers ---------------------------------------------------------------------------
@@ -4936,7 +4956,9 @@ function applyTrainingVisibility() {
     const totals = totalsFor(patched);
     // 用油按菜归属后，油已经算在各菜的 calories/fat 里；只有旧草稿（菜里没有 oilGrams）才把整餐油再加一次。
     const itemsOil = (patched || []).reduce((sum, item) => sum + (number(item.oilGrams) || 0), 0);
-    const oil = itemsOil > 0 ? 0 : Math.max(0, number(legacyOilGrams) ?? 0);
+    // oilManaged 表示这一行已按新油档规则记账：做法改成零油时也属于新格式，不能再被顶层旧油兜底加回来。
+    const perItemModel = patched.some(item => item && item.oilManaged === true);
+    const oil = itemsOil > 0 || perItemModel ? 0 : Math.max(0, number(legacyOilGrams) ?? 0);
     if (oil > 0) {
       totals.calories = (totals.calories ?? 0) + oil * 9;
       totals.fat = (totals.fat ?? 0) + oil;
@@ -4946,7 +4968,8 @@ function applyTrainingVisibility() {
   /** 整餐油量：新格式按各项之和；只有旧记录（各菜都没有油量）才使用顶层兜底值。 */
   function mealOilTotal(items, legacyOilGrams = 0) {
     const perItem = (Array.isArray(items) ? items : []).reduce((sum, item) => sum + Math.max(0, number(item && item.oilGrams) || 0), 0);
-    const oil = perItem > 0 ? perItem : Math.max(0, number(legacyOilGrams) ?? 0);
+    const perItemModel = (Array.isArray(items) ? items : []).some(item => item && item.oilManaged === true);
+    const oil = perItem > 0 || perItemModel ? perItem : Math.max(0, number(legacyOilGrams) ?? 0);
     return Math.round(oil * 10) / 10;
   }
   /**
@@ -5577,6 +5600,51 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     }
     return names;
   }
+  function estimateMethodOptions(selected) {
+    const methods = Object.keys(OIL_METHOD_FACTORS);
+    const current = String(selected || '').trim();
+    const opts = ['<option value="">未指定</option>'];
+    for (const method of methods) opts.push(`<option value="${esc(method)}"${current === method ? ' selected' : ''}>${esc(method)}</option>`);
+    if (current && !methods.includes(current)) opts.unshift(`<option value="${esc(current)}" selected>${esc(current)}</option>`);
+    return opts.join('');
+  }
+  function estimateItemTagText(method, oil) {
+    const marks = [];
+    const clean = String(method || '').trim();
+    if (clean) marks.push(clean);
+    if ((number(oil) || 0) > 0) marks.push(`油 ${fmt(oil, 1)}g`);
+    return marks.join(' · ');
+  }
+  /** 折叠摘要行永远从当前编辑字段回算，改克重/营养/油档/做法后无需重建 DOM 就能实时同步。 */
+  function refreshEstimateItemSummaries() {
+    $$('.estimate-item').forEach(row => {
+      const draftName = String($('[data-item-field="name"]', row)?.value || '').trim() || '未命名';
+      const grams = number($('[data-item-field="grams"]', row)?.value) ?? number(row.dataset.baseGrams);
+      const kcal = number($('[data-item-field="calories"]', row)?.value) ?? 0;
+      const method = String(row.dataset.method || '').trim();
+      const oil = number(row.dataset.oil) || 0;
+      const nameNode = $('.estimate-item-name', row);
+      if (nameNode) nameNode.textContent = `${draftName}${grams !== null ? `（${fmt(grams, 1)}g）` : ''}`;
+      const tagsNode = $('.estimate-item-tags', row);
+      const tags = estimateItemTagText(method, oil);
+      if (tagsNode) { tagsNode.textContent = tags; tagsNode.hidden = !tags; }
+      const kcalNode = $('.estimate-item-summary-kcal b', row);
+      if (kcalNode) kcalNode.textContent = fmt(kcal, 0);
+      const toggle = $('[data-item-toggle]', row);
+      if (toggle) {
+        const expanded = row.dataset.expanded === '1';
+        toggle.setAttribute('aria-expanded', String(expanded));
+        toggle.setAttribute('aria-label', `${expanded ? '收起修改' : '展开修改'}${draftName}`);
+      }
+      const oilLine = $('.estimate-item-oil', row);
+      if (oilLine) {
+        oilLine.hidden = !(oil > 0);
+        if (oil > 0) oilLine.textContent = `油 ${fmt(oil, 1)}g`;
+      }
+    });
+    const count = $('#estimate-item-count');
+    if (count) count.textContent = `${$$('.estimate-item').length} 项`;
+  }
   function previewDraft(data, form) {
     if (!data || typeof data.draftId !== 'string' || !data.draftId || data.draftId.length > ESTIMATE_LIMITS.draftId
       || !Array.isArray(data.items) || !data.items.length || data.items.length > ESTIMATE_LIMITS.items
@@ -5601,15 +5669,15 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     if (!view?.id || !Array.isArray(view.items) || !view.items.length) throw new Error('这份草稿不完整，请重新估算。');
     const mealTime = clockPattern.test(String(view.mealTime||'')) ? view.mealTime : nowClock();
     const source = ['photo','text','now','manual','typical'].includes(view.mealTimeSource) ? view.mealTimeSource : 'now';
+    // 新一轮估算从「一般」油档重新起算；只有恢复草稿/编辑已存餐才继承原油档，避免上一张预览的少/多油残留。
+    if (!restored) estimateOilLevel = 'normal';
     if (restored && Object.prototype.hasOwnProperty.call(OIL_LEVELS, view.oilLevel)) estimateOilLevel = view.oilLevel;
     const shownOilLevel = Object.prototype.hasOwnProperty.call(OIL_LEVELS, view.oilLevel) ? view.oilLevel : estimateOilLevel;
     draft={id:view.id,editingId:view.editingId || '',date:view.date,mealType:view.mealType,source:view.source,mealTime,mealTimeSource:source,...photoMeta(view),
       confidence:view.confidence, localFoodModel:view.localFoodModel===true, notes:Array.isArray(view.notes)?view.notes:[], oilLevel:shownOilLevel};
     $('#estimate-date').value=draft.date; $('#estimate-meal-type').value=draft.mealType;
     $('#estimate-meal-time').value=mealTime;
-    $('#estimate-meal-time-note').textContent=mealTimeNote(draft);
-    $('#estimate-photo-time').textContent=photoTimeLabel(draft);
-    const fields=[['grams','克重 · g'],['calories','热量 · kcal'],['protein','蛋白质 · g'],['fat','脂肪 · g'],['carbs','碳水 · g']];
+    const fields=[['grams','克重 g'],['calories','热量 kcal'],['protein','蛋白 g'],['fat','脂肪 g'],['carbs','碳水 g']];
     const modelNote = item => {
       const model = item?.model, per100 = model?.per100;
       if (!model || !per100 || number(per100.calories) === null) return '';
@@ -5623,26 +5691,28 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     // 新估算才套初始油档；新草稿/已保存餐的 items 已是有效值，恢复时原样显示，不再按当前全局油档重算。
     const effectiveSnapshot = !!view.editingId || view.snapshotVersion === 2;
     const oiledItems = effectiveSnapshot ? estimateRawItems.map(item => ({...item})) : applyOilToItems(estimateRawItems, estimateOilLevel);
-    $('#estimate-items').innerHTML=oiledItems.map(item => `<div class="estimate-item" data-base-grams="${Number(item.grams)}" data-oil="${Number(item.oilGrams)||0}" data-method="${esc(item.oilMethod||item.method||'')}"${item.oilIncluded===true?' data-oil-included="1"':''}${item.oilManaged===true?' data-oil-managed="1"':''}><div class="estimate-item-head"><label>食物名称<input data-item-field="name" value="${esc(item.name)}" maxlength="120" required></label><div class="estimate-item-actions"><button type="button" class="recalc-item" title="按克重和每 100g 数据重算" aria-label="按克重重算${esc(item.name)}"><span class="inline-icon" aria-hidden="true"><img src="./icon-refresh.svg" alt="" width="17" height="17"></span></button><button type="button" class="remove-item" title="移除这项" aria-label="移除${esc(item.name)}">×</button></div></div>${modelNote(item)}${number(item.oilGrams)>0?`<p class="fine-print estimate-item-oil">${esc(item.oilMethod||item.method||'按克重')} · 用油 ${fmt(item.oilGrams,0)} g，已含在热量与脂肪里。</p>`:''}<div class="form-grid">${fields.map(([key,label]) => `<label>${label}<input data-item-field="${key}" type="number" value="${Number(item[key])}" ${key === 'grams' ? '' : `data-base-value="${Number(item[key])}"`} min="0" max="20000" step="0.01" required></label>`).join('')}</div></div>`).join('');
-    $('#estimate-source').textContent=view.editingId?'编辑已保存餐食':`${view.source==='api'?'外部模型':view.localFoodModel?'本地食品库':'本地估算'} · ${view.confidence==='medium'?'中等':'低'}置信度${restored?' · 已恢复未确认草稿':''}`;
+    $('#estimate-items').innerHTML=oiledItems.map((item,index)=>{
+      const method=String(item.oilMethod||item.method||'').trim();
+      const oil=number(item.oilGrams)||0;
+      const grams=number(item.grams);
+      const tags=estimateItemTagText(method,oil);
+      const oilLine=oil>0?`油 ${fmt(oil,1)}g`:'';
+      return `<div class="estimate-item" data-expanded="0" data-base-grams="${Number(item.grams)}" data-oil="${oil}" data-method="${esc(method)}"${item.oilIncluded===true?' data-oil-included="1"':''}${item.oilManaged===true?' data-oil-managed="1"':''}>`
+        + `<button type="button" class="estimate-item-summary" data-item-toggle aria-expanded="false" aria-controls="estimate-item-edit-${index}" aria-label="展开修改${esc(item.name)}">`
+        + `<span class="estimate-item-summary-main"><strong class="estimate-item-name">${esc(item.name)}${grams!==null?`（${fmt(grams,1)}g）`:''}</strong><span class="estimate-item-tags"${tags?'':' hidden'}>${esc(tags)}</span></span>`
+        + `<span class="estimate-item-summary-kcal"><b>${fmt(number(item.calories)??0,0)}</b><small>kcal</small></span><span class="estimate-item-caret" aria-hidden="true"></span></button>`
+        + `<div class="estimate-item-editor" id="estimate-item-edit-${index}" hidden>`
+        + `<div class="estimate-item-head"><label class="estimate-item-name-field"><input data-item-field="name" value="${esc(item.name)}" maxlength="120" placeholder="菜名" aria-label="菜名" required></label><div class="estimate-item-actions"><button type="button" class="recalc-item" title="按克重和每 100g 数据重算" aria-label="按克重重算${esc(item.name)}"><span class="inline-icon" aria-hidden="true"><img src="./icon-refresh.svg" alt="" width="17" height="17"></span></button><button type="button" class="remove-item" title="移除这项" aria-label="移除${esc(item.name)}">×</button></div></div>`
+        + `${modelNote(item)}`
+        + `<div class="estimate-item-method-row"><label class="estimate-item-method"><span>做法</span><select data-item-method aria-label="第 ${index+1} 项做法">${estimateMethodOptions(method)}</select></label><p class="fine-print estimate-item-oil"${oilLine?'':' hidden'}>${oilLine}</p></div>`
+        + `<div class="form-grid">${fields.map(([key,label]) => `<label>${label}<input data-item-field="${key}" type="number" value="${Number(item[key])}" ${key === 'grams' ? '' : `data-base-value="${Number(item[key])}"`} min="0" max="20000" step="0.01" required></label>`).join('')}</div>`
+        + `</div></div>`;
+    }).join('');
     const uncertainty=number(view.uncertaintyPercent) ?? 15;
     draft.uncertaintyPercent=uncertainty; draft.oilGrams=number(view.oilGrams) ?? 0;
-    // 用油按菜归属：模型的每道菜自己带 oilGrams，且已算进那道菜的热量；顶层数只用于展示。
-    const itemsOil=(oiledItems||[]).reduce((sum,item)=>sum+(number(item.oilGrams)||0),0);
-    // 区间与下方「合计」必须同源：旧格式餐的油挂在整餐层，items 相加不含油，
-    // 用 totalsFor(items) 会让同一张卡出现「区间 871 / 合计 1141」两个数。
-    const totalCalories=estimateTotals(oiledItems, number(view.oilGrams) ?? 0).calories;
-    const interval=`估算区间：约 ${fmt(totalCalories*(1-uncertainty/100),0)}–${fmt(totalCalories*(1+uncertainty/100),0)} kcal（±${fmt(uncertainty,0)}%）`;
-    const oilNote=itemsOil>0
-      ? `用油按菜式与克重估算：共 ${fmt(itemsOil,0)} g（约 ${fmt(itemsOil*9,0)} kcal），已含在各菜的热量与脂肪里；整餐可调「少 / 一般 / 多」`
-      : draft.oilGrams>0
-        ? `已计入烹调用油 ${fmt(draft.oilGrams,0)} g（约 ${fmt(draft.oilGrams*9,0)} kcal）`
-        : '这几道菜按清蒸/白灼/生食这类方式算，不计烹调用油；如果实际有油，把「整餐用油」调到一般或多';
-    const lowNote='识别结果可能有偏差，请核对份量与克重；不确定的项按常见份量取中位值即可，不必刻意往高报。';
-    $('#estimate-notes').innerHTML=[interval,oilNote,lowNote].concat(Array.isArray(view.notes)?view.notes:[]).map((note,index)=>`<li${index===0?' id="estimate-interval"':index===1?' id="estimate-oil-note"':''}>${esc(note)}</li>`).join('');
     $('#estimate-name').value=view.name || view.items.map(item=>item.name).join('、').slice(0,120);
     $('#estimate-preview').classList.add('draft-surface','draft-surface--meal'); $('#estimate-preview').hidden=false;
-    feedback($('#preview-feedback'), view.editingId ? '正在编辑已保存餐食；保存后会更新原记录，不会新增一条。' : restored?'已恢复未确认的估算，请核对日期与克重后确认保存。':'请检查数据后确认保存。');
+    feedback($('#preview-feedback'), '');
     renderOilLevel();
     updatePreviewTotals();
     $('#estimate-preview').scrollIntoView({block:'nearest',behavior:'auto'});
@@ -5685,7 +5755,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       row.dataset.baseGrams = String(grams);
       nutritionKeys.forEach(key => {const field = $(`[data-item-field="${key}"]`, row); if (field) field.dataset.baseValue = number(field.value);});
       const oilLabel = $('.estimate-item-oil', row);
-      if (oilLabel) oilLabel.textContent = `${row.dataset.method || '按克重'} · 用油 ${fmt(newOil,0)} g，已含在热量与脂肪里。`;
+      if (oilLabel) {oilLabel.hidden = !(newOil > 0); if (newOil > 0) oilLabel.textContent = `油 ${fmt(newOil,1)}g`;}
     });
     estimateOilLevel = level;
     if (draft) draft.oilLevel = level;
@@ -5697,6 +5767,31 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     const box = $('#estimate-oil-level');
     if (!box) return;
     $$('[data-oil-level]', box).forEach(btn => btn.setAttribute('aria-pressed', btn.dataset.oilLevel === estimateOilLevel ? 'true' : 'false'));
+  }
+  /** 展开编辑里改「做法」：只对按油档规则加过油的菜品重算油量差额，菜品自带油/包装食品只更新标签。 */
+  function setEstimateItemMethod(row, method) {
+    if (!row) return;
+    const index = $$('.estimate-item').indexOf(row), raw = estimateRawItems[index] || {};
+    const next = String(method || '').trim().slice(0, 8);
+    row.dataset.method = next;
+    raw.method = next;
+    if (next) raw.oilMethod = next; else delete raw.oilMethod;
+    if (row.dataset.oilManaged === '1') {
+      const grams = number($('[data-item-field="grams"]', row)?.value) ?? number(raw.grams);
+      const oldOil = Math.max(0, number(row.dataset.oil) ?? 0);
+      const ratioTo = (OIL_LEVELS[estimateOilLevel] || OIL_LEVELS.normal).ratio;
+      const newOil = Math.round(oilRuleFor(next, grams) * ratioTo * 10) / 10;
+      const cal = $('[data-item-field="calories"]', row), fat = $('[data-item-field="fat"]', row);
+      const adjusted = oilAdjustedValues(cal && cal.value, fat && fat.value, oldOil, newOil);
+      if (cal) cal.value = adjusted.calories;
+      if (fat) fat.value = adjusted.fat;
+      row.dataset.oil = String(newOil);
+      if (newOil > 0) row.dataset.oilIncluded = '1'; else delete row.dataset.oilIncluded;
+      row.dataset.baseGrams = String(grams);
+      nutritionKeys.forEach(key => {const field = $(`[data-item-field="${key}"]`, row); if (field) field.dataset.baseValue = number(field.value);});
+    }
+    updatePreviewTotals();
+    scheduleDraftPersist();
   }
   function openItemRecalc(row) {
     if (!row) return;
@@ -5769,19 +5864,13 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
   function updatePreviewTotals() {
     const snap=previewSnapshot(), totals=snap.totals;
-    $('#estimate-totals').textContent=`合计：${fmt(totals.calories)} kcal · 蛋白质 ${fmt(totals.protein)}g · 脂肪 ${fmt(totals.fat)}g · 碳水 ${fmt(totals.carbs)}g`;
-    const intervalNode=$('#estimate-interval');
-    if(intervalNode){
-      const uncertainty=number(draft?.uncertaintyPercent) ?? 15;
-      intervalNode.textContent=`估算区间：约 ${fmt(totals.calories*(1-uncertainty/100),0)}–${fmt(totals.calories*(1+uncertainty/100),0)} kcal（±${fmt(uncertainty,0)}%）`;
-    }
-    const oilNode=$('#estimate-oil-note');
-    if(oilNode){
-      const oil=snap.oilGrams, perItem=snap.items.some(item=>(number(item.oilGrams)||0)>0);
-      if(oil>0 && perItem) oilNode.textContent=`用油按菜式与克重估算：共 ${fmt(oil,0)} g（约 ${fmt(oil*9,0)} kcal），已含在各菜的热量与脂肪里；整餐可调「少 / 一般 / 多」`;
-      else if(oil>0) oilNode.textContent=`已计入烹调用油 ${fmt(oil,0)} g（约 ${fmt(oil*9,0)} kcal）`;
-      else oilNode.textContent='这几道菜按清蒸/白灼/生食这类方式算，不计烹调用油；如果实际有油，把「整餐用油」调到一般或多';
-    }
+    const put=(selector,text)=>{const node=$(selector);if(node)node.textContent=text;};
+    put('#estimate-total-kcal',fmt(totals.calories,0));
+    put('#estimate-total-protein',fmt(totals.protein));
+    put('#estimate-total-fat',fmt(totals.fat));
+    put('#estimate-total-carbs',fmt(totals.carbs));
+    put('#estimate-hero-oil',`总用油 ${fmt(snap.oilGrams,0)} g`);
+    refreshEstimateItemSummaries();
   }
   async function loadDrafts() {
     try {const data = await api('/api/drafts'); storedDrafts = Array.isArray(data?.drafts) ? data.drafts : [];}
@@ -5792,15 +5881,15 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     const box = $('#draft-box'); if (!box) return;
     box.hidden = !storedDrafts.length;
     if (!storedDrafts.length) {const list = $('#draft-list'); if (list) list.replaceChildren(); return;}
-    $('#draft-box-text').textContent = `有 ${storedDrafts.length} 份未确认的估算，确认前不会计入当天。`;
+    $('#draft-box-text').textContent = `有 ${storedDrafts.length} 份未确认的估算 · 确认前不计入当天`;
     const list = $('#draft-list');
     if (!list) return;
     list.innerHTML = storedDrafts.map(row => {
-      const when = number(row.savedAt) !== null ? new Date(Number(row.savedAt)).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '时间未知';
       const count = Array.isArray(row.items) ? row.items.length : 0;
       const clock = clockPattern.test(String(row.mealTime||'')) ? row.mealTime : '时间未定';
+      const day = validDate(row.date) ? String(row.date).slice(5).replace('-', '/') : '日期未知';
       return `<div class="list-row" role="listitem"><div class="list-main"><p class="list-title">${esc(row.name || '未命名估算')}</p>`
-        + `<p class="list-meta">${esc(row.date || '日期未知')} · ${esc(mealNames[row.mealType] || row.mealType || '餐食')} · ${esc(clock)} · ${count} 项食品 · ${esc(when)}</p></div>`
+        + `<p class="list-meta">${esc(day)} · ${esc(mealNames[row.mealType] || row.mealType || '餐食')} · ${esc(clock)} · ${count} 项</p></div>`
         + `<div class="list-actions"><button type="button" class="button subtle" data-draft-restore="${esc(row.id)}">恢复</button>`
         + `<button type="button" class="text-button danger-text" data-draft-drop="${esc(row.id)}" aria-label="丢弃这份估算草稿">丢弃</button></div></div>`;
     }).join('');
@@ -6069,147 +6158,6 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       notice(`已把 ${rows.length} 条记录归入 ${value}。`);
     } catch (error) {notice(error.message, true);}
     finally {if (button) button.disabled = false;}
-  }
-  /** Row markup for one meal; split out so day-grouped lists can reuse it. */
-  function mealRowsHtml(meals, showDate) {
-    return meals.map(meal => {
-      const type = esc(mealNames[meal.mealType] || meal.mealType || '餐食');
-      const clock = clockPattern.test(String(meal.mealTime||'')) ? esc(meal.mealTime) : '';
-      const source = ({manual:'手动',local:'本地估算',api:'模型估算','quick-copy':'复制','import':'导入'})[meal.source] || '';
-      const itemCount = Array.isArray(meal.items) ? meal.items.length : 0;
-      const photo = meal.photoTakenAt ? '有照片' : '';
-      const oil = oilLabel(meal);
-      const metaBits = [type, showDate ? esc(meal.date) : '', clock, source ? esc(source) : '', photo].filter(Boolean);
-      return `<div class="meal-row list-row meal-entry" role="listitem" data-long-press="meal:${esc(meal.id ?? '')}"><div class="row-body meal-entry-body">`
-        + `<div class="meal-entry-top"><div class="meal-entry-main"><div class="row-head meal-entry-title"><strong>${esc(stripQuickTag(meal.name) || '未命名餐食')}</strong>`
-        + `${meal.favorite === true ? `<span class="fav-badge" aria-label="已收藏"><span class="inline-icon" aria-hidden="true">${SVG_ICONS['icon-bookmark.svg']}</span></span>` : ''}`
-        + `</div><div class="meal-entry-meta">${metaBits.map(bit => `<span>${bit}</span>`).join('')}</div></div>`
-        + `<span class="row-kcal">${fmt(meal.calories,0)} <small>kcal</small></span></div>`
-        + `<div class="meal-entry-facts"><div class="meal-numbers" aria-label="营养数值"><span><small>蛋白</small><b>${fmt(meal.protein)} g</b></span><span><small>脂肪</small><b>${fmt(meal.fat)} g</b></span><span><small>碳水</small><b>${fmt(meal.carbs)} g</b></span></div>`
-        + `${meal.id !== undefined ? `<span class="row-actions"><button type="button" class="icon-button row-edit" data-edit-meal="${esc(meal.id)}" aria-label="编辑${esc(meal.name || '餐食')}">${uiIcon('edit')}</button><button type="button" class="icon-button danger row-delete" data-delete-meal="${esc(meal.id)}" aria-label="删除${esc(meal.name || '餐食')}" title="删除这条餐食"><span class="inline-icon" aria-hidden="true">${SVG_ICONS['icon-trash.svg']}</span></button></span>` : ''}</div>`
-        + `${itemCount || oil ? `<div class="meal-items-wrap meal-entry-more">`
-          + `${itemCount ? `<button type="button" class="meal-items-toggle" data-meal-items="${esc(meal.id ?? '')}" data-meal-count="${itemCount}" aria-expanded="false">共 ${itemCount} 项 · 查看每项热量</button>` : ''}`
-          + `${oil ? `<span class="meal-entry-oil">${oil}</span>` : ''}`
-          + `${itemCount ? `<div class="meal-items" hidden>${[...meal.items].sort((a, b) => (number(b.calories) ?? 0) - (number(a.calories) ?? 0)).map(item => `<div class="meal-item"><span>${esc(item.name || '未命名')}</span><b>${number(item.grams) !== null ? `${fmt(item.grams, 0)} g · ` : ''}${fmt(number(item.calories) ?? 0, 0)} kcal</b></div>`).join('')}</div>` : ''}`
-          + `</div>` : ''}</div></div>`;
-    }).join('');
-  }
-  /**
-   * 今日记录从「一长串行」改成「按餐次折叠」：每格只占一行摘要（餐次 · 餐数 · kcal），
-   * 展开才出逐餐明细。
-   * 2026-11-23（四模块之二轮）：默认全部收起——首页先给「今天吃了什么」的轮廓，
-   * 只有「一格一餐」这种收起来没有收益的情况才默认展开；用户点过哪格仍按本机记录。
-   */
-  function renderTodayTimeline(container, meals) {
-    if (!container) return;
-    // 只列餐食。睡眠/体重/训练曾经被当成「事件」塞在末尾，看起来像误记进今日记录；
-    // 它们在「今日三样」的摘要和「身体近况」里各自有位置，这里不再重复。
-    $('#today-record-count').textContent = meals.length ? `${meals.length} 餐` : '暂无';
-    if (!meals.length) {
-      container.innerHTML = stateBlock({kind: 'empty', title: '今天还没有记录', body: '记一餐，时间轴就会出现在这里；上方「记一餐」直接开始。'});
-      return;
-    }
-    const slotTypeOf = meal => {
-      if (MEAL_SLOT_ORDER.includes(meal.mealType)) return meal.mealType;
-      const time = String(meal.mealTime || '');
-      return clockPattern.test(time) ? defaultMealTypeFor(time) : 'untimed';
-    };
-    const groups = new Map();
-    meals.forEach((meal, index) => {
-      const key = slotTypeOf(meal);
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push({meal, index});
-    });
-    const order = [...MEAL_SLOT_ORDER, 'untimed'].filter(key => groups.has(key));
-    container.innerHTML = order.map(key => {
-      const list = groups.get(key);
-      const kcal = Math.round(totalsFor(list.map(entry => entry.meal)).calories ?? 0);
-      const label = MEAL_TYPE_LABEL[key] || '未标餐次';
-      // 收起是默认；只有「这一格本来就只有一餐」时不折——折了也省不出高度，还多一次点击。
-      const open = mealSlotOpen.has(key) ? mealSlotOpen.get(key) : (order.length === 1 && list.length === 1);
-      const rows = list
-        .sort((a, b) => {
-          const ta = clockPattern.test(String(a.meal.mealTime || '')) ? String(a.meal.mealTime) : '';
-          const tb = clockPattern.test(String(b.meal.mealTime || '')) ? String(b.meal.mealTime) : '';
-          return (ta && tb ? ta.localeCompare(tb) : 0) || a.index - b.index;
-        })
-        .map(entry => entry.meal)
-        .map(meal => mealRowsHtml([meal], false))
-        .join('');
-      return `<div class="meal-slot${open ? ' is-open' : ''}" data-meal-slot="${key}">`
-        + `<button type="button" class="meal-slot-head" aria-expanded="${open}" aria-controls="today-slot-${key}">`
-        + `<span class="meal-slot-name">${label}</span>`
-        + `<span class="meal-slot-meta">${list.length} 餐 · ${fmt(kcal, 0)} kcal</span>`
-        + `<span class="meal-slot-caret" aria-hidden="true"></span>`
-        + `</button>`
-        + `<div class="meal-slot-body" id="today-slot-${key}" role="list"${open ? '' : ' hidden'}>${rows}</div></div>`;
-    }).join('');
-    if (!container.dataset.slotWired) {
-      container.dataset.slotWired = '1';
-      container.addEventListener('click', event => {
-        const head = event.target.closest?.('.meal-slot-head');
-        if (!head) return;
-        const slot = head.closest('.meal-slot');
-        const body = slot?.querySelector('.meal-slot-body');
-        if (!slot || !body) return;
-        const open = head.getAttribute('aria-expanded') !== 'true';
-        head.setAttribute('aria-expanded', String(open));
-        slot.classList.toggle('is-open', open);
-        body.hidden = !open;
-        mealSlotOpen.set(slot.dataset.mealSlot, open);
-      });
-    }
-  }
-  function renderRecordMeals(rows, favoriteOnly = false) {
-    const container = $('#record-meals');
-    if (!container) return;
-    if (!rows.length) { container.innerHTML = favoriteOnly
-      ? stateBlock({kind: 'empty', title: '还没有收藏的餐食', body: '长按一条餐食 → 选择「收藏」，再点这里只看收藏。'})
-      : stateBlock({kind: 'empty', title: '还没有餐食记录', body: '记下第一餐，从了解自己开始。'}); return; }
-    const shown = recordMealsExpanded ? rows : rows.slice(0, RECORD_MEALS_COLLAPSED);
-    const groups = new Map();
-    for (const row of shown) {
-      const day = String(row.date || '');
-      if (!groups.has(day)) groups.set(day, []);
-      groups.get(day).push(row);
-    }
-    const html = [...groups].map(([day, list]) => {
-      const kcal = Math.round(totalsFor(list).calories ?? 0);
-      return `<div class="meal-day"><div class="meal-day-head"><strong>${esc(mealDayLabel(day))}</strong><span>${list.length} 餐 · ${fmt(kcal, 0)} kcal</span></div>${mealRowsHtml(list, false)}</div>`;
-    }).join('');
-    const toggle = rows.length > RECORD_MEALS_COLLAPSED
-      ? `<button type="button" class="button subtle" id="record-meals-toggle">${recordMealsExpanded ? '收起' : `显示全部 ${rows.length} 条`}</button>`
-      : '';
-    container.innerHTML = html + toggle;
-    $('#record-meals-toggle')?.addEventListener('click', () => {recordMealsExpanded = !recordMealsExpanded; renderRecordMeals(rows);});
-  }
-  function renderMealMemory() {
-    const box = $('#meal-memory');
-    if (!box) return;
-    const allRows = typeof buildMealMemory === 'function' ? buildMealMemory(state.meals, 3) : [];
-    const hiddenKeys = typeof mealMemoryHiddenKeys === 'function' ? new Set(mealMemoryHiddenKeys()) : new Set();
-    const rows = allRows.filter(row => !hiddenKeys.has(row.key));
-    if (!rows.length && !hiddenKeys.size) {box.hidden = true; box.innerHTML = ''; return;}
-    box.hidden = false;
-    const typeLabel = {breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐'};
-    box.innerHTML = `<div class="meal-memory-head"><span>常吃的一餐</span><small>轻点带出最近一次 · 长按可隐藏</small>${hiddenKeys.size ? `<button type="button" class="text-button" id="meal-memory-restore">恢复已隐藏（${hiddenKeys.size}）</button>` : ''}</div><div class="meal-memory-row">`
-      + rows.map(row => `<button type="button" class="meal-memory-card" data-meal-memory="${esc(row.id)}" data-long-press="meal-memory:${esc(encodeURIComponent(row.key))}" aria-label="再记一次${esc(row.name)}，${row.count}次记录；长按可隐藏">`
-        + `<span class="meal-memory-name">${esc(row.name)}</span><span class="meal-memory-meta">${esc(typeLabel[row.mealType] || '')}${row.kcal !== null ? ' · ' + row.kcal + ' kcal' : ''}</span>`
-        + `<span class="meal-memory-count">吃过 ${row.count} 次${row.protein !== null ? ' · 蛋白 ' + fmt(row.protein, row.protein % 1 ? 1 : 0) + ' g' : ''}</span></button>`).join('')
-      + '</div>';
-    if (!box.dataset.bound) {
-      box.dataset.bound = '1';
-      box.addEventListener('click', event => {
-        if (event.target.closest('#meal-memory-restore')) {
-          if (typeof clearHiddenMealMemory === 'function') clearHiddenMealMemory();
-          renderMealMemory();
-          notice('已恢复所有隐藏的常吃的一餐，饮食记录未受影响。');
-          return;
-        }
-        const card = event.target.closest('[data-meal-memory]');
-        if (card) openQuickRecord(card.dataset.mealMemory);
-      });
-    }
   }
   /** Five-metric check for the selected day, plus the single action to take. */
   function renderDailyCheck() {
@@ -6543,10 +6491,22 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       if (typeof setOilLevel === 'function') setOilLevel(button.dataset.oilLevel);
     });
     $('#estimate-items').addEventListener('click',event=>{
+      const toggle=event.target.closest('[data-item-toggle]');
+      if(toggle && !savingDraft){
+        const row=toggle.closest('.estimate-item'),editor=$('.estimate-item-editor',row),open=row.dataset.expanded!=='1';
+        row.dataset.expanded=open?'1':'0';
+        if(editor)editor.hidden=!open;
+        refreshEstimateItemSummaries();
+        return;
+      }
       const recalc=event.target.closest('.recalc-item');
       if(recalc && !savingDraft){openItemRecalc(recalc.closest('.estimate-item'));return;}
       const button=event.target.closest('.remove-item');
       if(button && !savingDraft){const holder=button.closest('.estimate-item');const index=$$('.estimate-item').indexOf(holder);holder.remove();if(index>=0)estimateRawItems.splice(index,1);updatePreviewTotals();scheduleDraftPersist();}
+    });
+    $('#estimate-items').addEventListener('change',event=>{
+      const select=event.target.closest('[data-item-method]');
+      if(select && !savingDraft) setEstimateItemMethod(select.closest('.estimate-item'),select.value);
     });
     $('#item-recalc-cancel').addEventListener('click',closeItemRecalc);
     $('#item-recalc-dialog').addEventListener('click',event=>{if(event.target.id==='item-recalc-dialog')closeItemRecalc();});
@@ -6607,10 +6567,11 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   /** 「按食品模型校核」：只换食材营养，保留烹饪方式与已算用油。1.5.42 Phase 2 从 00-head 迁入。 */
   function installDietCalibrate() {
     $('#calibrate-foods').addEventListener('click',()=>{
-      if (!window.QinghengFoods) return;
+      const message=$('#preview-feedback');
+      if (!window.QinghengFoods) {feedback(message,'本地食品库尚未加载，请重新打开应用后再试。',true);return;}
       try {
         const data = window.QinghengFoods.calibrateDraft({items:readItems(true),notes:[]});
-        let restoredOil = 0, keptMethod = 0;
+        const summary=data.model||{},matched=number(summary.matchedItems)||0;
         data.items.forEach((item,i)=>{
           const row = $$('.estimate-item')[i];
           if (!row) return;
@@ -6622,7 +6583,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
           // 已含油但行上没有独立油量（旧整餐油 / 已并进菜品）：替换成食材营养会把这份油一起换掉。
           if (wasOilIncluded && previousOil <= 0) return;
           let next = {...item};
-          if (method) { next.method = method; keptMethod += 1; }
+          if (method) next.method = method;
           const matched = !!(item.model && typeof item.model === 'object');
           if (!matched) {
             // 没匹配到本地库：营养与油都原样保留，不重算也不清零。
@@ -6635,8 +6596,16 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
             next.oilGrams = 0;
             next.oilIncluded = true;
             delete next.oilMethod;
+            delete next.oilManaged;
           } else if (method) {
             // 食材行：按当前整餐用油档位补回烹调用油（1 g 油 = 9 kcal，同时计入脂肪）。
+            // calibrateDraft 已把原行明确计入的旧油补回了基准营养；先减掉它，再按当前油档重算一次，
+            // 否则“旧油 + 新油”会重复计入（面条220g 热度过高）。
+            if (previousOil > 0) {
+              const base = oilAdjustedValues(next.calories, next.fat, previousOil, 0);
+              next.calories = base.calories;
+              next.fat = base.fat;
+            }
             next.oilGrams = 0;
             next.oilIncluded = false;
             delete next.oilMethod;
@@ -6644,19 +6613,17 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
               const [oiled] = applyOilToItems([next], typeof estimateOilLevel === 'string' ? estimateOilLevel : 'normal');
               if (oiled) next = oiled;
             }
-            if (number(next.oilGrams) > 0) restoredOil += Number(next.oilGrams);
           } else if (previousOil > 0) {
-            // 食材行但没有烹饪方式：把原来那份额度的油加回被替换掉的营养里，避免「有油标记、热量却没算油」。
+            // 食材行但没有烹饪方式：calibrateDraft 已把原来那份额度的油补回被替换掉的营养，这里只保留标记。
             next.oilGrams = previousOil;
             next.oilIncluded = true;
-            next.calories = Math.round((number(next.calories) || 0) + previousOil * 9);
-            next.fat = Math.round((((number(next.fat) || 0) + previousOil)) * 10) / 10;
-            restoredOil += previousOil;
           }
           for(const key of ['calories','protein','fat','carbs']) {
             const input = $('[data-item-field="'+key+'"]',row);
             if (input) input.value = number(next[key]) ?? input.value;
           }
+          const nameInput=$('[data-item-field="name"]',row);
+          if(nameInput && matched && typeof next.name==='string' && next.name.trim()) nameInput.value=next.name.trim();
           const gramsInput = $('[data-item-field="grams"]', row);
           if (gramsInput && number(next.grams) !== null) gramsInput.value = number(next.grams);
           row.dataset.baseGrams = number(next.grams) ?? number(gramsInput?.value);
@@ -6668,16 +6635,16 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
           // a mixed dish keeps its base oil included (no extra grams), never the old "用油 N g".
           const oilLine = $('.estimate-item-oil', row);
           if (number(next.oilGrams) > 0) {
-            if (oilLine) oilLine.textContent = `${method || '按克重'} · 用油 ${fmt(next.oilGrams,0)} g，已含在热量与脂肪里。`;
+            if (oilLine) oilLine.textContent = `油 ${fmt(next.oilGrams,1)}g`;
             else {
               const line = document.createElement('p');
               line.className = 'fine-print estimate-item-oil';
-              line.textContent = `${method || '按克重'} · 用油 ${fmt(next.oilGrams,0)} g，已含在热量与脂肪里。`;
+              line.textContent = `油 ${fmt(next.oilGrams,1)}g`;
               const grid = $('.form-grid', row);
               if (grid) row.insertBefore(line, grid);
             }
           } else if (oilLine) {
-            if (next.oilIncluded === true) oilLine.textContent = `${method || '按克重'} · 菜品基准已含烹调油，不另加。`;
+            if (next.oilIncluded === true) oilLine.textContent = `${method || '按克重'} · 菜品基准已含油`;
             else oilLine.remove();
           }
           for(const key of nutritionKeys) {
@@ -6685,11 +6652,15 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
             if (input) input.dataset.baseValue = number(input.value);
           }
         });
-        const oilNote = restoredOil > 0
-          ? `已按当前用油档位补回烹调用油 ${fmt(restoredOil,0)} g（已含在热量与脂肪里）。`
-          : keptMethod > 0 ? '已保留每行的烹饪方式；这些做法不计或已含烹调油。' : '';
-        $('#estimate-notes').innerHTML = '<li id="estimate-interval"></li>' + `<li id="estimate-oil-note">${esc(oilNote)}</li>` + data.notes.map(note=>`<li>${esc(note)}</li>`).join('');
-        updatePreviewTotals(); scheduleDraftPersist(); feedback($('#preview-feedback'),'已按本地模型校核。菜品配方、油量和图片估计克重仍需人工确认。');
+        updatePreviewTotals(); scheduleDraftPersist();
+        if(!matched){
+          const names=(data.items||[]).map(item=>String(item?.name||'').trim()).filter(Boolean).slice(0,2).join('、');
+          const more=(data.items||[]).length>2?'等':'';
+          feedback(message,`本地食品库未匹配到${names?`「${names}」${more}`:'当前菜名'}，数值和用油均未改动；可改成更常见的食材名再试，或直接手动微调。`);
+          return;
+        }
+        const unknown=number(summary.unknownItems)||0,invalid=number(summary.invalidGramsItems)||0;
+        feedback(message,`已按本地食品模型校准 ${matched} 项${unknown||invalid?`；${unknown?`${unknown} 项未匹配`:''}${unknown&&invalid?'、':''}${invalid?`${invalid} 项克重无效`:''}，均保留原值`:''}。`);
       } catch(error){feedback($('#preview-feedback'),error.message,true);}
     });
   }
@@ -6755,6 +6726,162 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     if (!form || mealTypeTouched) return;
     const select = form.querySelector('select[name="mealType"]');
     if (select) select.value = defaultMealTypeFor(nowClock());
+  }
+  /* 46-diet-history（40-49 饮食层）
+   * 契约：只负责餐食历史/今日时间线/常吃的一餐的展示与展开交互，不写餐食数据、不改估算或草稿。
+   * 由 45-diet-ui 拆出（2026-12-16 P1）；保留旧全局函数名与动态内容转义，
+   * 并注册 QH 模块 dietHistory 供其他模块调用渲染入口。
+   */
+  /** Row markup for one meal; split out so day-grouped lists can reuse it. */
+  function mealRowsHtml(meals, showDate) {
+    return meals.map(meal => {
+      const type = esc(mealNames[meal.mealType] || meal.mealType || '餐食');
+      const clock = clockPattern.test(String(meal.mealTime||'')) ? esc(meal.mealTime) : '';
+      const source = ({manual:'手动',local:'本地估算',api:'模型估算','quick-copy':'复制','import':'导入'})[meal.source] || '';
+      const itemCount = Array.isArray(meal.items) ? meal.items.length : 0;
+      const photo = meal.photoTakenAt ? '有照片' : '';
+      const oil = oilLabel(meal);
+      const metaBits = [type, showDate ? esc(meal.date) : '', clock, source ? esc(source) : '', photo].filter(Boolean);
+      return `<div class="meal-row list-row meal-entry" role="listitem" data-long-press="meal:${esc(meal.id ?? '')}"><div class="row-body meal-entry-body">`
+        + `<div class="meal-entry-top"><div class="meal-entry-main"><div class="row-head meal-entry-title"><strong>${esc(stripQuickTag(meal.name) || '未命名餐食')}</strong>`
+        + `${meal.favorite === true ? `<span class="fav-badge" aria-label="已收藏"><span class="inline-icon" aria-hidden="true">${SVG_ICONS['icon-bookmark.svg']}</span></span>` : ''}`
+        + `</div><div class="meal-entry-meta">${metaBits.map(bit => `<span>${bit}</span>`).join('')}</div></div>`
+        + `<span class="row-kcal">${fmt(meal.calories,0)} <small>kcal</small></span></div>`
+        + `<div class="meal-entry-facts"><div class="meal-numbers" aria-label="营养数值"><span><small>蛋白</small><b>${fmt(meal.protein)} g</b></span><span><small>脂肪</small><b>${fmt(meal.fat)} g</b></span><span><small>碳水</small><b>${fmt(meal.carbs)} g</b></span></div>`
+        + `${meal.id !== undefined ? `<span class="row-actions"><button type="button" class="icon-button row-edit" data-edit-meal="${esc(meal.id)}" aria-label="编辑${esc(meal.name || '餐食')}">${uiIcon('edit')}</button><button type="button" class="icon-button danger row-delete" data-delete-meal="${esc(meal.id)}" aria-label="删除${esc(meal.name || '餐食')}" title="删除这条餐食"><span class="inline-icon" aria-hidden="true">${SVG_ICONS['icon-trash.svg']}</span></button></span>` : ''}</div>`
+        + `${itemCount || oil ? `<div class="meal-items-wrap meal-entry-more">`
+          + `${itemCount ? `<button type="button" class="meal-items-toggle" data-meal-items="${esc(meal.id ?? '')}" data-meal-count="${itemCount}" aria-expanded="false">共 ${itemCount} 项 · 查看每项热量</button>` : ''}`
+          + `${oil ? `<span class="meal-entry-oil">${oil}</span>` : ''}`
+          + `${itemCount ? `<div class="meal-items" hidden>${[...meal.items].sort((a, b) => (number(b.calories) ?? 0) - (number(a.calories) ?? 0)).map(item => `<div class="meal-item"><span>${esc(item.name || '未命名')}</span><b>${number(item.grams) !== null ? `${fmt(item.grams, 0)} g · ` : ''}${fmt(number(item.calories) ?? 0, 0)} kcal</b></div>`).join('')}</div>` : ''}`
+          + `</div>` : ''}</div></div>`;
+    }).join('');
+  }
+  /**
+   * 今日记录从「一长串行」改成「按餐次折叠」：每格只占一行摘要（餐次 · 餐数 · kcal），
+   * 展开才出逐餐明细。
+   * 2026-11-23（四模块之二轮）：默认全部收起——首页先给「今天吃了什么」的轮廓，
+   * 只有「一格一餐」这种收起来没有收益的情况才默认展开；用户点过哪格仍按本机记录。
+   */
+  function renderTodayTimeline(container, meals) {
+    if (!container) return;
+    // 只列餐食。睡眠/体重/训练曾经被当成「事件」塞在末尾，看起来像误记进今日记录；
+    // 它们在「今日三样」的摘要和「身体近况」里各自有位置，这里不再重复。
+    $('#today-record-count').textContent = meals.length ? `${meals.length} 餐` : '暂无';
+    if (!meals.length) {
+      container.innerHTML = stateBlock({kind: 'empty', title: '今天还没有记录', body: '记一餐，时间轴就会出现在这里；上方「记一餐」直接开始。'});
+      return;
+    }
+    const slotTypeOf = meal => {
+      if (MEAL_SLOT_ORDER.includes(meal.mealType)) return meal.mealType;
+      const time = String(meal.mealTime || '');
+      return clockPattern.test(time) ? defaultMealTypeFor(time) : 'untimed';
+    };
+    const groups = new Map();
+    meals.forEach((meal, index) => {
+      const key = slotTypeOf(meal);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({meal, index});
+    });
+    const order = [...MEAL_SLOT_ORDER, 'untimed'].filter(key => groups.has(key));
+    container.innerHTML = order.map(key => {
+      const list = groups.get(key);
+      const kcal = Math.round(totalsFor(list.map(entry => entry.meal)).calories ?? 0);
+      const label = MEAL_TYPE_LABEL[key] || '未标餐次';
+      // 收起是默认；只有「这一格本来就只有一餐」时不折——折了也省不出高度，还多一次点击。
+      const open = mealSlotOpen.has(key) ? mealSlotOpen.get(key) : (order.length === 1 && list.length === 1);
+      const rows = list
+        .sort((a, b) => {
+          const ta = clockPattern.test(String(a.meal.mealTime || '')) ? String(a.meal.mealTime) : '';
+          const tb = clockPattern.test(String(b.meal.mealTime || '')) ? String(b.meal.mealTime) : '';
+          return (ta && tb ? ta.localeCompare(tb) : 0) || a.index - b.index;
+        })
+        .map(entry => entry.meal)
+        .map(meal => mealRowsHtml([meal], false))
+        .join('');
+      return `<div class="meal-slot${open ? ' is-open' : ''}" data-meal-slot="${key}">`
+        + `<button type="button" class="meal-slot-head" aria-expanded="${open}" aria-controls="today-slot-${key}">`
+        + `<span class="meal-slot-name">${label}</span>`
+        + `<span class="meal-slot-meta">${list.length} 餐 · ${fmt(kcal, 0)} kcal</span>`
+        + `<span class="meal-slot-caret" aria-hidden="true"></span>`
+        + `</button>`
+        + `<div class="meal-slot-body" id="today-slot-${key}" role="list"${open ? '' : ' hidden'}>${rows}</div></div>`;
+    }).join('');
+    if (!container.dataset.slotWired) {
+      container.dataset.slotWired = '1';
+      container.addEventListener('click', event => {
+        const head = event.target.closest?.('.meal-slot-head');
+        if (!head) return;
+        const slot = head.closest('.meal-slot');
+        const body = slot?.querySelector('.meal-slot-body');
+        if (!slot || !body) return;
+        const open = head.getAttribute('aria-expanded') !== 'true';
+        head.setAttribute('aria-expanded', String(open));
+        slot.classList.toggle('is-open', open);
+        body.hidden = !open;
+        mealSlotOpen.set(slot.dataset.mealSlot, open);
+      });
+    }
+  }
+  function renderRecordMeals(rows, favoriteOnly = false) {
+    const container = $('#record-meals');
+    if (!container) return;
+    if (!rows.length) { container.innerHTML = favoriteOnly
+      ? stateBlock({kind: 'empty', title: '还没有收藏的餐食', body: '长按一条餐食 → 选择「收藏」，再点这里只看收藏。'})
+      : stateBlock({kind: 'empty', title: '还没有餐食记录', body: '记下第一餐，从了解自己开始。'}); return; }
+    const shown = recordMealsExpanded ? rows : rows.slice(0, RECORD_MEALS_COLLAPSED);
+    const groups = new Map();
+    for (const row of shown) {
+      const day = String(row.date || '');
+      if (!groups.has(day)) groups.set(day, []);
+      groups.get(day).push(row);
+    }
+    const html = [...groups].map(([day, list]) => {
+      const kcal = Math.round(totalsFor(list).calories ?? 0);
+      return `<div class="meal-day"><div class="meal-day-head"><strong>${esc(mealDayLabel(day))}</strong><span>${list.length} 餐 · ${fmt(kcal, 0)} kcal</span></div>${mealRowsHtml(list, false)}</div>`;
+    }).join('');
+    const toggle = rows.length > RECORD_MEALS_COLLAPSED
+      ? `<button type="button" class="button subtle" id="record-meals-toggle">${recordMealsExpanded ? '收起' : `显示全部 ${rows.length} 条`}</button>`
+      : '';
+    container.innerHTML = html + toggle;
+    $('#record-meals-toggle')?.addEventListener('click', () => {recordMealsExpanded = !recordMealsExpanded; renderRecordMeals(rows);});
+  }
+  function renderMealMemory() {
+    const box = $('#meal-memory');
+    if (!box) return;
+    const allRows = typeof buildMealMemory === 'function' ? buildMealMemory(state.meals, 3) : [];
+    const hiddenKeys = typeof mealMemoryHiddenKeys === 'function' ? new Set(mealMemoryHiddenKeys()) : new Set();
+    const rows = allRows.filter(row => !hiddenKeys.has(row.key));
+    if (!rows.length && !hiddenKeys.size) {box.hidden = true; box.innerHTML = ''; return;}
+    box.hidden = false;
+    const typeLabel = {breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐'};
+    box.innerHTML = `<div class="meal-memory-head"><span>常吃的一餐</span><small>轻点带出最近一次 · 长按可隐藏</small>${hiddenKeys.size ? `<button type="button" class="text-button" id="meal-memory-restore">恢复已隐藏（${hiddenKeys.size}）</button>` : ''}</div><div class="meal-memory-row">`
+      + rows.map(row => `<button type="button" class="meal-memory-card" data-meal-memory="${esc(row.id)}" data-long-press="meal-memory:${esc(encodeURIComponent(row.key))}" aria-label="再记一次${esc(row.name)}，${row.count}次记录；长按可隐藏">`
+        + `<span class="meal-memory-name">${esc(row.name)}</span><span class="meal-memory-meta">${esc(typeLabel[row.mealType] || '')}${row.kcal !== null ? ' · ' + row.kcal + ' kcal' : ''}</span>`
+        + `<span class="meal-memory-count">吃过 ${row.count} 次${row.protein !== null ? ' · 蛋白 ' + fmt(row.protein, row.protein % 1 ? 1 : 0) + ' g' : ''}</span></button>`).join('')
+      + '</div>';
+    if (!box.dataset.bound) {
+      box.dataset.bound = '1';
+      box.addEventListener('click', event => {
+        if (event.target.closest('#meal-memory-restore')) {
+          if (typeof clearHiddenMealMemory === 'function') clearHiddenMealMemory();
+          renderMealMemory();
+          notice('已恢复所有隐藏的常吃的一餐，饮食记录未受影响。');
+          return;
+        }
+        const card = event.target.closest('[data-meal-memory]');
+        if (card) openQuickRecord(card.dataset.mealMemory);
+      });
+    }
+  }
+
+  // 显式模块契约：四类只读渲染入口；内部仍复用既有领域统计/餐食记忆查询。
+  if (typeof QH !== 'undefined' && QH && typeof QH.define === 'function' && !QH.has('dietHistory')) {
+    QH.define('dietHistory', {
+      mealRowsHtml,
+      renderTodayTimeline,
+      renderRecordMeals,
+      renderMealMemory
+    });
   }
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
@@ -11235,187 +11362,6 @@ function metricIcon(label) {
     finally {button.disabled = false;}
   }
 
-  let capacitySelectedWeek = '';
-  function renderVolumeTable() {
-    const box = $('#volume-table');
-    if (!box) return;
-    const rows = weeklyVolume();
-    const trend = typeof weeklyCapacityTrend === 'function' ? weeklyCapacityTrend(state.habits || [], activeDate, 8) : {weeks: [], maxVolume: 1};
-    const hasActivity = trend.weeks.some(week => week.volume > 0 || week.sets > 0 || week.bodyweightReps > 0);
-    let selectedIndex = trend.weeks.findIndex(week => week.weekStart === capacitySelectedWeek);
-    if (selectedIndex < 0) selectedIndex = trend.weeks.length - 1;
-    const selected = trend.weeks[selectedIndex];
-    let chart = '';
-    if (hasActivity && selected) {
-      const prev = trend.weeks[selectedIndex - 1];
-      const delta = prev ? selected.volume - prev.volume : null;
-      const pct = prev && prev.volume > 0 ? Math.round(delta / prev.volume * 100) : null;
-      const change = prev
-        ? (prev.volume === 0 ? (selected.volume > 0 ? ' · 上周无记录' : ' · 与上周持平') : ` · 比上周 ${delta >= 0 ? '+' : ''}${fmt(delta, 0)} kg${pct !== null ? '（' + (pct >= 0 ? '+' : '') + pct + '%）' : ''}`)
-        : ' · 区间第一周';
-      const partTotal = selected.parts.push + selected.parts.pull + selected.parts.legs;
-      const partRow = (key, label) => `<span class="capacity-part"><b>${label}</b><span class="capacity-part-track"><span class="capacity-part-fill part-${key}" style="width:${partTotal > 0 ? Math.round(selected.parts[key] / partTotal * 100) : 0}%"></span></span><small>${selected.parts[key]} 组</small></span>`;
-      chart = '<div class="capacity-chart"><div class="capacity-bars" role="group" aria-label="近 8 周训练容量，选择某周查看对比">'
-        + trend.weeks.map((week, index) => {
-          const height = week.volume > 0 ? Math.max(5, Math.round(week.volume / trend.maxVolume * 100)) : 0;
-          const on = index === selectedIndex;
-          return `<button type="button" class="capacity-col${on ? ' is-selected' : ''}${!week.volume && !week.sets ? ' is-empty' : ''}" data-capacity-week="${esc(week.weekStart)}" aria-pressed="${on}" aria-label="${esc(week.label)} 这一周，容量 ${fmt(week.volume, 0)} kg，${week.sessions} 天训练">`
-            + `<span class="capacity-value">${on || week.volume === trend.maxVolume ? (week.volume >= 10000 ? (week.volume / 1000).toFixed(1) + 'k' : fmt(week.volume, 0)) : ''}</span>`
-            + `<span class="capacity-track"><span class="capacity-bar" style="height:${height}%"></span></span>`
-            + `<small>${esc(week.label)}</small></button>`;
-        }).join('') + '</div>'
-        + `<div class="capacity-detail"><p class="capacity-kicker">${esc(selected.weekStart.slice(5).replace('-', '/'))} 起这一周 · ${selected.sessions} 天训练</p>`
-        + `<p class="capacity-total"><strong>${fmt(selected.volume, 0)} kg</strong><span>${selected.sets} 组${selected.bodyweightReps ? ' · 自重 ' + fmt(selected.bodyweightReps, 0) + ' 次' : ''}${change}</span></p>`
-        + `<div class="capacity-parts" aria-label="这一周部位组数">${partRow('push', '推')}${partRow('pull', '拉')}${partRow('legs', '腿')}</div></div></div>`;
-    }
-    const table = rows.length
-      ? '<table class="stats-table"><caption class="fine-print">容量 = 组数 × 次数 × 负重；只比较你自己记录过的同一动作。</caption>'
-        + '<thead><tr><th scope="col">动作</th><th scope="col">' + esc(String(rows[0].prevWeek).slice(5)) + ' 周</th><th scope="col">' + esc(String(rows[0].lastWeek).slice(5)) + ' 周</th><th scope="col">变化</th></tr></thead><tbody>'
-        + rows.map(row => `<tr><td>${esc(row.name)}</td><td class="num">${fmt(row.prevVolume, 0)} <small>kg</small></td><td class="num">${fmt(row.lastVolume, 0)} <small>kg</small></td><td><span class="stats-trend" style="color:${volumeColor(row.delta, row.prevVolume)}">${row.delta >= 0 ? '+' : ''}${fmt(row.delta, 0)} <small>kg</small></span></td></tr>`).join('')
-        + '</tbody></table>'
-      : '<p class="fine-print">还不足以比较：同一动作至少需要两周的训练记录（趋势页按周一为一周起点）。</p>';
-    box.innerHTML = chart + (rows.length ? table : (chart ? '' : table));
-    if (!box.dataset.capacityBound) {
-      box.dataset.capacityBound = '1';
-      box.addEventListener('click', event => {
-        const col = event.target.closest('[data-capacity-week]');
-        if (!col) return;
-        capacitySelectedWeek = col.dataset.capacityWeek;
-        renderVolumeTable();
-      });
-    }
-  }
-
-  /**
-   * 训练周统计的唯一口径（概览卡复用）：容量按 kg 逐日取整后求和；有 setDetails 用逐组 reps×weight，
-   * 没有 setDetails 的旧记录用 sets×reps×weight；有氧（只有距离/时长）不计容量。次数 = 当周有动作的天数。
-   */
-  function weekTrainingStats(weekStart) {
-    const days = [];
-    for (let offset = 0; offset < 7; offset++) {
-      const date = shiftDay(weekStart, offset);
-      const rows = exercisesFor(date);
-      const raw = habitRowFor(date);
-      const stats = trainingStatsOf(Array.isArray(raw?.exercises) ? raw.exercises : []);
-      const volume = stats.volume;
-      const km = rows.reduce((sum, item) => sum + (Number(item.distanceKm) || 0), 0);
-      const min = rows.reduce((sum, item) => sum + (Number(item.durationMin) || 0), 0);
-      days.push({date, count: rows.length, volume, bwReps: stats.bodyweightReps, km, min});
-    }
-    return {
-      days,
-      sessions: days.filter(day => day.count > 0).length,
-      totalVolume: Math.round(days.reduce((sum, day) => sum + day.volume, 0)),
-      totalBwReps: Math.round(days.reduce((sum, day) => sum + day.bwReps, 0)),
-      totalKm: days.reduce((sum, day) => sum + day.km, 0),
-      totalMin: days.reduce((sum, day) => sum + day.min, 0)
-    };
-  }
-
-  function renderTrainingOverview() {
-    const grid = $('#training-overview-grid');
-    if (!grid) return;
-    const weekStart = shiftDay(activeDate, -((new Date(activeDate + 'T00:00:00').getDay() + 6) % 7));
-    const {days, sessions, totalVolume, totalBwReps, totalKm, totalMin} = weekTrainingStats(weekStart);
-    // 上周同口径的容量：说明文字给「比上周」一个真参照，而不是只列数字。
-    const prevWeek = weekTrainingStats(shiftDay(weekStart, -7));
-    const prevVolume = prevWeek.totalVolume, prevBwReps = prevWeek.totalBwReps;
-    const meals = (state.meals || []).filter(row => row && row.date === activeDate);
-    const totals = totalsFor(meals), p = effectiveProfileForDate(activeDate);
-    const kcal = number(totals.calories), protein = number(totals.protein);
-    const target = number(p.intakeRange ? p.intakeRange.max : p.calorieTarget);
-    const proteinMin = number(p.proteinMin);
-    // 三个数不再同字号：容量是这张卡的主数字，次数是注脚，蛋白是跨域的副指标。
-    // 节点只建一次，之后只改数字：这样 data-count 能把旧值缓到新值（首帧仍是直接落值）。
-    if (!grid.dataset.wired) {
-      grid.dataset.wired = '1';
-      grid.innerHTML = '<div class="overview-stat is-lead"><small>本周容量</small><strong><b class="ov-num" data-count>—</b><span data-unit></span></strong></div>'
-        + '<div class="overview-stat"><small>本周训练</small><strong><b class="ov-num" data-count>—</b><span data-unit></span></strong></div>'
-        + '<div class="overview-stat is-cross"><small>今日蛋白</small><strong><b class="ov-num" data-count>—</b><span data-unit></span></strong></div>';
-      if (typeof installCountRoll === 'function') installCountRoll(grid);
-    }
-    const setStat = (index, value, unit) => {
-      const stat = grid.children[index];
-      if (!stat) return;
-      // 空值不摆一条 26px 的黑杠：交给 .is-empty 退成 muted 小字。
-      stat.classList.toggle('is-empty', value === null);
-      const number = stat.querySelector('b.ov-num'), label = stat.querySelector('[data-unit]');
-      if (label) label.textContent = unit || '';
-      if (number) number.textContent = value === null ? '—' : fmt(value, 0);
-    };
-    // 只有自重动作的一周没有 kg 容量：主数字换成「自重 N 次」，不留一个像没练的破折号。
-    const leadLabel = grid.children[0]?.querySelector('small');
-    if (leadLabel) leadLabel.textContent = totalVolume > 0 ? '本周容量' : totalBwReps > 0 ? '本周自重' : '本周容量';
-    setStat(0, totalVolume > 0 ? totalVolume : totalBwReps > 0 ? totalBwReps : null,
-      totalVolume > 0 ? ' kg' : totalBwReps > 0 ? ' 次' : '');
-    setStat(1, sessions, ' 次');
-    setStat(2, protein, protein === null
-      ? (proteinMin ? '目标 ' + fmt(proteinMin, 0) + ' g' : '')
-      : (proteinMin ? ' / ' + fmt(proteinMin, 0) + ' g' : ''));
-    // 一根柱子只能有一种单位：整周有 kg 容量就画容量，全是自重就画次数，不混着画。
-    const barMetric = totalVolume > 0 ? 'volume' : totalBwReps > 0 ? 'bw' : 'volume';
-    const barValue = day => barMetric === 'bw' ? day.bwReps : day.volume;
-    const peak = Math.max(1, ...days.map(barValue));
-    const bars = $('#training-overview-bars');
-    // 只有这一周的训练数据真的变了才重播：切 tab、存一餐都重播一遍会显得吵。
-    const motionReduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const barsSig = days.map(day => Math.round(barValue(day))).join(',') + '|' + sessions + '|' + barMetric;
-    const animateBars = barsSig !== lastOverviewSig && !motionReduced;
-    lastOverviewSig = barsSig;
-    if (bars) {
-      // 柱子只画「练了的天」，空天留一条基线；有数值的柱子头顶标数，图才读得出信息而不只是装饰。
-      // 起手 0 高度、逐根 40ms 归位，让「这一周的形状」是长出来的，不是刷出来的。
-      const pctOf = day => barValue(day) ? Math.max(8, Math.round(barValue(day) / peak * 100)) : 2;
-      bars.innerHTML = days.map(day => '<div class="ov-bar' + (day.date === activeDate ? ' is-today' : '') + (day.count ? ' has-data' : '') + '">'
-        + '<b class="ov-bar-value">' + (barValue(day) > 0 ? fmt(barValue(day), 0) : '') + '</b>'
-        + '<span data-h="' + pctOf(day) + '" style="height:' + (animateBars ? 0 : pctOf(day)) + '%"></span>'
-        + '<small>' + '日一二三四五六'[new Date(day.date + 'T00:00:00').getDay()] + '</small></div>').join('');
-      if (animateBars) {
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          Array.prototype.forEach.call(bars.querySelectorAll('.ov-bar span'), (bar, index) => {
-            bar.style.transitionDelay = (index * 40) + 'ms';
-            bar.style.height = bar.dataset.h + '%';
-          });
-        }));
-      }
-    }
-    // 说明分两行：第一行讲训练与对照，第二行讲饮食——不再把两件事挤成一句。
-    const note = $('#training-overview-note');
-    if (note) {
-      const lines = [];
-      if (sessions > 0) {
-        let line = '本周 ' + sessions + ' 练';
-        if (totalVolume > 0) line += ' · 容量 ' + fmt(totalVolume, 0) + ' kg';
-        if (totalBwReps > 0) line += ' · 自重 ' + fmt(totalBwReps, 0) + ' 次';
-        if (totalKm > 0 || totalMin > 0) {
-          line += ' · 有氧 ' + [totalKm > 0 ? fmt(totalKm, 1) + ' km' : '', totalMin > 0 ? fmt(totalMin, 0) + ' 分钟' : ''].filter(Boolean).join(' · ');
-        }
-        if (prevVolume > 0 && totalVolume > 0) {
-          const delta = totalVolume - prevVolume;
-          const pct = Math.round(Math.abs(delta) / prevVolume * 100);
-          line += '，比上周 ' + (delta >= 0 ? '+' : '−') + pct + '%';
-        }
-        lines.push(line);
-      } else {
-        const prevText = prevVolume > 0 ? '（上周 ' + fmt(prevVolume, 0) + ' kg）' : prevBwReps > 0 ? '（上周自重 ' + fmt(prevBwReps, 0) + ' 次）' : '';
-        lines.push('本周还没训练' + prevText);
-      }
-      // 看的是哪一天就写哪一天：切到 11-21 还写「今天」读起来就是在说错日期。
-      const noteDay = typeof dayLabel === "function" ? dayLabel(activeDate) : "今天";
-      lines.push(kcal === null
-        ? noteDay + '还没记饮食'
-        : noteDay + '摄入 ' + fmt(kcal, 0) + (target ? ' / ' + fmt(target, 0) : '') + ' kcal · 蛋白 ' + fmt(protein || 0, 0) + (proteinMin ? ' / ' + fmt(proteinMin, 0) + ' g' : ' g'));
-      note.innerHTML = lines.map((line, index) => '<span class="overview-note-line' + (index ? ' is-muted' : '') + '">' + line + '</span>').join('');
-      if (!note.dataset.wired) {
-        note.dataset.wired = '1';
-        note.addEventListener('click', event => {
-          const go = event.target.closest?.('[data-panel-go]');
-          if (go && typeof switchRecordPanel === 'function') switchRecordPanel(go.dataset.panelGo);
-        });
-      }
-    }
-  }
-
   /**
    * 训练日志的全部事件绑定（幂等）：从 70 收回来，和它服务的 DOM 放在一起。
    * 休息计时器仍留在 70，这里只是在勾组时调用它。
@@ -12186,6 +12132,201 @@ function metricIcon(label) {
   function showTrainingDraft(draft) {
     pendingDraft = draft;
     renderTrainingDraft(draft);
+  }
+  /* 69-training-overview（60-69 训练层）
+   * 契约：只承接训练概览与容量周表的展示/周统计，不改训练记录、不写库、不绑全局事件。
+   * 状态 capacitySelectedWeek 仅属于容量周表选中态；由 68-training-log 拆出（2026-12-16 P1），
+   * 保留旧全局函数名；并注册 QH 模块 trainingOverview 供其他模块只读调用。
+   */
+  let capacitySelectedWeek = '';
+  function renderVolumeTable() {
+    const box = $('#volume-table');
+    if (!box) return;
+    const rows = weeklyVolume();
+    const trend = typeof weeklyCapacityTrend === 'function' ? weeklyCapacityTrend(state.habits || [], activeDate, 8) : {weeks: [], maxVolume: 1};
+    const hasActivity = trend.weeks.some(week => week.volume > 0 || week.sets > 0 || week.bodyweightReps > 0);
+    let selectedIndex = trend.weeks.findIndex(week => week.weekStart === capacitySelectedWeek);
+    if (selectedIndex < 0) selectedIndex = trend.weeks.length - 1;
+    const selected = trend.weeks[selectedIndex];
+    let chart = '';
+    if (hasActivity && selected) {
+      const prev = trend.weeks[selectedIndex - 1];
+      const delta = prev ? selected.volume - prev.volume : null;
+      const pct = prev && prev.volume > 0 ? Math.round(delta / prev.volume * 100) : null;
+      const change = prev
+        ? (prev.volume === 0 ? (selected.volume > 0 ? ' · 上周无记录' : ' · 与上周持平') : ` · 比上周 ${delta >= 0 ? '+' : ''}${fmt(delta, 0)} kg${pct !== null ? '（' + (pct >= 0 ? '+' : '') + pct + '%）' : ''}`)
+        : ' · 区间第一周';
+      const partTotal = selected.parts.push + selected.parts.pull + selected.parts.legs;
+      const partRow = (key, label) => `<span class="capacity-part"><b>${label}</b><span class="capacity-part-track"><span class="capacity-part-fill part-${key}" style="width:${partTotal > 0 ? Math.round(selected.parts[key] / partTotal * 100) : 0}%"></span></span><small>${selected.parts[key]} 组</small></span>`;
+      chart = '<div class="capacity-chart"><div class="capacity-bars" role="group" aria-label="近 8 周训练容量，选择某周查看对比">'
+        + trend.weeks.map((week, index) => {
+          const height = week.volume > 0 ? Math.max(5, Math.round(week.volume / trend.maxVolume * 100)) : 0;
+          const on = index === selectedIndex;
+          return `<button type="button" class="capacity-col${on ? ' is-selected' : ''}${!week.volume && !week.sets ? ' is-empty' : ''}" data-capacity-week="${esc(week.weekStart)}" aria-pressed="${on}" aria-label="${esc(week.label)} 这一周，容量 ${fmt(week.volume, 0)} kg，${week.sessions} 天训练">`
+            + `<span class="capacity-value">${on || week.volume === trend.maxVolume ? (week.volume >= 10000 ? (week.volume / 1000).toFixed(1) + 'k' : fmt(week.volume, 0)) : ''}</span>`
+            + `<span class="capacity-track"><span class="capacity-bar" style="height:${height}%"></span></span>`
+            + `<small>${esc(week.label)}</small></button>`;
+        }).join('') + '</div>'
+        + `<div class="capacity-detail"><p class="capacity-kicker">${esc(selected.weekStart.slice(5).replace('-', '/'))} 起这一周 · ${selected.sessions} 天训练</p>`
+        + `<p class="capacity-total"><strong>${fmt(selected.volume, 0)} kg</strong><span>${selected.sets} 组${selected.bodyweightReps ? ' · 自重 ' + fmt(selected.bodyweightReps, 0) + ' 次' : ''}${change}</span></p>`
+        + `<div class="capacity-parts" aria-label="这一周部位组数">${partRow('push', '推')}${partRow('pull', '拉')}${partRow('legs', '腿')}</div></div></div>`;
+    }
+    const table = rows.length
+      ? '<table class="stats-table"><caption class="fine-print">容量 = 组数 × 次数 × 负重；只比较你自己记录过的同一动作。</caption>'
+        + '<thead><tr><th scope="col">动作</th><th scope="col">' + esc(String(rows[0].prevWeek).slice(5)) + ' 周</th><th scope="col">' + esc(String(rows[0].lastWeek).slice(5)) + ' 周</th><th scope="col">变化</th></tr></thead><tbody>'
+        + rows.map(row => `<tr><td>${esc(row.name)}</td><td class="num">${fmt(row.prevVolume, 0)} <small>kg</small></td><td class="num">${fmt(row.lastVolume, 0)} <small>kg</small></td><td><span class="stats-trend" style="color:${volumeColor(row.delta, row.prevVolume)}">${row.delta >= 0 ? '+' : ''}${fmt(row.delta, 0)} <small>kg</small></span></td></tr>`).join('')
+        + '</tbody></table>'
+      : '<p class="fine-print">还不足以比较：同一动作至少需要两周的训练记录（趋势页按周一为一周起点）。</p>';
+    box.innerHTML = chart + (rows.length ? table : (chart ? '' : table));
+    if (!box.dataset.capacityBound) {
+      box.dataset.capacityBound = '1';
+      box.addEventListener('click', event => {
+        const col = event.target.closest('[data-capacity-week]');
+        if (!col) return;
+        capacitySelectedWeek = col.dataset.capacityWeek;
+        renderVolumeTable();
+      });
+    }
+  }
+
+  /**
+   * 训练周统计的唯一口径（概览卡复用）：容量按 kg 逐日取整后求和；有 setDetails 用逐组 reps×weight，
+   * 没有 setDetails 的旧记录用 sets×reps×weight；有氧（只有距离/时长）不计容量。次数 = 当周有动作的天数。
+   */
+  function weekTrainingStats(weekStart) {
+    const days = [];
+    for (let offset = 0; offset < 7; offset++) {
+      const date = shiftDay(weekStart, offset);
+      const rows = exercisesFor(date);
+      const raw = habitRowFor(date);
+      const stats = trainingStatsOf(Array.isArray(raw?.exercises) ? raw.exercises : []);
+      const volume = stats.volume;
+      const km = rows.reduce((sum, item) => sum + (Number(item.distanceKm) || 0), 0);
+      const min = rows.reduce((sum, item) => sum + (Number(item.durationMin) || 0), 0);
+      days.push({date, count: rows.length, volume, bwReps: stats.bodyweightReps, km, min});
+    }
+    return {
+      days,
+      sessions: days.filter(day => day.count > 0).length,
+      totalVolume: Math.round(days.reduce((sum, day) => sum + day.volume, 0)),
+      totalBwReps: Math.round(days.reduce((sum, day) => sum + day.bwReps, 0)),
+      totalKm: days.reduce((sum, day) => sum + day.km, 0),
+      totalMin: days.reduce((sum, day) => sum + day.min, 0)
+    };
+  }
+
+  function renderTrainingOverview() {
+    const grid = $('#training-overview-grid');
+    if (!grid) return;
+    const weekStart = shiftDay(activeDate, -((new Date(activeDate + 'T00:00:00').getDay() + 6) % 7));
+    const {days, sessions, totalVolume, totalBwReps, totalKm, totalMin} = weekTrainingStats(weekStart);
+    // 上周同口径的容量：说明文字给「比上周」一个真参照，而不是只列数字。
+    const prevWeek = weekTrainingStats(shiftDay(weekStart, -7));
+    const prevVolume = prevWeek.totalVolume, prevBwReps = prevWeek.totalBwReps;
+    const meals = (state.meals || []).filter(row => row && row.date === activeDate);
+    const totals = totalsFor(meals), p = effectiveProfileForDate(activeDate);
+    const kcal = number(totals.calories), protein = number(totals.protein);
+    const target = number(p.intakeRange ? p.intakeRange.max : p.calorieTarget);
+    const proteinMin = number(p.proteinMin);
+    // 三个数不再同字号：容量是这张卡的主数字，次数是注脚，蛋白是跨域的副指标。
+    // 节点只建一次，之后只改数字：这样 data-count 能把旧值缓到新值（首帧仍是直接落值）。
+    if (!grid.dataset.wired) {
+      grid.dataset.wired = '1';
+      grid.innerHTML = '<div class="overview-stat is-lead"><small>本周容量</small><strong><b class="ov-num" data-count>—</b><span data-unit></span></strong></div>'
+        + '<div class="overview-stat"><small>本周训练</small><strong><b class="ov-num" data-count>—</b><span data-unit></span></strong></div>'
+        + '<div class="overview-stat is-cross"><small>今日蛋白</small><strong><b class="ov-num" data-count>—</b><span data-unit></span></strong></div>';
+      if (typeof installCountRoll === 'function') installCountRoll(grid);
+    }
+    const setStat = (index, value, unit) => {
+      const stat = grid.children[index];
+      if (!stat) return;
+      // 空值不摆一条 26px 的黑杠：交给 .is-empty 退成 muted 小字。
+      stat.classList.toggle('is-empty', value === null);
+      const number = stat.querySelector('b.ov-num'), label = stat.querySelector('[data-unit]');
+      if (label) label.textContent = unit || '';
+      if (number) number.textContent = value === null ? '—' : fmt(value, 0);
+    };
+    // 只有自重动作的一周没有 kg 容量：主数字换成「自重 N 次」，不留一个像没练的破折号。
+    const leadLabel = grid.children[0]?.querySelector('small');
+    if (leadLabel) leadLabel.textContent = totalVolume > 0 ? '本周容量' : totalBwReps > 0 ? '本周自重' : '本周容量';
+    setStat(0, totalVolume > 0 ? totalVolume : totalBwReps > 0 ? totalBwReps : null,
+      totalVolume > 0 ? ' kg' : totalBwReps > 0 ? ' 次' : '');
+    setStat(1, sessions, ' 次');
+    setStat(2, protein, protein === null
+      ? (proteinMin ? '目标 ' + fmt(proteinMin, 0) + ' g' : '')
+      : (proteinMin ? ' / ' + fmt(proteinMin, 0) + ' g' : ''));
+    // 一根柱子只能有一种单位：整周有 kg 容量就画容量，全是自重就画次数，不混着画。
+    const barMetric = totalVolume > 0 ? 'volume' : totalBwReps > 0 ? 'bw' : 'volume';
+    const barValue = day => barMetric === 'bw' ? day.bwReps : day.volume;
+    const peak = Math.max(1, ...days.map(barValue));
+    const bars = $('#training-overview-bars');
+    // 只有这一周的训练数据真的变了才重播：切 tab、存一餐都重播一遍会显得吵。
+    const motionReduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const barsSig = days.map(day => Math.round(barValue(day))).join(',') + '|' + sessions + '|' + barMetric;
+    const animateBars = barsSig !== lastOverviewSig && !motionReduced;
+    lastOverviewSig = barsSig;
+    if (bars) {
+      // 柱子只画「练了的天」，空天留一条基线；有数值的柱子头顶标数，图才读得出信息而不只是装饰。
+      // 起手 0 高度、逐根 40ms 归位，让「这一周的形状」是长出来的，不是刷出来的。
+      const pctOf = day => barValue(day) ? Math.max(8, Math.round(barValue(day) / peak * 100)) : 2;
+      bars.innerHTML = days.map(day => '<div class="ov-bar' + (day.date === activeDate ? ' is-today' : '') + (day.count ? ' has-data' : '') + '">'
+        + '<b class="ov-bar-value">' + (barValue(day) > 0 ? fmt(barValue(day), 0) : '') + '</b>'
+        + '<span data-h="' + pctOf(day) + '" style="height:' + (animateBars ? 0 : pctOf(day)) + '%"></span>'
+        + '<small>' + '日一二三四五六'[new Date(day.date + 'T00:00:00').getDay()] + '</small></div>').join('');
+      if (animateBars) {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          Array.prototype.forEach.call(bars.querySelectorAll('.ov-bar span'), (bar, index) => {
+            bar.style.transitionDelay = (index * 40) + 'ms';
+            bar.style.height = bar.dataset.h + '%';
+          });
+        }));
+      }
+    }
+    // 说明分两行：第一行讲训练与对照，第二行讲饮食——不再把两件事挤成一句。
+    const note = $('#training-overview-note');
+    if (note) {
+      const lines = [];
+      if (sessions > 0) {
+        let line = '本周 ' + sessions + ' 练';
+        if (totalVolume > 0) line += ' · 容量 ' + fmt(totalVolume, 0) + ' kg';
+        if (totalBwReps > 0) line += ' · 自重 ' + fmt(totalBwReps, 0) + ' 次';
+        if (totalKm > 0 || totalMin > 0) {
+          line += ' · 有氧 ' + [totalKm > 0 ? fmt(totalKm, 1) + ' km' : '', totalMin > 0 ? fmt(totalMin, 0) + ' 分钟' : ''].filter(Boolean).join(' · ');
+        }
+        if (prevVolume > 0 && totalVolume > 0) {
+          const delta = totalVolume - prevVolume;
+          const pct = Math.round(Math.abs(delta) / prevVolume * 100);
+          line += '，比上周 ' + (delta >= 0 ? '+' : '−') + pct + '%';
+        }
+        lines.push(line);
+      } else {
+        const prevText = prevVolume > 0 ? '（上周 ' + fmt(prevVolume, 0) + ' kg）' : prevBwReps > 0 ? '（上周自重 ' + fmt(prevBwReps, 0) + ' 次）' : '';
+        lines.push('本周还没训练' + prevText);
+      }
+      // 看的是哪一天就写哪一天：切到 11-21 还写「今天」读起来就是在说错日期。
+      const noteDay = typeof dayLabel === "function" ? dayLabel(activeDate) : "今天";
+      lines.push(kcal === null
+        ? noteDay + '还没记饮食'
+        : noteDay + '摄入 ' + fmt(kcal, 0) + (target ? ' / ' + fmt(target, 0) : '') + ' kcal · 蛋白 ' + fmt(protein || 0, 0) + (proteinMin ? ' / ' + fmt(proteinMin, 0) + ' g' : ' g'));
+      note.innerHTML = lines.map((line, index) => '<span class="overview-note-line' + (index ? ' is-muted' : '') + '">' + line + '</span>').join('');
+      if (!note.dataset.wired) {
+        note.dataset.wired = '1';
+        note.addEventListener('click', event => {
+          const go = event.target.closest?.('[data-panel-go]');
+          if (go && typeof switchRecordPanel === 'function') switchRecordPanel(go.dataset.panelGo);
+        });
+      }
+    }
+  }
+
+
+  // 显式模块契约：概览/容量渲染与本机周统计，其他模块通过 QH.require('trainingOverview') 使用。
+  if (typeof QH !== 'undefined' && QH && typeof QH.define === 'function' && !QH.has('trainingOverview')) {
+    QH.define('trainingOverview', {
+      renderOverview: renderTrainingOverview,
+      renderVolumeTable,
+      weekTrainingStats
+    });
   }
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
@@ -13565,119 +13706,6 @@ feedback(message,'数据已导入。'+report);
       node.textContent = base;
     }
   }
-  // ---- 上次训练建议（今天页训练卡的入口行）--------------------------------------------------------
-  // 训练问答故意不写进全局问答历史（logToHistory:false），所以单独存一份，只在这里回看；
-  // 这样训练卡不会再把饮食类问答当成「上次回答」。
-  const TRAINING_JSON_MARKER = '<<<QINGHENG_TRAINING_JSON>>>';
-  function trainingFirstInt(value) {
-    const hit = String(value ?? '').match(/\d+(?:\.\d+)?/);
-    return hit ? Number(hit[0]) : null;
-  }
-  /**
-   * 把模型返回的结构化处方逐项校验成可执行排班：
-   * 动作名带器械前缀/高收益规则、组次取整数并夹在合理范围、负重按可装重量落档、有氧只留时长和距离。
-   */
-  function normalizeTrainingActions(rows) {
-    const out = [], seen = new Set();
-    for (const row of Array.isArray(rows) ? rows : []) {
-      if (!row || typeof row !== 'object') continue;
-      let name = String(row.name || row.exercise || '').trim().slice(0, 40);
-      if (typeof planMoveName === 'function') name = planMoveName(name);
-      if (name.length < 2 || seen.has(name)) continue;
-      seen.add(name);
-      const rawDuration = Number(row.durationMin), rawDistance = Number(row.distanceKm);
-      const cardio = row.cardio === true
-        || (typeof isCardioName === 'function' && isCardioName(name))
-        || (Number.isFinite(rawDuration) && rawDuration > 0)
-        || (Number.isFinite(rawDistance) && rawDistance > 0)
-        || (typeof isCardioName === 'function' && isCardioName(name) === false && Number.isFinite(rawDuration) && rawDuration > 0);
-      if (cardio) {
-        const duration = Number.isFinite(rawDuration) && rawDuration > 0 ? Math.min(300, Math.max(1, Math.round(rawDuration))) : null;
-        const distance = Number.isFinite(rawDistance) && rawDistance > 0 ? Math.min(200, Math.round(rawDistance * 100) / 100) : null;
-        out.push({name, sets: 0, reps: null, weight: null, cardio: true,
-          durationMin: duration !== null ? duration : (distance !== null ? null : 20), distanceKm: distance,
-          ...(row.note ? {note: String(row.note).slice(0, 80)} : {})});
-      } else {
-        const bodyweight = (typeof isBodyweightMove === 'function' && isBodyweightMove(name)) || row.bodyweight === true;
-        const sets = Math.min(6, Math.max(1, Math.round(trainingFirstInt(row.sets) || 3)));
-        const reps = Math.min(50, Math.max(1, Math.round(trainingFirstInt(row.reps) || 8)));
-        let weight = null;
-        if (!bodyweight && Number(row.weight) > 0) {
-          weight = typeof loadableWeightKg === 'function' ? loadableWeightKg(name, Number(row.weight)) : Number(row.weight);
-          if (!(weight > 0)) weight = null;
-          else weight = Math.round(weight * 10) / 10;
-        }
-        out.push({name, sets, reps, weight, ...(bodyweight ? {bodyweight: true} : {}), ...(row.note ? {note: String(row.note).slice(0, 80)} : {})});
-      }
-      if (out.length >= 12) break;
-    }
-    return out;
-  }
-  /** Split the visible prose from the machine-readable prescription; accepts the marker or a trailing fenced/raw JSON object. */
-  function splitTrainingStructuredReply(raw) {
-    const text = String(raw || '').trim();
-    let jsonText = '', prose = text;
-    const at = text.lastIndexOf(TRAINING_JSON_MARKER);
-    if (at >= 0) { prose = text.slice(0, at).trim(); jsonText = text.slice(at + TRAINING_JSON_MARKER.length).trim(); }
-    else {
-      const fence = text.match(/```(?:json)?\s*([\s\S]*?)\s*```\s*$/i);
-      if (fence && /"actions"\s*:/.test(fence[1])) { jsonText = fence[1].trim(); prose = text.slice(0, fence.index).trim(); }
-      else {
-        const brace = text.lastIndexOf('{"actions"');
-        if (brace >= 0) {
-          const candidate = text.slice(brace).trim();
-          try { JSON.parse(candidate); jsonText = candidate; prose = text.slice(0, brace).trim(); } catch {}
-        }
-      }
-    }
-    let rows = [];
-    if (jsonText) {
-      const clean = jsonText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-      try {
-        const parsed = JSON.parse(clean);
-        rows = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.actions) ? parsed.actions : []);
-      } catch {}
-    }
-    return {prose: prose || text, rows};
-  }
-  /** Structured actions first; only fall back to legacy prose parsing when the model omitted/garbled the JSON block. */
-  function parseTrainingStructuredReply(raw) {
-    const split = splitTrainingStructuredReply(raw);
-    let actions = normalizeTrainingActions(split.rows);
-    let source = actions.length ? 'json' : 'text';
-    if (!actions.length) actions = normalizeTrainingActions(typeof parseExercisesFromText === 'function' ? parseExercisesFromText(split.prose) : []);
-    return {prose: split.prose, actions, source};
-  }
-  function trainingActionsHtml(actions, options = {}) {
-    if (!Array.isArray(actions) || !actions.length) return '';
-    const source = options.source === 'text' ? 'text' : 'json';
-    const rows = actions.map((item, index) => {
-      const dose = item.cardio
-        ? [item.durationMin ? item.durationMin + ' 分钟' : '', item.distanceKm ? item.distanceKm + ' km' : ''].filter(Boolean).join(' · ')
-        : `${item.sets || '—'} 组 × ${item.reps || '—'} 次`;
-      const kg = item.cardio ? '有氧' : (item.bodyweight ? '自重' : (item.weight ? '约 ' + item.weight + ' kg' : '负重待填'));
-      return `<li><span class="training-apply-no">${index + 1}</span><div><strong>${esc(item.name)}</strong><span class="training-apply-dose">${esc(dose)}</span><small>${esc(kg)}</small></div></li>`;
-    }).join('');
-    return `<div class="training-structured training-apply-schedule" data-training-structured="1"><p class="training-apply-kicker">${source === 'text' ? '文字识别排班 · 建议核对' : '结构化处方 · 已校验可装重量'}</p><ol class="training-apply-list">${rows}</ol><p class="training-apply-note">${source === 'text' ? '回答未附带结构化数据，已从正文识别；加入前请核对动作与组次。' : '动作名、器械前缀、组次与负重已由本机校验；未写 kg 的负重留空，训练时按实际填写。'}</p></div>`;
-  }
-  const LAST_TRAINING_KEY = 'qingheng.lastTrainingAdvice';
-  function readLastTrainingAdvice() {
-    try {
-      const raw = localStorage.getItem(LAST_TRAINING_KEY);
-      const saved = raw ? JSON.parse(raw) : null;
-      return saved && saved.answer ? saved : null;
-    } catch { return null; }
-  }
-  function saveLastTrainingAdvice(question, answer, actions = [], structuredSource = 'json', date = localDate()) {
-    if (!answer) return;
-    try {
-      localStorage.setItem(LAST_TRAINING_KEY, JSON.stringify({
-        date, question: String(question || '').slice(0, 200),
-        answer: String(answer).slice(0, 8000),
-        actions: Array.isArray(actions) ? actions.slice(0, 12) : [], structuredSource
-      }));
-    } catch { }
-  }
   /** Fills the "上次训练建议" row; stays hidden until a training question has been answered. */
   function renderLastChat() {
     const open = $('#last-chat-open');
@@ -14593,6 +14621,135 @@ feedback(message,'数据已导入。'+report);
       releaseAiChatStream,
       streamOwner: () => aiChatStreamOwner,
       draftKinds: () => Object.keys(DRAFT_KINDS)
+    });
+  }
+  /* 81-ai-training-contract（80-89 AI 问答层）
+   * 契约：只承接训练回答的结构化解析/校验/展示与「上次训练建议」本机存取，不挂事件、不直接改页面。
+   * 由 80-ai-chat 拆出（2026-12-16 P1）；旧全局函数名保留供同 IIFE 调用，并注册 QH 模块 aiTraining。
+   */
+  // ---- 上次训练建议（今天页训练卡的入口行）--------------------------------------------------------
+  // 训练问答故意不写进全局问答历史（logToHistory:false），所以单独存一份，只在这里回看；
+  // 这样训练卡不会再把饮食类问答当成「上次回答」。
+  const TRAINING_JSON_MARKER = '<<<QINGHENG_TRAINING_JSON>>>';
+  function trainingFirstInt(value) {
+    const hit = String(value ?? '').match(/\d+(?:\.\d+)?/);
+    return hit ? Number(hit[0]) : null;
+  }
+  /**
+   * 把模型返回的结构化处方逐项校验成可执行排班：
+   * 动作名带器械前缀/高收益规则、组次取整数并夹在合理范围、负重按可装重量落档、有氧只留时长和距离。
+   */
+  function normalizeTrainingActions(rows) {
+    const out = [], seen = new Set();
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (!row || typeof row !== 'object') continue;
+      let name = String(row.name || row.exercise || '').trim().slice(0, 40);
+      if (typeof planMoveName === 'function') name = planMoveName(name);
+      if (name.length < 2 || seen.has(name)) continue;
+      seen.add(name);
+      const rawDuration = Number(row.durationMin), rawDistance = Number(row.distanceKm);
+      const cardio = row.cardio === true
+        || (typeof isCardioName === 'function' && isCardioName(name))
+        || (Number.isFinite(rawDuration) && rawDuration > 0)
+        || (Number.isFinite(rawDistance) && rawDistance > 0)
+        || (typeof isCardioName === 'function' && isCardioName(name) === false && Number.isFinite(rawDuration) && rawDuration > 0);
+      if (cardio) {
+        const duration = Number.isFinite(rawDuration) && rawDuration > 0 ? Math.min(300, Math.max(1, Math.round(rawDuration))) : null;
+        const distance = Number.isFinite(rawDistance) && rawDistance > 0 ? Math.min(200, Math.round(rawDistance * 100) / 100) : null;
+        out.push({name, sets: 0, reps: null, weight: null, cardio: true,
+          durationMin: duration !== null ? duration : (distance !== null ? null : 20), distanceKm: distance,
+          ...(row.note ? {note: String(row.note).slice(0, 80)} : {})});
+      } else {
+        const bodyweight = (typeof isBodyweightMove === 'function' && isBodyweightMove(name)) || row.bodyweight === true;
+        const sets = Math.min(6, Math.max(1, Math.round(trainingFirstInt(row.sets) || 3)));
+        const reps = Math.min(50, Math.max(1, Math.round(trainingFirstInt(row.reps) || 8)));
+        let weight = null;
+        if (!bodyweight && Number(row.weight) > 0) {
+          weight = typeof loadableWeightKg === 'function' ? loadableWeightKg(name, Number(row.weight)) : Number(row.weight);
+          if (!(weight > 0)) weight = null;
+          else weight = Math.round(weight * 10) / 10;
+        }
+        out.push({name, sets, reps, weight, ...(bodyweight ? {bodyweight: true} : {}), ...(row.note ? {note: String(row.note).slice(0, 80)} : {})});
+      }
+      if (out.length >= 12) break;
+    }
+    return out;
+  }
+  /** Split the visible prose from the machine-readable prescription; accepts the marker or a trailing fenced/raw JSON object. */
+  function splitTrainingStructuredReply(raw) {
+    const text = String(raw || '').trim();
+    let jsonText = '', prose = text;
+    const at = text.lastIndexOf(TRAINING_JSON_MARKER);
+    if (at >= 0) { prose = text.slice(0, at).trim(); jsonText = text.slice(at + TRAINING_JSON_MARKER.length).trim(); }
+    else {
+      const fence = text.match(/```(?:json)?\s*([\s\S]*?)\s*```\s*$/i);
+      if (fence && /"actions"\s*:/.test(fence[1])) { jsonText = fence[1].trim(); prose = text.slice(0, fence.index).trim(); }
+      else {
+        const brace = text.lastIndexOf('{"actions"');
+        if (brace >= 0) {
+          const candidate = text.slice(brace).trim();
+          try { JSON.parse(candidate); jsonText = candidate; prose = text.slice(0, brace).trim(); } catch {}
+        }
+      }
+    }
+    let rows = [];
+    if (jsonText) {
+      const clean = jsonText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+      try {
+        const parsed = JSON.parse(clean);
+        rows = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.actions) ? parsed.actions : []);
+      } catch {}
+    }
+    return {prose: prose || text, rows};
+  }
+  /** Structured actions first; only fall back to legacy prose parsing when the model omitted/garbled the JSON block. */
+  function parseTrainingStructuredReply(raw) {
+    const split = splitTrainingStructuredReply(raw);
+    let actions = normalizeTrainingActions(split.rows);
+    let source = actions.length ? 'json' : 'text';
+    if (!actions.length) actions = normalizeTrainingActions(typeof parseExercisesFromText === 'function' ? parseExercisesFromText(split.prose) : []);
+    return {prose: split.prose, actions, source};
+  }
+  function trainingActionsHtml(actions, options = {}) {
+    if (!Array.isArray(actions) || !actions.length) return '';
+    const source = options.source === 'text' ? 'text' : 'json';
+    const rows = actions.map((item, index) => {
+      const dose = item.cardio
+        ? [item.durationMin ? item.durationMin + ' 分钟' : '', item.distanceKm ? item.distanceKm + ' km' : ''].filter(Boolean).join(' · ')
+        : `${item.sets || '—'} 组 × ${item.reps || '—'} 次`;
+      const kg = item.cardio ? '有氧' : (item.bodyweight ? '自重' : (item.weight ? '约 ' + item.weight + ' kg' : '负重待填'));
+      return `<li><span class="training-apply-no">${index + 1}</span><div><strong>${esc(item.name)}</strong><span class="training-apply-dose">${esc(dose)}</span><small>${esc(kg)}</small></div></li>`;
+    }).join('');
+    return `<div class="training-structured training-apply-schedule" data-training-structured="1"><p class="training-apply-kicker">${source === 'text' ? '文字识别排班 · 建议核对' : '结构化处方 · 已校验可装重量'}</p><ol class="training-apply-list">${rows}</ol><p class="training-apply-note">${source === 'text' ? '回答未附带结构化数据，已从正文识别；加入前请核对动作与组次。' : '动作名、器械前缀、组次与负重已由本机校验；未写 kg 的负重留空，训练时按实际填写。'}</p></div>`;
+  }
+  const LAST_TRAINING_KEY = 'qingheng.lastTrainingAdvice';
+  function readLastTrainingAdvice() {
+    try {
+      const raw = localStorage.getItem(LAST_TRAINING_KEY);
+      const saved = raw ? JSON.parse(raw) : null;
+      return saved && saved.answer ? saved : null;
+    } catch { return null; }
+  }
+  function saveLastTrainingAdvice(question, answer, actions = [], structuredSource = 'json', date = localDate()) {
+    if (!answer) return;
+    try {
+      localStorage.setItem(LAST_TRAINING_KEY, JSON.stringify({
+        date, question: String(question || '').slice(0, 200),
+        answer: String(answer).slice(0, 8000),
+        actions: Array.isArray(actions) ? actions.slice(0, 12) : [], structuredSource
+      }));
+    } catch { }
+  }
+
+  // 显式模块契约：只读解析/格式化与存取入口，供其他模块通过 QH.require('aiTraining') 使用。
+  if (typeof QH !== 'undefined' && QH && typeof QH.define === 'function' && !QH.has('aiTraining')) {
+    QH.define('aiTraining', {
+      normalizeActions: normalizeTrainingActions,
+      splitStructuredReply: splitTrainingStructuredReply,
+      parseStructuredReply: parseTrainingStructuredReply,
+      actionsHtml: trainingActionsHtml,
+      readLastAdvice: readLastTrainingAdvice,
+      saveLastAdvice: saveLastTrainingAdvice
     });
   }
 /* Fragment 90-trends-settings -- 趋势与设置层（2026-11-27 Phase 3，从 70-rest 迁入）

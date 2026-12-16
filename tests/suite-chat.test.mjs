@@ -1040,8 +1040,11 @@ assert(app.includes('parseDraft(question, activeDate)') && app.includes('parseMe
 // --- AI 问答模块收口（2026-11-27 Phase 2a）---------------------------------------------------------
 const fragDir = fs.readdirSync('app/src/fragments');
 assert(fragDir.includes('80-ai-chat.fragment.js'), 'the AI chat module fragment exists in the 80-89 band');
+assert(fragDir.includes('81-ai-training-contract.fragment.js'), 'the extracted AI training contract fragment exists in the 80-89 band');
 assert(!fragDir.includes('72-chat-panels.fragment.js'), 'the old chat panels fragment is merged into 80-ai-chat');
 assert(app.includes("QH.define('chat'"), 'the chat module publishes a QH contract');
+assert(app.includes("QH.define('aiTraining'") && app.includes('parseStructuredReply: parseTrainingStructuredReply') && app.includes('saveLastAdvice: saveLastTrainingAdvice'), 'the extracted training contract publishes its explicit QH module');
+assert(fs.readFileSync('app/src/fragments/80-ai-chat.fragment.js', 'utf8').split(/\r?\n/).length <= 1500, 'the chat fragment drops below the 1500-line size ceiling');
 assert(app.includes('claimAiChatStream("plan")') && app.includes("claimAiChatStream('chat')") && app.includes("claimAiChatStream('advice')"), 'one AI stream at a time is enforced at all three entry points');
 assert(app.includes('installAiChatModule();'), 'boot initialises the chat module once');
 console.log('PASS Brave removal, targeted chat delete, one-time consent, and push advice history.');

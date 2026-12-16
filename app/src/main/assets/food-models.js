@@ -264,6 +264,46 @@
       {value: clone(value[key], seen), enumerable: true, writable: true, configurable: true}));
     return out;
   }
+  /**
+   * 草稿校准的保守名称解析：先精确命中；再剥掉括号里的熟度/做法说明；
+   * 仍不中时只去掉“片/丝/丁/块/条/末”等切配后缀，并要求至少 2 个字，
+   * 且只接受别名包含该核心词的现有条目（取最短名称，结果确定）。
+   * “酸菜”“面汤”等本地库没有的条目返回 null，保留原值，绝不拿别的食物硬替。
+   */
+  function calibrationEntry(rawName, method) {
+    const raw = normalize(rawName);
+    if (!raw) return null;
+    const wantsCooked = /熟|煮|蒸|炒|煎|炸|烤|炖|红烧|干锅|爆炒|油淋|白灼/.test(raw)
+      || /^(煮|蒸|炒|爆炒|煎|炸|烤|炖|红烧|干锅|油淋|白灼)$/.test(String(method || '').trim());
+    const adjustBasis = (entry, probes) => {
+      if (!entry || !wantsCooked || entry.basis !== 'raw') return entry;
+      const matches = key => probes.some(p => p.length >= 2 && (key.includes(p) || p.includes(key)));
+      const cooked = entries.filter(e => e.basis === 'cooked' && e.category === entry.category
+        && e.aliases.some(alias => matches(normalize(alias))));
+      if (!cooked.length) return null; // 没有同食材的熟重参考时宁可保留原值，也不拿生重数据硬替。
+      return cooked.slice().sort((a, b) => normalize(a.name).length - normalize(b.name).length)[0];
+    };
+    const direct = find(raw);
+    if (direct) return adjustBasis(direct, [raw]);
+    const base = raw.replace(/[（(【\[].*?[）)】\]]/g, '').trim();
+    if (!base) return null;
+    const baseHit = find(base);
+    if (baseHit) return adjustBasis(baseHit, [base]);
+    const trimmed = base.replace(/[片丝丁块段条末碎茸泥汤羹汁]$/u, '');
+    if (trimmed !== base && trimmed.length >= 2) {
+      const trimmedHit = find(trimmed);
+      if (trimmedHit) return adjustBasis(trimmedHit, [trimmed, base]);
+    }
+    const core = trimmed.length >= 2 ? trimmed : base;
+    if (core.length < 2) return null;
+    const candidates = entries.filter(entry => entry.aliases.some(alias => {
+      const key = normalize(alias);
+      return key.length >= 2 && key.includes(core);
+    }));
+    if (!candidates.length) return null;
+    const best = candidates.slice().sort((a, b) => normalize(a.name).length - normalize(b.name).length)[0];
+    return adjustBasis(best, [core, base]);
+  }
   function calibrateDraft(draft) {
     if (!draft || typeof draft !== 'object' || Array.isArray(draft) || !Array.isArray(draft.items)) {
       throw new TypeError('草稿必须为包含items数组的对象。');
@@ -272,7 +312,7 @@
     let matched = 0, unknown = 0, invalid = 0, hasDish = false, hasIngredient = false, hasOil = false;
     out.items = out.items.map(item => {
       if (!item || typeof item !== 'object' || Array.isArray(item)) { unknown++; return item; }
-      const entry = find(item.name);
+      const entry = calibrationEntry(item.name, item.method);
       if (!entry) { unknown++; return item; }
       const grams = item.grams === undefined ? item.estimatedGrams : item.grams;
       if (!validGrams(grams)) { invalid++; return item; }
@@ -280,7 +320,18 @@
       hasDish = hasDish || entry.includesOil;
       hasIngredient = hasIngredient || !entry.includesOil;
       hasOil = hasOil || entry.category === 'oil';
-      return {...item, ...estimate(item.name, grams)};
+      const next = {...item, ...estimate(entry.name, grams)};
+      if (entry.includesOil) {
+        // 混合菜参考值本身已含示例用油：清掉行上的旧油标记，避免预览再按做法二次加油。
+        delete next.oilGrams; delete next.oilMethod; delete next.oilManaged;
+        next.oilIncluded = true;
+      } else if (item.oilIncluded === true && Number(item.oilGrams) > 0) {
+        // 食材基准不含油：若原行明确带了已计入的油，替换营养基准后把这部分油补回热量/脂肪。
+        const priorOil = Number(item.oilGrams);
+        next.calories = round(next.calories + priorOil * 9);
+        next.fat = round(next.fat + priorOil);
+      }
+      return next;
     });
     const complete = key => out.items.every(item => item && typeof item[key] === 'number' && Number.isFinite(item[key]) && item[key] >= 0);
     out.totals = Object.fromEntries(KEYS.map(key => [key, complete(key) ? round(out.items.reduce((sum, item) => sum + item[key], 0)) : null]));

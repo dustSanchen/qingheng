@@ -24,6 +24,7 @@ import javax.net.ssl.HttpsURLConnection;
 public final class ChatCompletion {
     private static final int LIMIT = 8 * 1024 * 1024;
     private static final int MAX_CONTENT = 65536;
+    private static final double DEFAULT_TEMPERATURE = 0.2;
 
     private ChatCompletion() { }
 
@@ -63,11 +64,17 @@ public final class ChatCompletion {
     }
 
     public static JSONObject completeMessage(JSONObject config, String apiKey, String model, JSONArray messages, JSONArray tools, int maxTokens, boolean thinking) throws Exception {
+        return completeMessage(config, apiKey, model, messages, tools, maxTokens, thinking, DEFAULT_TEMPERATURE);
+    }
+
+    /** Structured estimates use an explicit near-zero temperature; chat keeps the shared default. */
+    public static JSONObject completeMessage(JSONObject config, String apiKey, String model, JSONArray messages, JSONArray tools, int maxTokens, boolean thinking, double temperature) throws Exception {
         if (model == null || model.trim().isEmpty()) throw new PublicError("请配置文本或视觉模型名称");
         if (apiKey == null || apiKey.trim().isEmpty()) throw new PublicError("未配置 API 密钥，可使用前端离线估算");
         if (messages == null || messages.length() < 1) throw new PublicError("请提供对话内容");
         URL destination = endpoint(config.getString("baseUrl"));
-        JSONObject payload = new JSONObject().put("model", model).put("temperature", 0.2)
+        double samplingTemperature = Double.isFinite(temperature) ? Math.max(0.0, Math.min(2.0, temperature)) : DEFAULT_TEMPERATURE;
+        JSONObject payload = new JSONObject().put("model", model).put("temperature", samplingTemperature)
                 .put("messages", messages).put("stream", false);
         if (maxTokens > 0) payload.put("max_tokens", maxTokens);
         if (tools != null && tools.length() > 0) payload.put("tools", tools);
@@ -168,11 +175,18 @@ public final class ChatCompletion {
     /** Same as above, plus a usage sink (DeepSeek reports token usage on the last stream chunk). */
     public static String stream(JSONObject config, String apiKey, String model, JSONArray messages,
                                 Delta onDelta, Delta onThink, UsageSink onUsage, boolean thinking) throws Exception {
+        return stream(config, apiKey, model, messages, onDelta, onThink, onUsage, thinking, DEFAULT_TEMPERATURE);
+    }
+
+    /** Streaming sibling with an explicit sampling temperature (estimates pass 0.0 for repeatability). */
+    public static String stream(JSONObject config, String apiKey, String model, JSONArray messages,
+                                Delta onDelta, Delta onThink, UsageSink onUsage, boolean thinking, double temperature) throws Exception {
         if (model == null || model.trim().isEmpty()) throw new PublicError("请配置文本或视觉模型名称");
         if (apiKey == null || apiKey.trim().isEmpty()) throw new PublicError("未配置 API 密钥，可使用前端离线估算");
         if (messages == null || messages.length() < 1) throw new PublicError("请提供对话内容");
         URL destination = endpoint(config.getString("baseUrl"));
-        JSONObject payload = new JSONObject().put("model", model).put("temperature", 0.2)
+        double samplingTemperature = Double.isFinite(temperature) ? Math.max(0.0, Math.min(2.0, temperature)) : DEFAULT_TEMPERATURE;
+        JSONObject payload = new JSONObject().put("model", model).put("temperature", samplingTemperature)
                 .put("messages", messages).put("stream", true);
         // DeepSeek 支持在流式末尾带 usage；别的服务商可能不认这个字段，所以只对 DeepSeek 加。
         String base = config.optString("baseUrl", "");

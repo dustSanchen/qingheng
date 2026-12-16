@@ -100,7 +100,7 @@ const seen=[];
 const context=vm.createContext({window:{},$:node,feedback:(el,text)=>seen.push(text),switchTab:tab=>seen.push(tab),notice:()=>{},chatImageVersion:0,chatImageBusy:true,chatImage:null,imageVersion:0,imageBusy:true,imageData:null});
 const start=js.indexOf("  window.__qinghengPendingImage = payload =>");
 // The recovered-capture path stores verified photo metadata, so the slice must carry the real helpers.
-const preamble=js.slice(js.indexOf('  const localDate ='),js.indexOf('  const validDate ='))+"let lastCaptureId = '';"+js.slice(js.indexOf('  function photoMeta(value) {'),js.indexOf('  const notice ='));
+const preamble=js.slice(js.indexOf('  const localDate ='),js.indexOf('  const validDate ='))+"let lastCaptureId = '';"+js.slice(js.indexOf('  let activeDate = localDate();'),js.indexOf('  function syncActiveDateLabel() {'))+js.slice(js.indexOf('  function photoMeta(value) {'),js.indexOf('  /** The wall clock written on the photo',js.indexOf('  function photoMeta(value) {')));
 const end=js.indexOf('  async function sendChat()',start);
 assert(start>=0&&end>start);
 vm.runInContext(preamble+js.slice(start,end),context);

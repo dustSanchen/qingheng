@@ -18,6 +18,7 @@
 | `--tone-protein/carb/training/sleep/weight` | #8a5a2b / #6b6191 / #3f6c8a / #5c6a9c / #44755d | 同左 | 指标色，不参与换肤 |
 | `--tone-water/tip/neutral`（改值） | #3c768e / #8e6a27 / #647468 | 同左 | 原值不达 4.5:1 |
 | `--macro-protein/fat/carb` | #719276 / #9e8852 / #728f99 | 同左 | 进度条，对轨道 ≥3:1 |
+| `--macro-dot-protein/fat/carbs` | #2f7d5a / #c07a22 / #6f63b5 | 同纸感；暗色账本 #78c99a / #e8ad62 / #b3a3ff | 仅预览总览的三宏量圆点，色相拉开（绿/橙/紫）；不改进度条既有语义色 |
 | `--overlay-weak` | `rgb(var(--shadow-rgb)/.2)` | 同左 | alpha <.30 的遮罩（加载层、条款底） |
 
 | `--warn`（改值，B 组） | #a8622c → **#9e5c29** | #95602b（不变） | 纸感在 `--warn-soft` 上 4.13:1 → 4.57:1 |

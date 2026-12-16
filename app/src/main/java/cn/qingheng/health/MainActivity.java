@@ -61,6 +61,8 @@ import java.util.concurrent.Executors;
     public final class MainActivity extends Activity implements cn.qingheng.health.bridge.MetaRoutes.Host, cn.qingheng.health.bridge.PushRoutes.Host, cn.qingheng.health.bridge.RecordsRoutes.Host {
     // 非流式调用的输出上限：估算/建议/检索词都只有确定长度，放开写就是纯尾延迟。0 = 不设上限。
     private static final int CAP_ESTIMATE = 900;
+    /** 餐食识别要可复现：同图同描述重复估算时尽量不因采样随机性改变份量与营养。 */
+    private static final double ESTIMATE_TEMPERATURE = 0.0;
     private static final int CAP_ADVICE = 700;
     private static final int CAP_QUERY_REWRITE = 140;
     private static final int CAP_SEARCH_KEYWORDS = 80;
@@ -3794,13 +3796,13 @@ import java.util.concurrent.Executors;
         if (sink == null) {
             // 估算不需要长思考：DeepSeek 思考模式默认开启且 effort=high，关掉能省整段思维链。
             JSONObject done = ChatCompletion.completeMessage(c, apiKey(c.optString("provider", provider())),
-                    model, messages, null, CAP_ESTIMATE, false);
+                    model, messages, null, CAP_ESTIMATE, false, ESTIMATE_TEMPERATURE);
             JSONObject usage = done.optJSONObject("usage");
             if (usage != null) recordUsage(usage, estimateModel);
             response = done.getString("content").trim();
         } else {
             response = ChatCompletion.stream(c, apiKey(c.optString("provider", provider())), model, messages,
-                    sink, think, usage -> recordUsage(usage, estimateModel), false).trim();
+                    sink, think, usage -> recordUsage(usage, estimateModel), false, ESTIMATE_TEMPERATURE).trim();
         }
         android.util.Log.i("qingheng", "estimate " + (System.currentTimeMillis() - estimateStarted) + "ms chars=" + response.length() + " cap=" + CAP_ESTIMATE);
         JSONObject parsed;
@@ -3822,7 +3824,11 @@ import java.util.concurrent.Executors;
             for (String k : new String[]{"calories", "protein", "carbs", "fat"}) clean.put(k, number(item, k));
             // 用油按菜归属：每道菜的油写在该菜上，并已算进它的热量与脂肪。
             Double itemOil = finite(item, "oilGrams");
-            if (itemOil != null && itemOil > 0) clean.put("oilGrams", Math.min(300, itemOil));
+            if (itemOil != null && itemOil > 0) {
+                clean.put("oilGrams", Math.min(300, itemOil));
+                // 该行热量已含这份油；标出后预览/校核不会再按做法追加一遍。
+                clean.put("oilIncluded", true);
+            }
             // Fiber is optional. Keeping it on the item is what makes the 2 kcal/g reconciliation live:
             // without this the prompt's fiber field would be dropped and NutritionMath would only see 4/4/9.
             Double fiberField = finite(item, "fiber");

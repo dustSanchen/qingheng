@@ -21,19 +21,26 @@ let fail = 0;
 const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
 const read = path => fs.readFileSync(path, 'utf8');
 
-const meals = read('app/src/fragments/50-onboarding.fragment.js') + read('app/src/fragments/45-diet-ui.fragment.js');
+const meals = read('app/src/fragments/50-onboarding.fragment.js') + read('app/src/fragments/45-diet-ui.fragment.js') + read('app/src/fragments/46-diet-history.fragment.js');
 const targets = read('app/src/fragments/40-targets.fragment.js');
-const rest = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + read('app/src/fragments/45-diet-ui.fragment.js');
+const rest = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + read('app/src/fragments/45-diet-ui.fragment.js');
 const aiChatSrc = read('app/src/fragments/80-ai-chat.fragment.js');
 const app = read('app/src/main/assets/app.js');
 const css = read('app/src/main/assets/styles.css');
 
 // --- the delete action moved out of the calorie column ------------------------------------------------
-const mealSource = read('app/src/fragments/45-diet-ui.fragment.js');
+const dietUi = read('app/src/fragments/45-diet-ui.fragment.js');
+const dietHistory = read('app/src/fragments/46-diet-history.fragment.js');
+const mealSource = dietUi + dietHistory;
 const rowBlock = mealSource.slice(mealSource.indexOf('function mealRowsHtml('), mealSource.indexOf('function renderTodayTimeline('));
 check('meal actions sit together in the facts row, not inside the calorie column', rowBlock.includes('<div class="meal-entry-facts">') && rowBlock.indexOf('data-edit-meal') < rowBlock.indexOf('class="icon-button danger row-delete"') && rowBlock.includes('class="icon-button danger row-delete"'));
 check('the calorie column holds no action controls', !/row-side[\s\S]{0,200}data-delete-meal/.test(rowBlock) && !rowBlock.includes('row-side'));
 check('the button keeps an accessible label', rowBlock.includes('aria-label="删除'));
+check('diet history renders in its own same-layer module with an explicit QH contract',
+  app.includes("QH.define('dietHistory'") && dietHistory.includes('renderTodayTimeline,') && dietHistory.includes('renderMealMemory') &&
+  !dietUi.includes('function mealRowsHtml(') && !dietUi.includes('function renderTodayTimeline(') &&
+  dietHistory.split(/\r?\n/).length <= 1500 && dietUi.split(/\r?\n/).length <= 1500,
+  `${dietUi.split(/\r?\n/).length}/${dietHistory.split(/\r?\n/).length}`);
 check('meal actions are borderless 44px targets in one aligned group', css.includes('.meal-entry .row-actions .icon-button{display:inline-grid!important;place-items:center;width:44px!important;height:44px!important') && css.includes('.meal-entry .row-actions{display:inline-flex;align-items:center;flex:0 0 auto;gap:0;margin-left:auto}'));
 
 // --- auto recalculation -------------------------------------------------------------------------------
@@ -246,7 +253,7 @@ const training = read('app/src/fragments/60-training-copy.fragment.js');
 const domain = read('app/src/fragments/55-training-domain.fragment.js');
 const onboarding = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/50-onboarding.fragment.js');
 const rich = read('app/src/fragments/10-rich-answer.fragment.js');
-const rest = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + read('app/src/fragments/45-diet-ui.fragment.js');
+const rest = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + read('app/src/fragments/45-diet-ui.fragment.js');
 const aiChatSrc = read('app/src/fragments/80-ai-chat.fragment.js');
 const html = read('app/src/main/assets/index.html');
 const adapter = read('app/src/main/assets/native-adapter.js');
@@ -274,11 +281,12 @@ check('state schema version and migration exist',
 check('calc module is loaded before app.js', html.includes('./calc.js'));
 
 check('estimate turns DeepSeek thinking off',
-  main.includes('CAP_ESTIMATE, false)') && main.includes(', false).trim();')
+  main.includes('CAP_ESTIMATE, false, ESTIMATE_TEMPERATURE)') && main.includes(', false, ESTIMATE_TEMPERATURE).trim();')
   && main.includes('ChatCompletion.completeMessage'));
 check('thinking is only disabled for DeepSeek',
   completion.includes('private static void disableThinking')
   && completion.includes('"thinking", new JSONObject().put("type", "disabled")'));
+check('estimates sample at zero temperature while other chat keeps the shared default', main.includes('ESTIMATE_TEMPERATURE = 0.0') && completion.includes('DEFAULT_TEMPERATURE = 0.2') && completion.includes('completeMessage(JSONObject config, String apiKey, String model, JSONArray messages, JSONArray tools, int maxTokens, boolean thinking, double temperature)') && completion.includes('Delta onDelta, Delta onThink, UsageSink onUsage, boolean thinking, double temperature)') && completion.includes('Math.max(0.0, Math.min(2.0, temperature))'));
 
 check('streaming chat honours logToHistory:false', adapter.includes("if(body?.logToHistory!==false) await storageRequest('/api/chatlog'"));
 check('old plan prompts are cleaned from chat history once', head.includes('cleanupPlanChatEntries') && head.includes('请为今天排一个按顺序执行的训练清单'));

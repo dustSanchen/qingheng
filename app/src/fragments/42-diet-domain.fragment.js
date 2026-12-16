@@ -123,7 +123,9 @@
     const totals = totalsFor(patched);
     // 用油按菜归属后，油已经算在各菜的 calories/fat 里；只有旧草稿（菜里没有 oilGrams）才把整餐油再加一次。
     const itemsOil = (patched || []).reduce((sum, item) => sum + (number(item.oilGrams) || 0), 0);
-    const oil = itemsOil > 0 ? 0 : Math.max(0, number(legacyOilGrams) ?? 0);
+    // oilManaged 表示这一行已按新油档规则记账：做法改成零油时也属于新格式，不能再被顶层旧油兜底加回来。
+    const perItemModel = patched.some(item => item && item.oilManaged === true);
+    const oil = itemsOil > 0 || perItemModel ? 0 : Math.max(0, number(legacyOilGrams) ?? 0);
     if (oil > 0) {
       totals.calories = (totals.calories ?? 0) + oil * 9;
       totals.fat = (totals.fat ?? 0) + oil;
@@ -133,7 +135,8 @@
   /** 整餐油量：新格式按各项之和；只有旧记录（各菜都没有油量）才使用顶层兜底值。 */
   function mealOilTotal(items, legacyOilGrams = 0) {
     const perItem = (Array.isArray(items) ? items : []).reduce((sum, item) => sum + Math.max(0, number(item && item.oilGrams) || 0), 0);
-    const oil = perItem > 0 ? perItem : Math.max(0, number(legacyOilGrams) ?? 0);
+    const perItemModel = (Array.isArray(items) ? items : []).some(item => item && item.oilManaged === true);
+    const oil = perItem > 0 || perItemModel ? perItem : Math.max(0, number(legacyOilGrams) ?? 0);
     return Math.round(oil * 10) / 10;
   }
   /**

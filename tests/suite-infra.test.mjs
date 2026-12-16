@@ -773,7 +773,7 @@ check('preferences are object-array backed, not string+meta', app.includes('norm
 check('readPreferences returns text while rows keep metadata', app.includes('return readPreferenceEntries().map(row => row.text);') && app.includes('function readPreferenceRows()'));
 check('no API key is written into preference storage', !/localStorage\.setItem\([^)]*apiKey/i.test(app));
 check('the browser adapter has a local estimate path', adapter.includes("path==='/api/estimate'") && adapter.includes('QinghengFoods'));
-check('offline copy does not claim a meal was saved', app.includes('请检查数据后确认保存'));
+check('offline copy does not claim a meal was saved', app.includes('正在保存确认后的餐食') && !app.includes('低置信度'));
 
 console.log('FAIL total: ' + fail);
 ;return typeof fail === 'number' ? fail : 0;
