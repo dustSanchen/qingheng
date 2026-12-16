@@ -2483,3 +2483,11 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 测试：suite-visual 新增 2 条（库元数据干净/105 规则结构化/来源分级；规范目录别名与器械分类修正、canonicalMoveName 接入）；suite-training 更新常练优先断言用高位下拉并加载 canonicalMoveName 到沙箱；13 套件 / 2,674 断言 PASS；真机 1.5.77 smoke 无 JS 错误。
 - 待后续（按顺序）：P1 继续补库内 upper/lower/full 模板与 moves.other、让生成器/训练教练彻底单一事实源；P2 版本化数据更新+证据更新流程；P3 证据卡片呈现与更可靠数据/核验过的视频来源入库。
 - 版本 1.5.77 / 577，APK `dist/qingheng-1.5.77.apk` 797,920 B（779 KB）；仅本地提交/安装，未推远端/未发 Release。
+## 2026-12-16 追加（1.5.78 / 578 · 健身方案数据库迭代第2步：P1 六模板补齐 + P2 版本元数据）
+
+- `training-principles.js` 追加 `extendTrainingLibrary` IIFE：新增 upper/lower/full 三套 dayTemplates（各 5 动作，带 canonicalName/equipment/bodyPart/catalogRole/role/family）与 moves.other（平板支撑/卷腹/死虫/臀桥）；upper 用杠铃卧推+单臂绳索下拉+上斜哑铃卧推+单手器械划船+侧平举；lower 用颈前深蹲+罗马尼亚硬拉+保加利亚分腿蹲+高脚杯深蹲+山羊挺身；full 用颈前深蹲+上斜哑铃卧推+单手器械划船+绳索弯举+山羊挺身；front-squat 目录 role 改 main 以填 full/lower 主项。
+- 版本元数据 P2 起步：`updatedAt='2026-12-16'`、`schemaVersion=2`、`changelog:[{version:'2026-12-16.1',date,changes:[...]}]`；保留原 version 2026-12-16.1。
+- `generateWeekPlan` libraryPool 增加 `family` 属性（由目录 bodyPart 推 push/pull/legs），使 upper/lower/full 的槽位能从库内选到对应推/拉/腿动作；硬编码 TRAINING_POOLS 继续作为库缺失/补充兜底，尚未完全移除。
+- 测试：suite-visual 新增 P1 元数据/六模板/other 池断言（现 13 套件 / 2,675 PASS）；真机 1.5.78 smoke 无 JS 错误；未在真机逐日内点开全部新模板计划，生成器行为由训练套件覆盖。
+- 仍待后续：P2 完整版本更新流程、P3 证据卡展示与经核验的更多可靠数据/来源作者最新视频入库（本轮仍未抓取视频，不把未核验内容包装成证据）。
+- 版本 1.5.78 / 578，APK `dist/qingheng-1.5.78.apk` 797,917 B（779 KB）；仅本地提交/安装，未推远端/未发 Release。

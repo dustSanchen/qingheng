@@ -978,7 +978,8 @@
           const gear = mappedGear || /(杠铃|深蹲|硬拉|卧推|划船|推举)/.test(name) ? (mappedGear || 'barbell')
             : /(哑铃)/.test(name) ? 'dumbbell'
               : /(引体|俯卧撑|双杠|平板|卷腹)/.test(name) ? 'body' : 'machine';
-          return {name, role: meta && meta.role ? meta.role : (index === 0 ? 'main' : index < 2 ? 'compound' : 'isolate'), gear, angle: meta && meta.id ? meta.id : name, rpe: item.rpe || null};
+          const family = meta && meta.bodyPart === 'push' ? 'push' : meta && meta.bodyPart === 'pull' ? 'pull' : meta && meta.bodyPart === 'legs' ? 'legs' : '';
+          return {name, role: meta && meta.role ? meta.role : (index === 0 ? 'main' : index < 2 ? 'compound' : 'isolate'), gear, angle: meta && meta.id ? meta.id : name, family, rpe: item.rpe || null};
         }).filter(item => item.name && !avoidMove(item.name) && (!rareMove(item.name) || history.has(item.name) || likedMove(item.name)));
         // 训练库常见动作优先，空缺用常见动作池补齐；用户近期常练的罕见动作被保留。
         pool = libraryPool.concat(commonPool.filter(item => !libraryPool.some(row => row.name === item.name)));

@@ -1433,3 +1433,61 @@ window.TRAINING_PRINCIPLES.rules.push(
   for (const day of Object.values(lib.dayTemplates || {})) (day.exercises || []).forEach(enrich);
   for (const list of Object.values(lib.moves || {})) (list || []).forEach(enrich);
 })(window.TRAINING_PRINCIPLES);
+
+// 2026-12-16 P1：补齐 upper/lower/full 三套日模板与 other 动作池，让 6 套生成模板都有库内依据。
+(function extendTrainingLibrary(lib) {
+  if (!lib) return;
+  const front = lib.exerciseCatalog.find(item => item.id === 'front-squat');
+  if (front) front.role = 'main';
+  const enrichNew = item => {
+    item.canonicalName = item.canonicalName || item.name;
+    item.equipment = item.equipment || 'body';
+    item.bodyPart = item.bodyPart || 'other';
+    item.catalogRole = item.catalogRole || item.role || 'isolate';
+    if (!Array.isArray(item.tags)) item.tags = [];
+    return item;
+  };
+  const mk = (name, overrides = {}) => enrichNew({name, ...overrides});
+  if (!lib.dayTemplates.upper) lib.dayTemplates.upper = {
+    label: '上肢', source: 'acsm-2026', cues: ['推拉各一主项，再补孤立动作'], warmup: ['动态热身 5 分钟'],
+    exercises: [
+      mk('杠铃卧推', {equipment: 'barbell', bodyPart: 'push', catalogRole: 'main', role: '主项', family: 'push'}),
+      mk('单手钢线下拉', {canonicalName: '单臂绳索下拉', equipment: 'cable', bodyPart: 'pull', catalogRole: 'main', role: '主项', family: 'pull'}),
+      mk('上斜哑铃卧推', {equipment: 'dumbbell', bodyPart: 'push', catalogRole: 'compound', role: '上胸', family: 'push'}),
+      mk('单手器械划船', {equipment: 'machine', bodyPart: 'pull', catalogRole: 'compound', role: '水平拉', family: 'pull'}),
+      mk('侧平举', {equipment: 'dumbbell', bodyPart: 'push', catalogRole: 'isolate', role: '三角肌中束'})
+    ]
+  };
+  if (!lib.dayTemplates.lower) lib.dayTemplates.lower = {
+    label: '下肢', source: 'acsm-2026', cues: ['主项深蹲 + 髋铰链 + 膝主导孤立'], warmup: ['髋膝踝动态热身 5 分钟'],
+    exercises: [
+      mk('颈前深蹲', {equipment: 'barbell', bodyPart: 'legs', catalogRole: 'main', role: '主项'}),
+      mk('罗马尼亚硬拉', {equipment: 'barbell', bodyPart: 'legs', catalogRole: 'compound', role: '后侧链'}),
+      mk('保加利亚分腿蹲', {equipment: 'dumbbell', bodyPart: 'legs', catalogRole: 'isolate', role: '单腿'}),
+      mk('高脚杯深蹲', {equipment: 'dumbbell', bodyPart: 'legs', catalogRole: 'isolate', role: '股四头'}),
+      mk('山羊挺身', {equipment: 'body', bodyPart: 'legs', catalogRole: 'core', role: '核心/后侧链'})
+    ]
+  };
+  if (!lib.dayTemplates.full) lib.dayTemplates.full = {
+    label: '全身', source: 'acsm-2026', cues: ['推拉腿各一主项，动作少而完整'], warmup: ['全身动态热身 5 分钟'],
+    exercises: [
+      mk('颈前深蹲', {equipment: 'barbell', bodyPart: 'legs', catalogRole: 'main', role: '主项', family: 'legs'}),
+      mk('上斜哑铃卧推', {equipment: 'dumbbell', bodyPart: 'push', catalogRole: 'compound', role: '推', family: 'push'}),
+      mk('单手器械划船', {equipment: 'machine', bodyPart: 'pull', catalogRole: 'compound', role: '拉', family: 'pull'}),
+      mk('绳索弯举', {equipment: 'cable', bodyPart: 'pull', catalogRole: 'isolate', role: '二头', family: 'pull'}),
+      mk('山羊挺身', {equipment: 'body', bodyPart: 'legs', catalogRole: 'core', role: '核心', family: 'legs'})
+    ]
+  };
+  if (!Array.isArray(lib.moves.other)) lib.moves.other = [];
+  if (!lib.moves.other.length) lib.moves.other.push(
+    {name: '平板支撑', role: '核心', sets: 3, reps: '30~60 秒', canonicalName: '平板支撑', equipment: 'body', bodyPart: 'other', catalogRole: 'core', tags: ['bodyweight']},
+    {name: '卷腹', role: '核心', sets: 3, reps: '12~15', canonicalName: '卷腹', equipment: 'body', bodyPart: 'other', catalogRole: 'core', tags: ['bodyweight']},
+    {name: '死虫', role: '核心稳定', sets: 3, reps: '8~10', canonicalName: '死虫', equipment: 'body', bodyPart: 'other', catalogRole: 'core', tags: ['bodyweight']},
+    {name: '臀桥', role: '臀部激活', sets: 3, reps: '12~15', canonicalName: '臀桥', equipment: 'body', bodyPart: 'other', catalogRole: 'isolate', tags: ['bodyweight']}
+  );
+  lib.updatedAt = '2026-12-16';
+  lib.schemaVersion = 2;
+  lib.changelog = [
+    {version: '2026-12-16.1', date: '2026-12-16', changes: ['清理 designNotes 元数据污染', '补齐 topics', '来源/置信度结构化', '规范动作目录与别名归一', 'P1 补齐 upper/lower/full 日模板与 moves.other']}
+  ];
+})(window.TRAINING_PRINCIPLES);
