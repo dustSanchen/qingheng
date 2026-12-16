@@ -51,7 +51,7 @@
 - **前端**：`app/src/fragments/` 下 32 个按编号分层的 fragment 拼成单个 `assets/app.js`（禁止手改生成物），配 `assets/index.html`、`app/src/main/assets/styles.css` 与 `native-adapter.js`；模块统一用 `QH.define` 注册，领域层保持 DOM-free，`paper / ledger` 双皮肤 + 夜间。
 - **原生能力（Java）**：`MainActivity` 与 `bridge/*` 路由负责状态、导出导入、AI 代理；`AlarmScheduler/AlarmReceiver/BootReceiver/PushService/PushNotify` 负责每日提醒；`ChatCompletion/DeepSeekWebSearch/OpenFoodFacts/WebSearch` 负责可选外部 AI；`SecretStore` 存 Keystore；`SyncDatabase` 写 SQLite 镜像；`HealthConnectSync` 为可选手表/健康连接。
 - **本地数据与知识库**：`state.json` + SQLite 镜像保存记录；`training-principles.js`（v2026-12-16.1）内含 18 来源、105 条规则、6 套训练模板、17 个规范动作目录与内部证据合并策略（证据等级只用于内部评估，不在界面展示）；`food-models.js / anchors.js / calc.js` 负责本地营养估算与计算。
-- **质量与发布**：`tests/` 13 个测试套件，由 `tools/test-all.mjs` 串行运行；`tools/assemble-app.ps1` 拼装、`check-architecture.mjs` 架构体检、`verify-training-library.mjs` 校验知识库、`dev-loop.ps1` 统一同步版本号/构建/装机，`tools/publish-pages.ps1` 刷新展示页。
+- **质量与发布**：`tests/` 13 个测试套件，由 `tools/test-all.mjs` 串行运行；`tools/assemble-app.ps1` 拼装、`check-architecture.mjs` 架构体检、`verify-training-library.mjs` 校验知识库、`dev-loop.ps1` 统一同步版本号/构建/装机，`tools/publish-pages.ps1` 刷新展示页。`tools/README.md` 是现役工具清单；历史一次性补丁已统一只读归档到 `tools/archive/one-off/`（939 文件，含共用 `tools/archive/lib/patch.mjs`），不在现役 `tools/` 顶层保留 `one-off/`。
 
 ## 安装
 
@@ -60,7 +60,7 @@
 
 ## 版本与测试
 
-当前 1.5.83（versionCode 583），13 个测试套件 / 2,728 条断言全绿。版本号由 `tools/sync-version.mjs` 一处同步到源码、构建脚本与测试，禁止手改。
+当前 1.5.83（versionCode 583），13 个测试套件 / 2,731 条断言全绿。版本号由 `tools/sync-version.mjs` 一处同步到源码、构建脚本与测试，禁止手改。
 
 ## 许可
 

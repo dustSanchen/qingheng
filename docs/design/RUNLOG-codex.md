@@ -461,7 +461,7 @@
 - 改动：
   1. `Prompts.mealEstimate()`：oilGrams 改为按菜累加并给出量化阶梯（家常小炒每道 8~18 g，红烧·干锅·油淋·煎炸每道 15~30 g，蒸煮炖凉拌白灼不计，三道菜按三道算）；把「脂肪尤其不要往上顶」这种鼓励低报油脂的表述去掉，改成「不要为了防高估而系统性压低烹调油与可见脂肪」。
   2. 补回被我一次编辑误删的「不要输出 totals 字段」，并把 `两者要抵消` 原句语义保留（测试断言依赖）。
-  3. **修掉纤维死代码**：提示词 items 里新增可选 `fiber`；`MainActivity.estimate` 解析白名单原来只取 calories/protein/carbs/fat，模型给的 fiber 一律丢弃，导致 `NutritionMath` 的 2 kcal/g 分支与 `reconciledKcal` 的 fiber 重载**从未生效**（文档 `tools/one-off/doc-update.mjs` 早有承诺但未接上）。现在 fiber 保留在 item 上并 clamp 到 [0, carbs]。
+  3. **修掉纤维死代码**：提示词 items 里新增可选 `fiber`；`MainActivity.estimate` 解析白名单原来只取 calories/protein/carbs/fat，模型给的 fiber 一律丢弃，导致 `NutritionMath` 的 2 kcal/g 分支与 `reconciledKcal` 的 fiber 重载**从未生效**（文档 `tools/archive/one-off/doc-update.mjs`（原 tools/one-off，P2 后归档）早有承诺但未接上）。现在 fiber 保留在 item 上并 clamp 到 [0, carbs]。
 - 验收：`test-all` 56/56（含 `estimator prompt explains why` 等既有断言）；dev-loop **1.3.07/307** 全绿（assemble 3.3s / 测试 15.9s / 打包 18.3s / 装机 10.7s），Java 侧 fiber 分支已随 javac 编译通过。
 - 未验证：新口径油量**未在实机重跑同一餐对比**（需要外部模型调用 + 中文输入操作，本轮未做）；数字变化待下一次拍照估算时看。
 - APK：`dist/qingheng-1.3.07.apk`，572,512 B，sha256 `f02fed1879db86de55b0cdbab71a8ccfccf27e6958e47be5e558230470722883`。
@@ -2619,3 +2619,12 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 真机验收：paper 386px（qh-type2.png）一屏可见 515 kcal 总览、三宏量、三按钮、日期/餐次/时间、4项菜品摘要与餐食名称；文字明显小一号但不发虚，三按钮同一行、明细标题与油档同排。`wm density 578` 模拟320px（qh-type-320.png）日期2026/12/16、时间21:38完整，三按钮自然换行，无横向溢出，测后 reset 回480。ledger/暗色账本本轮只做同一 Token/布局规则静态核对，未切换实拍。
 - 测试与审计：suite-visual 更新为最终生效的38px字号/三按钮层级/摘要50px/44px热区/窄屏字号断言；suite-food 同步校准提示短文案。全量 test-all：13套件 / 2,728 PASS；架构53 checks/6 warnings；binding 3存量动态；entry 8PASS/1WARN；aesthetic无阻塞；diff --check通过。45-diet-ui 1206行<1500；app.js 855,988字节。仅改45(提示文案)/styles/app.js生成物/两份测试/文档；未改原生Java/库结构/版本号，未提交/推送/发布。
 - 构建与安装：最终 `build.ps1` 产出 `dist/qingheng-1.5.83.apk` 814,301 B，SHA-256 `F3B5CCEC4F5192E15DB7662DD8FC5B1C80DF1DC26CC876944B11A9D2B27C8348`；`adb install -r` 到 3cba2bdc 成功（lastUpdateTime 2026-12-16 21:59:45）；`device.mjs smoke`：installed 1.5.83、js errors none。
+
+
+## 2026-12-16 P2 工程治理：tools/one-off 归档（版本仍 1.5.83，未提交）
+
+- 归档范围：原 `tools/one-off/` 整体移至 `tools/archive/one-off/`，共 **939 个文件**（938 个历史脚本 + 1 个归档 README）：880 `.mjs`、33 `.py`、25 `.js`。按文件名互斥归类：版本递增/发布辅助 108（`bump-*.mjs` 等）、历史补丁/接线/迁移/实验调整 364（`patch-* / add-* / fix-* / step* / round*` 等）、只读诊断/测量/审计 346（`show-* / find-* / inspect-* / audit-* / verify-* / extract*` 等）、其他历史实验/辅助 120。全部只读历史参考，不在新流程执行。
+- 共用补丁库：`tools/lib/patch.mjs` 只有历史 one-off 脚本使用（153 个归档脚本 import），同步移到 `tools/archive/lib/patch.mjs`，归档脚本里的相对引用 `../lib/patch.mjs` 仍可解析；空目录 `tools/lib` 已移除。现役 `tools/` 顶层不再有 `one-off/` 或 `lib/`，只留 32 个现役/辅助文件与 `archive/`。
+- 引用核查与更新：全仓 git grep `tools/one-off`/`one-off/`/`tools/archive/one-off` 后，仓库外无现役代码依赖；`tools/README.md` 重写为现役入口权威清单（构建/生成、校验/审计/测试/设备、素材辅助、归档边界）；归档目录内 12 个脚本硬编码的 `tools/one-off/...` 改为 `tools/archive/one-off/...`，归档 README 改写为只读归档说明；`AGENTS.md`、`README.md` 记录新目录与计数；历史文档 `docs/design/11-codex-autonomous.md`、`REPORT-codex.md`、`RUNLOG-codex.md` 的旧脚本路径改为归档路径（注明原位置）。现行 `build.ps1`、`assemble-app.ps1`、`dev-loop.ps1`、`test-all.mjs`、各审计工具与生成器未改，也无需改路径。
+- 测试：suite-infra 的归档断言从旧路径迁到 `tools/archive/one-off`，新增「旧 tools/one-off 不存在」「bump/patch/diagnostic 都在归档」「归档内旧路径已更新」「patch 库只在 archive/lib」「tools/lib 不存在」等断言；全量 test-all：13 套件 / **2,731 PASS**；架构 53 checks / 6 warnings；45-diet-ui/app.js 未改（app.js 855,988 字节 up to date）。
+- 边界：未改版本号（1.5.83 / 583）、原生 Java、`/api/*`、库结构、端内业务行为；未提交/推送/发布；`docs/design/48-gemini-project-review-brief-20261216.md` 保持未跟踪原样。

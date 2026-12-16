@@ -32,7 +32,7 @@
 
 【任务队列（A 组静态优先，B 组需设备；顺序即优先级）】
 
-A1 静态体检：写 tools\one-off\audit-static.mjs，输出三类问题到 build\audit-static.txt
+A1 静态体检：写 tools\archive\one-off\audit-static.mjs（原 tools\one-off，P2 后归档），输出三类问题到 build\audit-static.txt
    a) styles.css 里出现、但 index.html 与 app.js 里都不存在的类（死 CSS）
    b) 使用了未声明的 var(--x)（应为 0）
    c) 自引用令牌 --x: … var(--x)（应为 0）

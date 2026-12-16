@@ -1,36 +1,56 @@
-# One-command dev loop for 轻衡
+# tools · 现役入口与归档边界
 
-Replaces the manual sequence this project used to need: backup -> assemble -> syntax check -> tests ->
-build -> install -> device smoke check. Every step prints PASS/FAIL and its own duration, and the run
-stops at the first failure with the exact step name.
+轻衡为单 Activity + WebView 的零 Gradle 项目。本目录顶层只放当前仍会使用的构建/生成、校验/审计/测试与设备工具；历史一次性补丁已归档，不再作为现役入口。
 
-```powershell
-# normal change:
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\dev-loop.ps1
+## 构建与生成
 
-# shipping a version bump:
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\dev-loop.ps1 -Version 1.0.20 -VersionCode 21
-
-# quick iteration without touching the phone:
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\dev-loop.ps1 -SkipInstall
-
-# tests already known good:
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\dev-loop.ps1 -SkipTests -SkipInstall
-```
-
-Supporting tools:
-
-| Tool | What it removes |
+| 入口 | 用途 |
 | --- | --- |
-| `tools/dev-loop.ps1` | the 8-command manual sequence and its ordering mistakes |
-| `tools/publish-pages.ps1` | refreshing GitHub Pages by hand: rebuilds the gh-pages branch from site/index.html + .nojekyll and force-pushes it. Never touches master |
-| `tools/lib/patch.mjs` | CRLF/anchor/idempotency boilerplate in one-off edit scripts (and their retry cycles) |
-| `tools/device.mjs` | blind taps: `--preview` converts 877x1904 preview coordinates to device pixels; `smoke` checks version + JS errors + screenshot in one call |
-| `tools/ai-flavor-audit.mjs` | 「AI 味」静态审计：装饰渐变、阴影、大圆角、chip/tag、背景模糊、居中、营销词；只报告不阻塞 |
-| `tools/verify-all.ps1` | tests + build + packaging checks only (no device) |
-| `tools/check-architecture.mjs` | 架构边境：片段分层编号、`*-domain` 零 DOM、app.js 与片段逐字节一致、`window.QH` 在无 DOM 的 vm 里可执行。`test-all` 每次先跑它；`--strict-bands` 供改名迁移验收 |
+| `tools/assemble-app.ps1` | 把 `app/src/fragments/` 32 个片段按文件名顺序拼成 `app/src/main/assets/app.js`；改片段后必须运行 |
+| `build.ps1`（仓库根） | 自带 JDK/Android build-tools 直接 `javac + d8 + aapt2 + apksigner` 打包 APK，版本默认 1.5.83 / 583 |
+| `tools/sync-version.mjs` | 唯一版本同步入口，对齐源码、`build.ps1` 与测试字面量；禁止手改版本号 |
+| `tools/dev-loop.ps1` | 同步版本 → 构建 → 测试 → 装机 → smoke 的开发循环 |
+| `tools/build-anchors.mjs` | 从估算锚点源生成 `app/src/main/assets/anchors.js` |
+| `tools/build-food-library.mjs` | 用 USDA catalogue + `tools/food-models.template.js` 生成 `assets/food-models.js`；需 USDA CSV 或 `USDA_CSV_DIR` |
+| `tools/food-models.template.js` | 食品库与 `calibrateDraft` 的唯一手改模板；不要直接改生成物 |
+| `tools/usda-catalogue.json` | 生成食材条目的来源目录（fdc_id、别名、基准、份量） |
+| `tools/usda-ingredients.resolved.json` | 生成器解析 USDA 后的中间清单 |
+| `tools/build-vendor.mjs` | 重建 `assets/motion.min.js` 并做哈希/预算校验 |
 
-Remotes: `localmirror` (bare mirror) and `source` (private GitHub) take the full history;
-`public` (public GitHub) mirrors master, and `publish-pages.ps1` refreshes its gh-pages branch.
+## 校验、审计、测试与设备
 
-Keep `backups/` and `.signing/` out of version control; they hold a full pre-change copy and the key.
+| 入口 | 用途 |
+| --- | --- |
+| `tools/test-all.mjs` | 架构体检 + 13 个测试套件（当前 2,728 条断言） |
+| `tools/check-architecture.mjs` | 片段分层编号、`*-domain` 零 DOM、app.js 与片段一致、无 DOM 下 `window.QH` 可执行 |
+| `tools/verify-all.ps1` | 测试 + 构建 + 打包校验（不碰设备） |
+| `tools/verify-training-library.mjs` | 训练知识库 schema、引用、模板与目录校验 |
+| `tools/preflight.mjs` | 开工前形状/工具/adb/测试/版本体检 |
+| `tools/aesthetic-audit.mjs` | 审美静态审计：只报告不修改 |
+| `tools/entry-budget-audit.mjs` | 同动作入口预算与每页卡片预算：只报告，WARN 不阻断 |
+| `tools/ai-flavor-audit.mjs` | 「AI 味」静态审计：装饰渐变、阴影、大圆角、chip/tag、模糊、营销词；只报告 |
+| `tools/device.mjs` | adb 截图、坐标换算与 `smoke`（版本 + JS errors + 截图） |
+| `tools/publish-pages.ps1` | 刷新 gh-pages 展示页；仅在明确发布时手动执行，不自动推送 master |
+
+## 素材与内容辅助
+
+`art-brand-*.py`、`art-light-ledger.py`：品牌/账本视觉资产生成；
+`asr.py`、`bili_asr_batch.py`、`fetch_whisper_model.py`：本地音频转写辅助。
+它们不参与 APK 构建、测试与审计链路，按需手动调用。
+
+## 历史归档（只读，不执行）
+
+`tools/archive/one-off/`：2026-12-16 P2 从旧 `tools/one-off/` 整体迁入的 **939 个文件**（938 个历史脚本 + 归档说明），含 880 `.mjs`、33 `.py`、25 `.js`：
+
+- `bump-*.mjs` 等 108 个版本递增/发布辅助脚本；
+- `patch-* / add-* / 迁移 / 实验调整` 等 364 个历史改写脚本；
+- `show-* / find-* / inspect-* / extract* / 审计验证` 等 346 个只读诊断、测量与一次性校验脚本；
+- 其他 120 个历史实验/辅助脚本。
+
+这些脚本记录了当时的改动锚点与排查过程，可作为历史资料阅读；**不要在新流程里执行，重复执行可能重复插入内容或改坏当前源码**。归档脚本内部硬编码的旧路径已更新为 `tools/archive/one-off/`，内部历史引用保持可查。
+
+`tools/archive/lib/patch.mjs`：历史一次性补丁共用的 CRLF/锚点/幂等辅助库，随 one-off 同步归档；归档脚本里的 `../lib/patch.mjs` 相对引用仍可解析。
+
+现行 `tools/` 顶层不再保留 `one-off/` 或 `lib/`。版本递增只用 `node tools/sync-version.mjs`；日常验证只用 `node tools/test-all.mjs` 或 `tools\verify-all.ps1`。
+
+Remotes: `localmirror`（bare mirror）与 `source`（私有 GitHub）承接全量历史；`public` 镜像 master，`publish-pages.ps1` 刷新其 gh-pages。`backups/` 与 `.signing/` 不入版本控制。

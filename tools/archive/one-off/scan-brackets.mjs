@@ -1,5 +1,5 @@
-﻿import fs from 'node:fs';
-const src = fs.readFileSync('tools/one-off/training-library.mjs','utf8').split(/\r?\n/);
+import fs from 'node:fs';
+const src = fs.readFileSync('tools/archive/one-off/training-library.mjs','utf8').split(/\r?\n/);
 let depth = 0;
 for (let i = 0; i < src.length; i++) {
   const line = src[i];

@@ -9,7 +9,7 @@
 
 ## 2. 已完成任务及证据
 
-- A1 PASS：新增 `tools/one-off/audit-static.mjs` 与 `build/audit-static.txt`。脚本只读 styles.css、index.html、app.js，不自动删除；连续运行报告 SHA-256 相同。assemble、55/55 测试、APK 构建和打包内容校验通过。
+- A1 PASS：新增 `tools/archive/one-off/audit-static.mjs`（原 `tools/one-off/`，P2 后归档）与 `build/audit-static.txt`。脚本只读 styles.css、index.html、app.js，不自动删除；连续运行报告 SHA-256 相同。assemble、55/55 测试、APK 构建和打包内容校验通过。
 - B2 PASS：`.answer-eyebrow` 已从 `--tracking-label` 改为 `--tracking-caps`，对应分组小标题为条件渲染的大写眉题。Fragment 与生成 app.js 均包含该类；改后 assemble、JS 语法检查、静态审计、55/55 测试、APK 校验通过。
 - A3/T1 PASS：通知权限明确拒绝时，权限行改为设计指定的 `denied` 空状态；申请按钮保留，未知状态仍显示原说明。测试覆盖三种行为。真机拒绝态截图：`build/A3-permission-denied.png`；构建冒烟截图：`build/smoke-1793015475447.png`。授权恢复态截图未验证。快照：`backups/auto-20261026-1948/A3/`。
 - A1 结束计数：死类候选 56 个唯一类名 / 80 个选择器出现；未声明 var() 0；自引用令牌 0。A1 报告中的死类候选需按 A2 逐项复核；动态类族不得直接删除。

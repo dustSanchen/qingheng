@@ -247,10 +247,13 @@ check('it can skip the build for a quick test run', ci.includes('[switch]$SkipBu
 check('it works from any directory', ci.includes('Split-Path -Parent $PSScriptRoot'));
 
 // --- housekeeping ---------------------------------------------------------------------------------------
-check('one-off scripts are archived', exists('tools/one-off/README.md'));
-const oneOff = fs.readdirSync('tools/one-off');
+check('one-off scripts are archived outside the active tools root', exists('tools/archive/one-off/README.md') && !exists('tools/one-off') && !fs.readdirSync('tools').includes('one-off'));
+const oneOff = fs.readdirSync('tools/archive/one-off');
 check('the archive holds the historical patches', oneOff.filter(name => name.endsWith('.py')).length >= 30, oneOff.filter(n => n.endsWith('.py')).length);
-check('the archive explains they must not be re-run', read('tools/one-off/README.md').includes('不要在新流程里执行') && read('tools/one-off/README.md').includes('重复执行会重复插入内容'));
+check('the archive explains they must not be re-run', read('tools/archive/one-off/README.md').includes('不要在新流程里执行') && read('tools/archive/one-off/README.md').includes('重复执行会重复插入内容'));
+check('historical bump, patch and diagnostic scripts all live under the archive', oneOff.filter(name => name.endsWith('.mjs')).length >= 800 && oneOff.filter(name => name.endsWith('.js')).length >= 20 && oneOff.some(name => /^bump-/.test(name)) && oneOff.some(name => /^patch-/.test(name)) && oneOff.some(name => /^audit-/.test(name)));
+check('the archived patcher keeps the relative import used by archived scripts', exists('tools/archive/lib/patch.mjs') && !exists('tools/lib/patch.mjs') && oneOff.includes('add-anatomy-ep1.mjs') && read('tools/archive/one-off/add-anatomy-ep1.mjs').includes("from '../lib/patch.mjs'"));
+check('archived scripts point at the archive path, not the retired one-off directory', oneOff.filter(name => /\.(mjs|js)$/.test(name)).every(name => !read(`tools/archive/one-off/${name}`).includes('tools/one-off/')));
 check('the repo root is free of loose scripts', fs.readdirSync('.').filter(name => /\.(py|mjs)$/.test(name)).length === 0);
 check('the anchor generator stays a real tool', exists('tools/build-anchors.mjs') && !oneOff.includes('build-anchors.mjs'));
 
@@ -289,7 +292,7 @@ const publisher = read('tools/publish-pages.ps1');
 check('the pages publisher only touches gh-pages', publisher.includes('gh-pages') && publisher.includes('site\\index.html') && !publisher.includes('README.md=README.md'));
 
 check('the one-command dev loop exists', fs.existsSync('tools/dev-loop.ps1') && fs.readFileSync('tools/dev-loop.ps1', 'utf8').includes('install + smoke'));
-check('the patcher library exists', fs.existsSync('tools/lib/patch.mjs'));
+check('the patcher library exists only in the archive', fs.existsSync('tools/archive/lib/patch.mjs') && !fs.existsSync('tools/lib'));
 check('the device helper converts preview coordinates', fs.readFileSync('tools/device.mjs', 'utf8').includes('fromPreview'));
 check('the tools are documented', fs.readFileSync('tools/README.md', 'utf8').includes('dev-loop.ps1'));
 ;return typeof fail === 'number' ? fail : 0;
@@ -686,7 +689,7 @@ check('the receiver no longer sums by hand', !/double calories = 0, protein = 0,
 
 // --- the split is documented ------------------------------------------------------------------------------
 const doc = read('D:/AI/codex/qingheng-1.0.16-progress-20261017.md');
-check('the delivery doc explains the fragment workflow', doc.includes('tools\\one-off') && doc.includes('片段'));
+check('the delivery doc explains the fragment workflow', doc.includes('片段') && doc.includes('one-off'));
 check('the architecture note names the remaining splits', doc.includes('桥方法转薄'));
 ;return typeof fail === 'number' ? fail : 0;
 });
