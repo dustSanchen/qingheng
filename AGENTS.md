@@ -35,7 +35,7 @@ node tools/aesthetic-audit.mjs
 # 入口预算审计（同动作可点入口 ≤2、每页卡片 ≤8；只报告不修改，WARN 不阻断）
 node tools/entry-budget-audit.mjs
 
-# 全量测试（13 个套件 / 2,727 条断言，必须全绿；会先跑架构体检）
+# 全量测试（13 个套件 / 2,728 条断言，必须全绿；会先跑架构体检）
 node tools/test-all.mjs
 
 # 架构边境体检（分层编号 / 领域层零 DOM / window.QH 在无 DOM 环境可执行）

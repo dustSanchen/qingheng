@@ -1133,11 +1133,11 @@
         if(!matched){
           const names=(data.items||[]).map(item=>String(item?.name||'').trim()).filter(Boolean).slice(0,2).join('、');
           const more=(data.items||[]).length>2?'等':'';
-          feedback(message,`本地食品库未匹配到${names?`「${names}」${more}`:'当前菜名'}，数值和用油均未改动；可改成更常见的食材名再试，或直接手动微调。`);
+          feedback(message,`本地食品库未匹配到${names?`「${names}」${more}`:'当前菜名'}；数值和用油未改动，可改菜名后再试或手动微调。`);
           return;
         }
         const unknown=number(summary.unknownItems)||0,invalid=number(summary.invalidGramsItems)||0;
-        feedback(message,`已按本地食品模型校准 ${matched} 项${unknown||invalid?`；${unknown?`${unknown} 项未匹配`:''}${unknown&&invalid?'、':''}${invalid?`${invalid} 项克重无效`:''}，均保留原值`:''}。`);
+        feedback(message,`已校准 ${matched} 项${unknown||invalid?`；${unknown?`${unknown} 项未匹配`:''}${unknown&&invalid?'、':''}${invalid?`${invalid} 项克重无效`:''}保留原值`:''}。`);
       } catch(error){feedback($('#preview-feedback'),error.message,true);}
     });
   }
