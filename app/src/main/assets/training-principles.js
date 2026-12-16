@@ -1365,3 +1365,71 @@ window.TRAINING_PRINCIPLES.rules.push(
    claim: '增肌期用 10~20% 的温和盈余，体重每周涨 0.25~0.5%；涨得更快多半是多出来的脂肪，之后还要还。',
    source: 'iraki-2019', confidence: '中（叙述性综述）', plan: {surplusPercent: [10, 20], ratePctPerWeek: [0.25, 0.5]}}
 );
+
+// 2026-12-16 数据体检（v2026-12-16.1）：清理元数据污染、补齐 topic、结构化置信度/来源分级、建立规范动作目录。
+(function normalizeTrainingLibrary(lib) {
+  if (!lib) return;
+  lib.version = '2026-12-16.1';
+  lib.designNotes = {
+    basis: '公开指南、系统综述、学会立场声明与创作者公开教学内容；训练处方仅作一般健身参考，不替代医疗建议。',
+    appliedIn: '训练原则问答、周计划生成、训练教练与今日建议库内引用。',
+    limit: '以来源分级与结构化置信度区分证据强弱；未逐字核验的创作者内容不包装成临床结论。'
+  };
+  for (const topic of ['解剖基础', '动作细节']) if (!lib.topics.includes(topic)) lib.topics.push(topic);
+
+  // 机器可读的置信度等级（保留原 confidence 字符串以兼容旧渲染）。
+  const levelMap = {高: 'high', 中高: 'moderate-high', 中: 'moderate', 中低: 'low-moderate', 低: 'low'};
+  const sourceTierById = {};
+  for (const source of lib.sources || []) {
+    const first = String(source.level || '').trim().charAt(0);
+    source.sourceTier = ['A', 'B', 'C'].includes(first) ? first : 'other';
+    source.peerReviewed = /论文|综述|指南|立场|学会|共识|官方|调查/.test(String(source.kind || ''));
+    sourceTierById[source.id] = source.sourceTier;
+  }
+  for (const rule of lib.rules || []) {
+    const raw = String(rule.confidence || '').trim();
+    const prefix = (raw.match(/^(高|中高|中低|中|低)/) || [])[1] || '';
+    rule.confidenceLevel = levelMap[prefix] || 'moderate';
+    rule.confidenceDetail = prefix ? raw.slice(prefix.length).replace(/^[（(]|[）)]$/g, '').trim() : raw;
+    rule.sourceTier = sourceTierById[rule.source] || 'other';
+  }
+
+  // 规范动作目录：name 是唯一展示名，aliases 吸收库内/旧文案别名，避免器械与收益规则漏判。
+  const catalog = [
+    {id: 'barbell-bench-press', name: '杠铃卧推', aliases: ['平板杠铃卧推'], equipment: 'barbell', bodyPart: 'push', role: 'main', tags: ['common', 'compound']},
+    {id: 'incline-dumbbell-press', name: '上斜哑铃卧推', aliases: ['哑铃上斜卧推'], equipment: 'dumbbell', bodyPart: 'push', role: 'compound', tags: ['common', 'compound']},
+    {id: 'parallel-bar-dip', name: '双杠臂屈伸', aliases: [], equipment: 'body', bodyPart: 'push', role: 'isolate', tags: ['common', 'bodyweight']},
+    {id: 'skull-crusher', name: '仰卧臂屈伸', aliases: ['仰卧曲柄臂屈伸'], equipment: 'dumbbell', bodyPart: 'push', role: 'isolate', tags: ['beneficial-uncommon', 'accessory']},
+    {id: 'lateral-raise', name: '侧平举', aliases: ['Y字侧平举', 'Y 字侧平举'], equipment: 'dumbbell', bodyPart: 'push', role: 'isolate', tags: ['common']},
+    {id: 'single-arm-cable-pulldown', name: '单臂绳索下拉', aliases: ['单手钢线下拉'], equipment: 'cable', bodyPart: 'pull', role: 'main', tags: ['machine']},
+    {id: 'neutral-grip-lat-pulldown', name: '对握高位下拉', aliases: [], equipment: 'cable', bodyPart: 'pull', role: 'compound', tags: ['common', 'machine']},
+    {id: 'single-arm-machine-row', name: '单手器械划船', aliases: [], equipment: 'machine', bodyPart: 'pull', role: 'compound', tags: ['common', 'machine']},
+    {id: 'seated-row', name: '坐姿划船', aliases: ['坐姿开肘划船'], equipment: 'cable', bodyPart: 'pull', role: 'isolate', tags: ['common', 'machine']},
+    {id: 'chest-supported-row', name: '胸托划船', aliases: ['海豹划船'], equipment: 'dumbbell', bodyPart: 'pull', role: 'isolate', tags: ['common']},
+    {id: 'cable-curl', name: '绳索弯举', aliases: ['钢线弯举', '坐姿钢线弯举'], equipment: 'cable', bodyPart: 'pull', role: 'isolate', tags: ['common', 'machine']},
+    {id: 'single-leg-dumbbell-rdl', name: '单腿哑铃硬拉', aliases: ['单腿硬拉'], equipment: 'dumbbell', bodyPart: 'legs', role: 'compound', tags: ['common']},
+    {id: 'bulgarian-split-squat', name: '保加利亚分腿蹲', aliases: ['单腿保加利亚蹲'], equipment: 'dumbbell', bodyPart: 'legs', role: 'isolate', tags: ['beneficial-uncommon', 'accessory']},
+    {id: 'goblet-squat', name: '高脚杯深蹲', aliases: [], equipment: 'dumbbell', bodyPart: 'legs', role: 'isolate', tags: ['beneficial-uncommon', 'accessory']},
+    {id: 'front-squat', name: '颈前深蹲', aliases: [], equipment: 'barbell', bodyPart: 'legs', role: 'compound', tags: ['common', 'compound']},
+    {id: 'romanian-deadlift', name: '罗马尼亚硬拉', aliases: ['杠铃罗马尼亚硬拉'], equipment: 'barbell', bodyPart: 'legs', role: 'compound', tags: ['common', 'compound']},
+    {id: 'back-extension', name: '山羊挺身', aliases: [], equipment: 'body', bodyPart: 'legs', role: 'core', tags: ['bodyweight']}
+  ];
+  lib.exerciseCatalog = catalog;
+  lib.actionAliases = {};
+  for (const entry of catalog) for (const alias of [entry.name, ...entry.aliases]) lib.actionAliases[alias] = entry.name;
+  const byCanonical = Object.fromEntries(catalog.map(entry => [entry.name, entry]));
+  const enrich = item => {
+    if (!item || !item.name) return;
+    const canonical = lib.actionAliases[item.name] || item.name;
+    item.canonicalName = canonical;
+    const meta = byCanonical[canonical];
+    if (meta) {
+      item.equipment = meta.equipment; item.bodyPart = meta.bodyPart; item.catalogId = meta.id;
+      item.catalogRole = meta.role;
+      if (!item.role) item.role = meta.role;
+      if (!Array.isArray(item.tags)) item.tags = meta.tags.slice();
+    }
+  };
+  for (const day of Object.values(lib.dayTemplates || {})) (day.exercises || []).forEach(enrich);
+  for (const list of Object.values(lib.moves || {})) (list || []).forEach(enrich);
+})(window.TRAINING_PRINCIPLES);

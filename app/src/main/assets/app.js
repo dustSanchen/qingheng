@@ -7435,13 +7435,20 @@ const values = points.length<=7 ? points.map((item,i) => {
     for (const [re, replacement] of AVOID_MOVE_RULES) if (re.test(text)) return replacement;
     return text;
   }
-  /** AI 排课出口：偏门动作若用户有近期同名记录就保留，否则换成常见等价动作；收益明显的少见动作保留。 */
-  function planMoveName(name) {
+  /** 把库内别名归一到规范动作名（如 海豹划船→胸托划船、仰卧曲柄臂屈伸→仰卧臂屈伸）；无目录时保持原名。 */
+  function canonicalMoveName(name) {
     const text = String(name || '').trim();
+    const aliases = typeof window !== 'undefined' && window.TRAINING_PRINCIPLES && window.TRAINING_PRINCIPLES.actionAliases;
+    return aliases && aliases[text] ? aliases[text] : text;
+  }
+  /** AI 排课出口：先归一到规范名；偏门动作若用户有近期同名记录就保留，否则换成常见等价动作；收益明显的少见动作保留。 */
+  function planMoveName(name) {
+    const raw = String(name || '').trim();
+    const text = canonicalMoveName(raw);
     if (!isRareMove(text)) return text;
     try {
       const map = typeof seedWeightMemoryFromHistory === 'function' ? seedWeightMemoryFromHistory() : {};
-      if (map && map[exerciseKey(text)]) return text;
+      if (map && (map[exerciseKey(text)] || map[exerciseKey(raw)])) return text;
     } catch {}
     return commonMoveName(text);
   }
@@ -7580,8 +7587,9 @@ const values = points.length<=7 ? points.map((item,i) => {
       if (kg <= 20) return 20;
       return 20 + Math.max(5, Math.round((kg - 20) / 5) * 5);
     }
+    // 先认明确的固定器械/线缆词（含「弯举」的绳索弯举不能被当成哑铃，否则档位会错）。
+    if (/(器械|绳索|钢线|滑轮|固定|下拉|腿举|腿屈伸|腿弯举|夹胸|史密斯|龙门)/.test(text)) return Math.max(5, Math.round(kg / 5) * 5);
     if (/(哑铃|飞鸟|侧平举|前平举|锤式|弯举|保加利亚)/.test(text)) return Math.max(2.5, Math.round(kg / 2.5) * 2.5);
-    if (/(器械|绳索|下拉|腿举|腿屈伸|腿弯举|夹胸|史密斯|龙门)/.test(text)) return Math.max(5, Math.round(kg / 5) * 5);
     // 器械没写清的动作（如「仰卧臂屈伸」「坐姿推胸」）：按最小常见配重片/哑铃 2.5 kg 档落地，
     // 不再保留 0.5 kg 的“半公斤小数”——健身房通常装不出 17 kg、46 kg 这类数。
     return Math.max(2.5, Math.round(kg / 2.5) * 2.5);
@@ -8008,13 +8016,17 @@ const values = points.length<=7 ? points.map((item,i) => {
       const commonPool = pool.filter(item => !avoidMove(item.name) && (!rareMove(item.name) || history.has(item.name) || likedMove(item.name)));
       if (libList && libList.length) {
         const known = new Map(pool.map(item => [item.name, item]));
+        const catalog = (typeof window !== 'undefined' && window.TRAINING_PRINCIPLES && Array.isArray(window.TRAINING_PRINCIPLES.exerciseCatalog)) ? window.TRAINING_PRINCIPLES.exerciseCatalog : [];
         const libraryPool = libList.map((item, index) => {
-          const name = String(item.name || '').trim();
+          const rawName = String(item.name || '').trim();
+          const name = typeof canonicalMoveName === 'function' ? canonicalMoveName(rawName) : rawName;
           if (known.has(name)) return {...known.get(name), rpe: item.rpe || null};
-          const gear = /(杠铃|深蹲|硬拉|卧推|划船|推举)/.test(name) ? 'barbell'
+          const meta = catalog.find(entry => entry.name === name) || null;
+          const mappedGear = meta && meta.equipment === 'cable' ? 'machine' : (meta && meta.equipment);
+          const gear = mappedGear || /(杠铃|深蹲|硬拉|卧推|划船|推举)/.test(name) ? (mappedGear || 'barbell')
             : /(哑铃)/.test(name) ? 'dumbbell'
               : /(引体|俯卧撑|双杠|平板|卷腹)/.test(name) ? 'body' : 'machine';
-          return {name, role: index === 0 ? 'main' : index < 2 ? 'compound' : 'isolate', gear, angle: name, rpe: item.rpe || null};
+          return {name, role: meta && meta.role ? meta.role : (index === 0 ? 'main' : index < 2 ? 'compound' : 'isolate'), gear, angle: meta && meta.id ? meta.id : name, rpe: item.rpe || null};
         }).filter(item => item.name && !avoidMove(item.name) && (!rareMove(item.name) || history.has(item.name) || likedMove(item.name)));
         // 训练库常见动作优先，空缺用常见动作池补齐；用户近期常练的罕见动作被保留。
         pool = libraryPool.concat(commonPool.filter(item => !libraryPool.some(row => row.name === item.name)));
@@ -11863,7 +11875,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.76';
+  const APP_VERSION = '1.5.77';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}

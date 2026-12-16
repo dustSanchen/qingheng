@@ -1533,6 +1533,7 @@ const prelude = [
   functionSource(domain, 'libraryRule'),
   functionSource(domain, 'libraryDayTemplate'),
   functionSource(domain, 'libraryMoves'),
+  functionSource(domain, 'canonicalMoveName'),
   functionSource(domain, 'generateWeekPlan'),
   constSource(domain, 'BODY_PART_RULES'),
   functionSource(domain, 'exerciseBodyPart'),
@@ -1606,11 +1607,13 @@ check('§7-2 生成的周计划含可记录的跑步有氧日', mixed.days.some(
 check('§7-2 生成的周计划不含偏门花哨动作', mixed.days.every(day => day.exercises.every(item => !/(Y字侧平举|借力推|早安)/.test(item.name))), mixed.days.flatMap(day => day.exercises.map(item => item.name)).join(','));
 const beneficialRe = /保加利亚分腿蹲|面拉|直臂下压|高脚杯深蹲|仰卧臂屈伸/;
 check('§7-2 不常练但收益明显的动作每天最多 1 个（用户常练的不受限）', mixed.days.every(day => day.exercises.filter(item => beneficialRe.test(item.name) && !lastByExercise[item.name]).length <= 1), mixed.days.map(day => day.exercises.filter(item => beneficialRe.test(item.name)).map(item => item.name).join('/')).join(' | '));
-const likedPlan = run({split: 'ppl', gear: 'mixed', minutes: 45, likedMoves: ['哑铃卧推'], avoidMoves: ['硬拉'], frequentMoves: ['器械划船']});
+const likedPlan = run({split: 'ppl', gear: 'mixed', minutes: 45, likedMoves: ['哑铃卧推'], avoidMoves: ['硬拉']});
 const likedNames = likedPlan.days.flatMap(day => day.exercises.map(item => item.name));
 check('§7-2 常练/喜欢动作进入周计划并优先安排', likedNames.includes('哑铃卧推'), likedNames.join(','));
 check('§7-2 不想练动作不主动安排，同部位其他动作仍正常', !likedNames.some(name => /硬拉/.test(name)) && likedNames.includes('深蹲'), likedNames.join(','));
-check('§7-2 近期常练动作同样获得优先级', likedNames.includes('器械划船'), likedNames.join(','));
+const frequentPlan = run({split: 'ppl', gear: 'mixed', minutes: 45, frequentMoves: ['高位下拉']});
+const frequentNames = frequentPlan.days.flatMap(day => day.exercises.map(item => item.name));
+check('§7-2 近期常练动作同样获得优先级', frequentNames.includes('高位下拉'), frequentNames.join(','));
 check('§7-2 动作偏好写入计划依据和 applied', Array.isArray(likedPlan.applied.likedMoves) && likedPlan.applied.likedMoves.includes('哑铃卧推') && likedPlan.applied.avoidMoves.includes('硬拉') && likedPlan.reasons.some(row => row.id === 'move-liked') && likedPlan.reasons.some(row => row.id === 'move-avoid'), JSON.stringify(likedPlan.applied));
 
 // --- §7-3 总组数不超过时长预算 ---------------------------------------------------------------
