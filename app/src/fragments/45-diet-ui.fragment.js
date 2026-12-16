@@ -4,6 +4,9 @@
  *领域计算在 42-diet-domain。
  */
 
+  // 未确认草稿的写回队列：输入后短延迟落盘，丢弃/保存成功时取消待写，避免旧预览反盖新状态。
+  let draftPersistTimer = 0, draftPersistVersion = 0, draftWriteChain = Promise.resolve();
+
   /**
    * Exact local-food pre-pass. Only consumes lines that name a USDA-backed entry and an explicit
    * gram/kg amount; any unknown item returns null so the existing AI/local fallback still owns it.
@@ -89,7 +92,7 @@
       oilGrams:number(data.oilGrams) ?? 0,uncertaintyPercent:number(data.uncertaintyPercent) ?? 15,
       ...photoMeta(form.photo), mealTime:suggested.mealTime, mealTimeSource:suggested.mealTimeSource};
     renderPreview(view, false);
-    saveToDraftBox(view);
+    saveToDraftBox();
   }
   /** Renders a stored or fresh estimate preview; a restored draft is labelled as such. */
   function renderPreview(view, restored) {
@@ -98,7 +101,10 @@
     if (!view?.id || !Array.isArray(view.items) || !view.items.length) throw new Error('这份草稿不完整，请重新估算。');
     const mealTime = clockPattern.test(String(view.mealTime||'')) ? view.mealTime : nowClock();
     const source = ['photo','text','now','manual','typical'].includes(view.mealTimeSource) ? view.mealTimeSource : 'now';
-    draft={id:view.id,editingId:view.editingId || '',date:view.date,mealType:view.mealType,source:view.source,mealTime,mealTimeSource:source,...photoMeta(view)};
+    if (restored && Object.prototype.hasOwnProperty.call(OIL_LEVELS, view.oilLevel)) estimateOilLevel = view.oilLevel;
+    const shownOilLevel = Object.prototype.hasOwnProperty.call(OIL_LEVELS, view.oilLevel) ? view.oilLevel : estimateOilLevel;
+    draft={id:view.id,editingId:view.editingId || '',date:view.date,mealType:view.mealType,source:view.source,mealTime,mealTimeSource:source,...photoMeta(view),
+      confidence:view.confidence, localFoodModel:view.localFoodModel===true, notes:Array.isArray(view.notes)?view.notes:[], oilLevel:shownOilLevel};
     $('#estimate-date').value=draft.date; $('#estimate-meal-type').value=draft.mealType;
     $('#estimate-meal-time').value=mealTime;
     $('#estimate-meal-time-note').textContent=mealTimeNote(draft);
@@ -114,8 +120,10 @@
     };
     // Each row keeps its original estimate as a ratio baseline, so repeated gram edits never accumulate rounding drift.
     // Editing a saved meal keeps its stored nutrition: applying oil again would double-count it.
-    const oiledItems = view.editingId ? estimateRawItems : applyOilToItems(estimateRawItems, estimateOilLevel);
-    $('#estimate-items').innerHTML=oiledItems.map(item => `<div class="estimate-item" data-base-grams="${Number(item.grams)}" data-oil="${Number(item.oilGrams)||0}" data-method="${esc(item.oilMethod||item.method||'')}"${item.oilIncluded===true?' data-oil-included="1"':''}><div class="estimate-item-head"><label>食物名称<input data-item-field="name" value="${esc(item.name)}" maxlength="120" required></label><div class="estimate-item-actions"><button type="button" class="recalc-item" title="按克重和每 100g 数据重算" aria-label="按克重重算${esc(item.name)}"><span class="inline-icon" aria-hidden="true"><img src="./icon-refresh.svg" alt="" width="17" height="17"></span></button><button type="button" class="remove-item" title="移除这项" aria-label="移除${esc(item.name)}">×</button></div></div>${modelNote(item)}${number(item.oilGrams)>0?`<p class="fine-print estimate-item-oil">${esc(item.oilMethod||item.method||'按克重')} · 用油 ${fmt(item.oilGrams,0)} g，已含在热量与脂肪里。</p>`:''}<div class="form-grid">${fields.map(([key,label]) => `<label>${label}<input data-item-field="${key}" type="number" value="${Number(item[key])}" ${key === 'grams' ? '' : `data-base-value="${Number(item[key])}"`} min="0" max="20000" step="0.01" required></label>`).join('')}</div></div>`).join('');
+    // 新估算才套初始油档；新草稿/已保存餐的 items 已是有效值，恢复时原样显示，不再按当前全局油档重算。
+    const effectiveSnapshot = !!view.editingId || view.snapshotVersion === 2;
+    const oiledItems = effectiveSnapshot ? estimateRawItems.map(item => ({...item})) : applyOilToItems(estimateRawItems, estimateOilLevel);
+    $('#estimate-items').innerHTML=oiledItems.map(item => `<div class="estimate-item" data-base-grams="${Number(item.grams)}" data-oil="${Number(item.oilGrams)||0}" data-method="${esc(item.oilMethod||item.method||'')}"${item.oilIncluded===true?' data-oil-included="1"':''}${item.oilManaged===true?' data-oil-managed="1"':''}><div class="estimate-item-head"><label>食物名称<input data-item-field="name" value="${esc(item.name)}" maxlength="120" required></label><div class="estimate-item-actions"><button type="button" class="recalc-item" title="按克重和每 100g 数据重算" aria-label="按克重重算${esc(item.name)}"><span class="inline-icon" aria-hidden="true"><img src="./icon-refresh.svg" alt="" width="17" height="17"></span></button><button type="button" class="remove-item" title="移除这项" aria-label="移除${esc(item.name)}">×</button></div></div>${modelNote(item)}${number(item.oilGrams)>0?`<p class="fine-print estimate-item-oil">${esc(item.oilMethod||item.method||'按克重')} · 用油 ${fmt(item.oilGrams,0)} g，已含在热量与脂肪里。</p>`:''}<div class="form-grid">${fields.map(([key,label]) => `<label>${label}<input data-item-field="${key}" type="number" value="${Number(item[key])}" ${key === 'grams' ? '' : `data-base-value="${Number(item[key])}"`} min="0" max="20000" step="0.01" required></label>`).join('')}</div></div>`).join('');
     $('#estimate-source').textContent=view.editingId?'编辑已保存餐食':`${view.source==='api'?'外部模型':view.localFoodModel?'本地食品库':'本地估算'} · ${view.confidence==='medium'?'中等':'低'}置信度${restored?' · 已恢复未确认草稿':''}`;
     const uncertainty=number(view.uncertaintyPercent) ?? 15;
     draft.uncertaintyPercent=uncertainty; draft.oilGrams=number(view.oilGrams) ?? 0;
@@ -123,7 +131,7 @@
     const itemsOil=(oiledItems||[]).reduce((sum,item)=>sum+(number(item.oilGrams)||0),0);
     // 区间与下方「合计」必须同源：旧格式餐的油挂在整餐层，items 相加不含油，
     // 用 totalsFor(items) 会让同一张卡出现「区间 871 / 合计 1141」两个数。
-    const totalCalories=estimateTotals(oiledItems).calories;
+    const totalCalories=estimateTotals(oiledItems, number(view.oilGrams) ?? 0).calories;
     const interval=`估算区间：约 ${fmt(totalCalories*(1-uncertainty/100),0)}–${fmt(totalCalories*(1+uncertainty/100),0)} kcal（±${fmt(uncertainty,0)}%）`;
     const oilNote=itemsOil>0
       ? `用油按菜式与克重估算：共 ${fmt(itemsOil,0)} g（约 ${fmt(itemsOil*9,0)} kcal），已含在各菜的热量与脂肪里；整餐可调「少 / 一般 / 多」`
@@ -159,14 +167,11 @@
     const ratioTo = OIL_LEVELS[level].ratio;
     $$('.estimate-item').forEach((row, index) => {
       const raw = estimateRawItems[index] || {};
+      // 只调由油档规则加进去的那部分；包装食品、菜品自带油与旧记录没有这个标记，原样保留。
+      if (row.dataset.oilManaged !== '1') return;
       const gramsField = $('[data-item-field="grams"]', row);
       const grams = number(gramsField && gramsField.value) ?? number(raw.grams);
-      const nameField = $('[data-item-field="name"]', row);
-      if (isPackagedFood({...raw, name: (nameField && nameField.value) || raw.name})) return;
-      // A saved/mixed dish already carries its own oil; changing the meal-level level would
-      // subtract oil that is not independently represented in the row.
-      if (raw.oilIncluded === true) return;
-      const base = oilRuleFor(raw.method, grams);
+      const base = oilRuleFor(raw.method || row.dataset.method, grams);
       if (!(base > 0)) return;
       const oldOil = Math.max(0, number(row.dataset.oil) ?? number(raw.oilGrams) ?? 0);
       const newOil = Math.round(base * ratioTo * 10) / 10;
@@ -176,12 +181,17 @@
       if (cal) cal.value = adjusted.calories;
       if (fat) fat.value = adjusted.fat;
       row.dataset.oil = String(newOil);
+      // 油档改的是「当前这一行」的基准：之后改克重从新基准等比缩放，否则会拿回初始油档的旧油量。
+      row.dataset.baseGrams = String(grams);
+      nutritionKeys.forEach(key => {const field = $(`[data-item-field="${key}"]`, row); if (field) field.dataset.baseValue = number(field.value);});
       const oilLabel = $('.estimate-item-oil', row);
       if (oilLabel) oilLabel.textContent = `${row.dataset.method || '按克重'} · 用油 ${fmt(newOil,0)} g，已含在热量与脂肪里。`;
     });
     estimateOilLevel = level;
+    if (draft) draft.oilLevel = level;
     renderOilLevel();
     updatePreviewTotals();
+    scheduleDraftPersist();
   }
   function renderOilLevel() {
     const box = $('#estimate-oil-level');
@@ -220,7 +230,8 @@
     const button=$('#confirm-estimate'),message=$('#preview-feedback');
     try {
       const items=readItems(true),name=$('#estimate-name').value.trim(); if(!name || !$('#estimate-name').reportValidity()) {if(!name) markFieldInvalid($('#estimate-name'), '请填写餐食名称。'); throw new Error('请填写餐食名称。');}
-      const totals=estimateTotals(items);if(Object.values(totals).some(value=>value===null || !Number.isFinite(value))) throw new Error('请填写全部营养数值。');
+      const snapshot=mealSnapshot(items, number(draft.oilGrams) ?? 0), totals=snapshot.totals;
+      if(Object.values(totals).some(value=>value===null || !Number.isFinite(value))) throw new Error('请填写全部营养数值。');
       const date=$('#estimate-date').value, mealType=$('#estimate-meal-type').value, mealTime=$('#estimate-meal-time').value;
       if(!validDate(date) || !$('#estimate-date').reportValidity()) {if(!validDate(date)) markFieldInvalid($('#estimate-date'), '请核对有效的饮食日期。'); throw new Error('请核对有效的饮食日期。');}
       if(!clockPattern.test(mealTime) || !$('#estimate-meal-time').reportValidity()) {if(!clockPattern.test(mealTime)) markFieldInvalid($('#estimate-meal-time'), '请填写有效的进餐时间（HH:mm）。'); throw new Error('请填写有效的进餐时间（HH:mm）。');}
@@ -230,29 +241,34 @@
       const editing = draft.editingId ? (state.meals || []).find(row => row && String(row.id) === String(draft.editingId)) : null;
       if (draft.editingId && !editing) throw new Error('原餐食记录已不存在，请重新打开这条记录。');
       const wasEditing = !!editing;
+      draft.oilGrams=snapshot.oilGrams;
       const values = {date:draft.date,mealType:draft.mealType,mealTime:draft.mealTime,name,source:draft.source,...photoMeta(draft),items,...totals,totals,
-        // The oil amount the estimate already counted stays on the record, so the numbers remain explainable.
-        ...(number(draft.oilGrams)>0?{oilGrams:number(draft.oilGrams),oilIncluded:true}:{}),
+        // 顶层油量与明细同源：调过油档后记录卡、当日汇总与趋势都读同一个数。
+        ...(snapshot.oilGrams>0?{oilGrams:snapshot.oilGrams,oilIncluded:true}:{}),
         ...(number(draft.uncertaintyPercent)!==null?{uncertaintyPercent:number(draft.uncertaintyPercent)}:{})};
       savingDraft=true;button.disabled=true;$('#cancel-estimate').disabled=true;feedback(message,wasEditing?'正在更新已保存餐食…':'正在保存确认后的餐食…');
       if (editing) await api('/api/meals',{...editing,id:editing.id,...values});
       else await api('/api/meals',{estimateId:draft.id,...values});
       // Keep draftId on failures so native idempotency prevents duplicate confirmations.
-      const savedDate=draft.date; activeDate=savedDate; $('#active-date').value=savedDate; syncActiveDateLabel();
-       draft=null;$('#estimate-preview').hidden=true;$('#estimate-form').reset();setDefaultDates();clearImage();feedback($('#estimate-feedback'),wasEditing?`餐食已更新到 ${savedDate}。`:`餐食已确认保存到 ${savedDate}，已切换到该日汇总。`);
-      try {await loadState({quiet:true});} catch {feedback($('#estimate-feedback'),'已保存，但刷新失败。请重新加载检查记录，不要再次估算保存。',true);}
-      if (window.QH && QH.bus && QH.EVENTS) QH.bus.emit(QH.EVENTS.DIET_SAVED, {date: savedDate});
+      const savedDate=draft.date;
+      cancelDraftPersistence();
+      draft=null;$('#estimate-preview').hidden=true;$('#estimate-form').reset();setDefaultDates();clearImage();feedback($('#estimate-feedback'),wasEditing?`餐食已更新到 ${savedDate}。`:`餐食已确认保存到 ${savedDate}，已切换到该日汇总。`);
+      try {await syncAfterMealSaved(savedDate);} catch {feedback($('#estimate-feedback'),'已保存，但刷新失败。请重新加载检查记录，不要再次估算保存。',true);}
       loadDrafts().catch(() => {});
     } catch(error) {feedback(message,error.message,true);} finally {savingDraft=false;button.disabled=false;$('#cancel-estimate').disabled=false;}
   }
-  function discardDraft() {if(savingDraft) return;const id=draft?.id, editing=!!draft?.editingId;draft=null;$('#estimate-preview').hidden=true;$('#estimate-items').replaceChildren();if(!editing)dropDraft(id);}
+  function discardDraft() {if(savingDraft) return;const id=draft?.id, editing=!!draft?.editingId;cancelDraftPersistence();draft=null;$('#estimate-preview').hidden=true;$('#estimate-items').replaceChildren();if(!editing)dropDraft(id);}
   function readItems(validate=false) {
     const rows=$$('.estimate-item'); if(!rows.length) {if(validate) throw new Error('请至少保留一项食物。');return [];}
-    return rows.map(row => {const item={};$$('[data-item-field]',row).forEach(input=>{if(validate && !input.reportValidity()) throw new Error('请补全食物名称并填写有效的非负数值。');item[input.dataset.itemField]=input.dataset.itemField==='name'?input.value.trim():number(input.value);});const oil=number(row.dataset.oil);if(oil>0)item.oilGrams=oil;const method=String(row.dataset.method||'').trim().slice(0,8);if(method){item.method=method;item.oilMethod=method;}if(row.dataset.oilIncluded==='1'||oil>0)item.oilIncluded=true;if(validate && !item.name) {markFieldInvalid($('[data-item-field="name"]', row), '请填写食物名称。'); throw new Error('请填写食物名称。');}return item;});
+    return rows.map((row,index) => {const item={...(estimateRawItems[index]||{})};$$('[data-item-field]',row).forEach(input=>{if(validate && !input.reportValidity()) throw new Error('请补全食物名称并填写有效的非负数值。');item[input.dataset.itemField]=input.dataset.itemField==='name'?input.value.trim():number(input.value);});const oil=number(row.dataset.oil);if(oil>0)item.oilGrams=oil;else delete item.oilGrams;const method=String(row.dataset.method||'').trim().slice(0,8);if(method){item.method=method;item.oilMethod=method;}if(row.dataset.oilIncluded==='1'||oil>0)item.oilIncluded=true;else delete item.oilIncluded;if(row.dataset.oilManaged==='1')item.oilManaged=true;else delete item.oilManaged;if(validate && !item.name) {markFieldInvalid($('[data-item-field="name"]', row), '请填写食物名称。'); throw new Error('请填写食物名称。');}return item;});
+  }
+  function previewSnapshot(validate = false) {
+    const snap=mealSnapshot(readItems(validate), number(draft?.oilGrams) ?? 0);
+    if(draft){draft.oilGrams=snap.oilGrams;draft.items=snap.items;}
+    return snap;
   }
   function updatePreviewTotals() {
-    const items=readItems();
-    const totals=estimateTotals(items);
+    const snap=previewSnapshot(), totals=snap.totals;
     $('#estimate-totals').textContent=`合计：${fmt(totals.calories)} kcal · 蛋白质 ${fmt(totals.protein)}g · 脂肪 ${fmt(totals.fat)}g · 碳水 ${fmt(totals.carbs)}g`;
     const intervalNode=$('#estimate-interval');
     if(intervalNode){
@@ -261,8 +277,10 @@
     }
     const oilNode=$('#estimate-oil-note');
     if(oilNode){
-      const oil=items.reduce((sum,item)=>sum+(number(item.oilGrams)||0),0);
-      if(oil>0) oilNode.textContent=`用油按菜式与克重估算：共 ${fmt(oil,0)} g（约 ${fmt(oil*9,0)} kcal），已含在各菜的热量与脂肪里；整餐可调「少 / 一般 / 多」`;
+      const oil=snap.oilGrams, perItem=snap.items.some(item=>(number(item.oilGrams)||0)>0);
+      if(oil>0 && perItem) oilNode.textContent=`用油按菜式与克重估算：共 ${fmt(oil,0)} g（约 ${fmt(oil*9,0)} kcal），已含在各菜的热量与脂肪里；整餐可调「少 / 一般 / 多」`;
+      else if(oil>0) oilNode.textContent=`已计入烹调用油 ${fmt(oil,0)} g（约 ${fmt(oil*9,0)} kcal）`;
+      else oilNode.textContent='这几道菜按清蒸/白灼/生食这类方式算，不计烹调用油；如果实际有油，把「整餐用油」调到一般或多';
     }
   }
   async function loadDrafts() {
@@ -287,15 +305,64 @@
         + `<button type="button" class="text-button danger-text" data-draft-drop="${esc(row.id)}" aria-label="丢弃这份估算草稿">丢弃</button></div></div>`;
     }).join('');
   }
-  async function saveToDraftBox(view) {
-    const stored = {id:view.id,date:view.date,mealType:view.mealType,source:view.source,confidence:view.confidence,
-      notes:view.notes,items:view.items,name:view.name,mealTime:view.mealTime,mealTimeSource:view.mealTimeSource,...photoMeta(view)};
-    try {await api('/api/drafts',{draft:stored}); await loadDrafts();} catch {/* the preview still works without the draft box */}
+  function syncDraftMetaFromForm() {
+    if(!draft) return;
+    const date=$('#estimate-date')?.value; if(validDate(date)) draft.date=date;
+    const mealType=$('#estimate-meal-type')?.value; if(mealType) draft.mealType=mealType;
+    const mealTime=$('#estimate-meal-time')?.value; if(clockPattern.test(mealTime)) draft.mealTime=mealTime;
+    const name=$('#estimate-name')?.value; if(name!==undefined) draft.name=String(name).trim();
+  }
+  function draftStorageSnapshot() {
+    if(!draft || draft.editingId) return null;
+    syncDraftMetaFromForm();
+    const snap=previewSnapshot();
+    return {id:draft.id,date:draft.date,mealType:draft.mealType,source:draft.source,confidence:draft.confidence,
+      localFoodModel:draft.localFoodModel===true, notes:Array.isArray(draft.notes)?draft.notes:[], items:snap.items,
+      name:draft.name||'',mealTime:draft.mealTime,mealTimeSource:draft.mealTimeSource,oilGrams:snap.oilGrams,
+      uncertaintyPercent:number(draft.uncertaintyPercent),oilLevel:draft.oilLevel||estimateOilLevel,snapshotVersion:2,...photoMeta(draft)};
+  }
+  function saveToDraftBox() {
+    const stored=draftStorageSnapshot();
+    if(!stored) return Promise.resolve();
+    const version=++draftPersistVersion;
+    draftWriteChain=draftWriteChain.catch(()=>{}).then(async()=>{
+      if(version!==draftPersistVersion) return;
+      try {await api('/api/drafts',{draft:stored}); if(version===draftPersistVersion) await loadDrafts();} catch {/* the preview still works without the draft box */}
+    });
+    return draftWriteChain;
+  }
+  function scheduleDraftPersist() {
+    if(!draft || draft.editingId) return;
+    if(draftPersistTimer) clearTimeout(draftPersistTimer);
+    draftPersistTimer=setTimeout(()=>{draftPersistTimer=0;if(draft && !draft.editingId) saveToDraftBox();},350);
+  }
+  function flushDraftPersist() {
+    if(!draft || draft.editingId) return;
+    if(draftPersistTimer){clearTimeout(draftPersistTimer);draftPersistTimer=0;}
+    saveToDraftBox();
+  }
+  function cancelDraftPersistence() {
+    if(draftPersistTimer){clearTimeout(draftPersistTimer);draftPersistTimer=0;}
+    draftPersistVersion+=1;
   }
   async function dropDraft(id) {
     if (!id) return;
-    try {await api(`/api/drafts/${encodeURIComponent(id)}`,undefined,'DELETE');} catch {}
-    await loadDrafts();
+    const version=++draftPersistVersion;
+    draftWriteChain=draftWriteChain.catch(()=>{}).then(async()=>{
+      try {await api(`/api/drafts/${encodeURIComponent(id)}`,undefined,'DELETE');} catch {}
+      if(version===draftPersistVersion) await loadDrafts();
+    });
+    await draftWriteChain;
+  }
+  function adoptSavedMealDate(savedDate) {
+    activeDate=savedDate;
+    const input=$('#active-date'); if(input) input.value=savedDate;
+    if(typeof syncActiveDateLabel==='function') syncActiveDateLabel();
+  }
+  async function syncAfterMealSaved(savedDate) {
+    adoptSavedMealDate(savedDate);
+    await loadState({quiet:true});
+    if (window.QH && QH.bus && QH.EVENTS) QH.bus.emit(QH.EVENTS.DIET_SAVED, {date: savedDate});
   }
   /** Meal drafts only hand the sentence to the existing estimate form; no record is written. */
   function openMealDraft(draft) {
@@ -428,20 +495,19 @@
     if (!source) {feedback.textContent = '请选择要复制的餐食。'; return;}
     const factor = number($('#quick-record-scale').value);
     if (factor === null || factor < .1 || factor > 10) {feedback.textContent = '份量比例要在 0.1 到 10 之间。'; return;}
-    const scale = value => value === null || value === undefined ? null : Math.round(Number(value) * factor * 100) / 100;
-    const items = Array.isArray(source.items) ? source.items.map(item => ({...item, grams:scale(item.grams), calories:scale(item.calories), protein:scale(item.protein), fat:scale(item.fat), carbs:scale(item.carbs)})) : [];
-    const totals = Object.fromEntries(['calories','protein','fat','carbs'].map(key => [key, scale(source[key] ?? source.totals?.[key])]));
     // 名称不再补「（快速记录）」：餐食行本来就有「复制」标签，补了会随复制层层叠加。
     const name = $('#quick-record-text').value.trim() || stripQuickTag(source.name) || '未命名餐食';
+    const quickTime = clockPattern.test($('#quick-record-time').value) ? $('#quick-record-time').value : nowClock();
+    const savedDate=$('#quick-record-date').value;
+    const payload=buildPortionedMeal(source,factor,{date:savedDate,mealType:quickRecordType,mealTime:quickTime,mealTimeSource:'manual',name,source:'quick-copy'});
+    if(!payload){feedback.textContent='份量比例要在 0.1 到 10 之间。';return;}
     const button = $('button[type="submit"]', event.currentTarget);
     button.disabled = true;
     try {
-      const quickTime = clockPattern.test($('#quick-record-time').value) ? $('#quick-record-time').value : nowClock();
-      const savedDate=$('#quick-record-date').value;
-      await api('/api/meals', {date:$('#quick-record-date').value, mealType:quickRecordType, mealTime:quickTime, mealTimeSource:'manual', name, source:'quick-copy', items, ...totals, totals});
+      await api('/api/meals', payload);
       closeQuickRecord();
-      await loadState({quiet:true});
-      if (window.QH && QH.bus && QH.EVENTS) QH.bus.emit(QH.EVENTS.DIET_SAVED, {date: savedDate});
+      try {await syncAfterMealSaved(savedDate);}
+      catch {notice('快速记录已保存，但刷新失败。请重新加载检查记录，不要再次保存。', true);return;}
       notice('快速记录已保存。');
     } catch (error) {feedback.textContent = error.message;}
     finally {button.disabled = false;}
@@ -512,6 +578,7 @@
       const source = ({manual:'手动',local:'本地估算',api:'模型估算','quick-copy':'复制','import':'导入'})[meal.source] || '';
       const itemCount = Array.isArray(meal.items) ? meal.items.length : 0;
       const photo = meal.photoTakenAt ? '有照片' : '';
+      const oil = oilLabel(meal);
       const metaBits = [type, showDate ? esc(meal.date) : '', clock, source ? esc(source) : '', photo].filter(Boolean);
       return `<div class="meal-row list-row meal-entry" role="listitem" data-long-press="meal:${esc(meal.id ?? '')}"><div class="row-body meal-entry-body">`
         + `<div class="meal-entry-top"><div class="meal-entry-main"><div class="row-head meal-entry-title"><strong>${esc(stripQuickTag(meal.name) || '未命名餐食')}</strong>`
@@ -520,8 +587,11 @@
         + `<span class="row-kcal">${fmt(meal.calories,0)} <small>kcal</small></span></div>`
         + `<div class="meal-entry-facts"><div class="meal-numbers" aria-label="营养数值"><span><small>蛋白</small><b>${fmt(meal.protein)} g</b></span><span><small>脂肪</small><b>${fmt(meal.fat)} g</b></span><span><small>碳水</small><b>${fmt(meal.carbs)} g</b></span></div>`
         + `${meal.id !== undefined ? `<span class="row-actions"><button type="button" class="icon-button row-edit" data-edit-meal="${esc(meal.id)}" aria-label="编辑${esc(meal.name || '餐食')}">${uiIcon('edit')}</button><button type="button" class="icon-button danger row-delete" data-delete-meal="${esc(meal.id)}" aria-label="删除${esc(meal.name || '餐食')}" title="删除这条餐食"><span class="inline-icon" aria-hidden="true">${SVG_ICONS['icon-trash.svg']}</span></button></span>` : ''}</div>`
-        + `${itemCount ? `<div class="meal-items-wrap"><button type="button" class="meal-items-toggle" data-meal-items="${esc(meal.id ?? '')}" data-meal-count="${itemCount}" aria-expanded="false">共 ${itemCount} 项 · 查看每项热量</button><div class="meal-items" hidden>${[...meal.items].sort((a, b) => (number(b.calories) ?? 0) - (number(a.calories) ?? 0)).map(item => `<div class="meal-item"><span>${esc(item.name || '未命名')}</span><b>${number(item.grams) !== null ? `${fmt(item.grams, 0)} g · ` : ''}${fmt(number(item.calories) ?? 0, 0)} kcal</b></div>`).join('')}</div></div>` : ''}`
-        + `${oilLabel(meal) ? `<div class="row-meta">${oilLabel(meal)}</div>` : ''}</div></div>`;
+        + `${itemCount || oil ? `<div class="meal-items-wrap meal-entry-more">`
+          + `${itemCount ? `<button type="button" class="meal-items-toggle" data-meal-items="${esc(meal.id ?? '')}" data-meal-count="${itemCount}" aria-expanded="false">共 ${itemCount} 项 · 查看每项热量</button>` : ''}`
+          + `${oil ? `<span class="meal-entry-oil">${oil}</span>` : ''}`
+          + `${itemCount ? `<div class="meal-items" hidden>${[...meal.items].sort((a, b) => (number(b.calories) ?? 0) - (number(a.calories) ?? 0)).map(item => `<div class="meal-item"><span>${esc(item.name || '未命名')}</span><b>${number(item.grams) !== null ? `${fmt(item.grams, 0)} g · ` : ''}${fmt(number(item.calories) ?? 0, 0)} kcal</b></div>`).join('')}</div>` : ''}`
+          + `</div>` : ''}</div></div>`;
     }).join('');
   }
   /**
@@ -859,7 +929,19 @@
     estimateRetry.textContent='重试估算';estimateRetry.hidden=true;
     $('#estimate-feedback').after(estimateRetry);
     estimateRetry.addEventListener('click',()=>$('#estimate-form').requestSubmit());
-    $('#estimate-form').addEventListener('input',()=>{estimateRetry.hidden=true;});
+    $('#estimate-form').addEventListener('input',event=>{
+      estimateRetry.hidden=true;
+      if(!draft || draft.editingId || !event.target.closest('#estimate-preview') || event.target.closest('#estimate-items')) return;
+      updatePreviewTotals();
+      scheduleDraftPersist();
+    });
+    $('#estimate-form').addEventListener('change',event=>{
+      if(!draft || draft.editingId || !event.target.closest('#estimate-preview')) return;
+      updatePreviewTotals();
+      scheduleDraftPersist();
+    });
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden') flushDraftPersist();});
+    window.addEventListener('pagehide',flushDraftPersist);
     $('#estimate-form').addEventListener('submit',async event=>{
       event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),message=$('#estimate-feedback');if(estimateBusy || savingDraft || !form.reportValidity())return;
       if(imageBusy){feedback(message,'图片仍在压缩，请稍等。',true);return;}
@@ -952,6 +1034,7 @@
       const input=event.target.closest('[data-item-field]');if(!input)return;
       if(input.dataset.itemField==='grams'){const grams=number(input.value);if(grams>0)scaleEstimateItem(input.closest('.estimate-item'),grams);}
       updatePreviewTotals();
+      scheduleDraftPersist();
     });
     $('#estimate-oil-level')?.addEventListener('click', event => {
       const button = event.target.closest('[data-oil-level]');
@@ -963,7 +1046,7 @@
       const recalc=event.target.closest('.recalc-item');
       if(recalc && !savingDraft){openItemRecalc(recalc.closest('.estimate-item'));return;}
       const button=event.target.closest('.remove-item');
-      if(button && !savingDraft){button.closest('.estimate-item').remove();updatePreviewTotals();}
+      if(button && !savingDraft){const holder=button.closest('.estimate-item');const index=$$('.estimate-item').indexOf(holder);holder.remove();if(index>=0)estimateRawItems.splice(index,1);updatePreviewTotals();scheduleDraftPersist();}
     });
     $('#item-recalc-cancel').addEventListener('click',closeItemRecalc);
     $('#item-recalc-dialog').addEventListener('click',event=>{if(event.target.id==='item-recalc-dialog')closeItemRecalc();});
@@ -983,10 +1066,15 @@
       $('[data-item-field="name"]',row).value=name;
       $('[data-item-field="grams"]',row).value=grams;
       const apply=values=>{
-        for(const key of nutritionKeys){$(`[data-item-field="${key}"]`,row).value=values[key];}
+        const next={...values};
+        // 重算只替换食材本身的营养；本应用按油档加过的油仍要留在热量与脂肪里，保持同一份合计。
+        const managedOil=row.dataset.oilManaged==='1'?(number(row.dataset.oil)||0):0;
+        if(managedOil>0){next.calories=Math.round((number(next.calories)||0)+managedOil*9);next.fat=Math.round(((number(next.fat)||0)+managedOil)*10)/10;}
+        for(const key of nutritionKeys){$(`[data-item-field="${key}"]`,row).value=next[key];}
         row.dataset.baseGrams=grams;
         for(const key of nutritionKeys){const input=$(`[data-item-field="${key}"]`,row);input.dataset.baseValue=number(input.value);}
         updatePreviewTotals();
+        scheduleDraftPersist();
       };
       if(filled.length===nutritionKeys.length){
         apply(Object.fromEntries(nutritionKeys.map(key=>[key,nutritionPrecision(per100[key]*grams/100)])));
@@ -1040,6 +1128,7 @@
             // 没匹配到本地库：营养与油都原样保留，不重算也不清零。
             next.oilGrams = previousOil;
             if (wasOilIncluded) next.oilIncluded = true; else delete next.oilIncluded;
+            if (row.dataset.oilManaged === '1') next.oilManaged = true;
             delete next.oilMethod;
           } else if (item.model.includesOil === true) {
             // 混合菜基准里已经含了烹调油：保持「已含油」，不重复加。
@@ -1074,6 +1163,7 @@
           row.dataset.method = method;
           row.dataset.oil = String(number(next.oilGrams) || 0);
           if (next.oilIncluded === true) row.dataset.oilIncluded = '1'; else delete row.dataset.oilIncluded;
+          if (next.oilManaged === true) row.dataset.oilManaged = '1'; else delete row.dataset.oilManaged;
           // The fine-print oil line must follow what the model recalculation actually did:
           // a mixed dish keeps its base oil included (no extra grams), never the old "用油 N g".
           const oilLine = $('.estimate-item-oil', row);
@@ -1099,7 +1189,7 @@
           ? `已按当前用油档位补回烹调用油 ${fmt(restoredOil,0)} g（已含在热量与脂肪里）。`
           : keptMethod > 0 ? '已保留每行的烹饪方式；这些做法不计或已含烹调油。' : '';
         $('#estimate-notes').innerHTML = '<li id="estimate-interval"></li>' + `<li id="estimate-oil-note">${esc(oilNote)}</li>` + data.notes.map(note=>`<li>${esc(note)}</li>`).join('');
-        updatePreviewTotals(); feedback($('#preview-feedback'),'已按本地模型校核。菜品配方、油量和图片估计克重仍需人工确认。');
+        updatePreviewTotals(); scheduleDraftPersist(); feedback($('#preview-feedback'),'已按本地模型校核。菜品配方、油量和图片估计克重仍需人工确认。');
       } catch(error){feedback($('#preview-feedback'),error.message,true);}
     });
   }

@@ -15,6 +15,8 @@
     const input = voiceInputFor(target), value = String(text || '').trim();
     if (!input || !value) return false;
     input.value = input.value.trim() ? `${input.value.trim()}、${value}` : value;
+    // 语音回填与手输走同一条事件：表单的重试状态、草稿回填等监听都读到最新值。
+    input.dispatchEvent(new Event('input', {bubbles: true}));
     input.focus();
     return true;
   }

@@ -344,18 +344,23 @@
   });
   // 2026-11-22：睡眠从「今天两样」迁回这一行——步数/饮水/睡眠同属日常习惯，一次保存。
   $('#habit-form').addEventListener('submit',event=>{event.preventDefault();submitForm(event.currentTarget,'/api/habits',form=>{const {values,cleared}=readRecordedForm(form,['steps','water','sleep']);const date=form.elements.date.value;const row=habitRowFor(date);const explicit=$$('[data-clear-field][data-cleared="1"]',form).map(button=>button.dataset.clearField);if(!Object.keys(values).length && !explicit.some(key=>row && number(row[key])!==null)) throw new Error('请至少填写一项日常习惯。');return {...withClearedRecord(row,values,cleared),date};});});
-  // 组间休息从卡片底部的工具行挪到「训练动作视野内」：固定小药丸，上下滚动都看得见，
-  // 键盘弹起时也随布局视口上移；只有训练日志在视野里或计时进行中才出现（2026-11-17）。
-  let restTick = 0, restEnd = 0, restExercisesInView = false, restActionsInView = false, restDockWired = false;
-  // 「哪一组在等」比「还剩几秒」更难看清：药丸在屏幕边上，用户不知道是第几组。
-  // 所以在勾完的那一组下面挂一根 2px 的线，随休息走完而收干；线负责归属，药丸负责控制（2026-11-22）。
+  // 组间休息只长在勾完的那张动作卡里：进度线 + 行内倒计时。滚出视野不再由悬浮药丸接管，
+  // 因为任何 fixed 浮层都会在键盘弹起或滚动到下一组时盖住输入框和操作按钮（2026-12-16 P0）。
+  // 离开视野后计时仍按绝对时间运行，到点照常响铃/振动；点行内倒计时可取消。
+  let restTick = 0, restEnd = 0;
   let restLine = null;
   function clearRestLine() {
     if (restLine) { restLine.remove(); restLine = null; }
   }
+  function stopRestTimer() {
+    if (restTick) { clearInterval(restTick); restTick = 0; }
+    restEnd = 0;
+    restWasRunning = false;
+    clearRestLine();
+  }
   /**
-   * 组间休息就长在那一组上：一条走完的线 + 就地倒计时（2026-11-22 第三轮）。
-   * 点倒计时即取消；线滚出视野后由底部药丸接手，两处同一份 restEnd。
+   * 组间休息就长在那一组上：一条走完的线 + 就地倒计时，是计时唯一的界面。
+   * 点倒计时即取消；卡片重建或换日期时由 stopRestTimer 收尾，不留看不见的倒计时。
    */
   function attachRestLine(exerciseRow) {
     clearRestLine();
@@ -363,7 +368,7 @@
     const line = document.createElement('div');
     line.className = 'rest-line';
     line.innerHTML = '<span class="rest-line-bar"><span></span></span>'
-      + '<button type="button" class="rest-line-label" data-rest-inline aria-label="取消休息计时"></button>';
+      + '<button type="button" class="rest-line-label" data-rest-inline aria-label="取消组间休息"></button>';
     // 挂在动作卡底部（.set-foot 之前），不再插在具体那一组下面：一张卡只有一条。
     const foot = $('.set-foot', exerciseRow);
     if (foot) foot.before(line);
@@ -372,14 +377,13 @@
     const fill = line.querySelector('.rest-line-bar > span');
     if (fill) fill.style.transform = 'scaleX(1)';
     line.querySelector('[data-rest-inline]')?.addEventListener('click', () => {
-      clearRestLine();
-      startRestTimer(false, restLength);
+      stopRestTimer();
     });
+    if (restTick) paintRest(restLeftNow());
   }
-  /** 默认休息秒数（没选具体动作、直接点药丸时用）；具体动作按 restSecondsFor 决定。 */
+  /** 默认休息秒数；具体动作按 restSecondsFor 决定。 */
   const REST_SECONDS = 90;
   let restLength = REST_SECONDS, restWasRunning = false;
-  const REST_RING_C = 2 * Math.PI * 11.5;
   /**
    * 组间休息时长按动作与目标给（证据见 docs/design/27-evidence-requirements.md）：
    * 复合/大重量 120~150s，孤立 60~90s，自重 75~90s，有氧没有组间休息。
@@ -436,130 +440,66 @@
       return true;
     } catch { return false; }
   }
-  /** 休息线是否还在视野里：在就由行内倒计时负责，药丸不重复出现。 */
-  function restLineVisible() {
-    if (!restLine || !restLine.isConnected) return false;
-    const box = restLine.getBoundingClientRect();
-    return box.bottom > 0 && box.top < window.innerHeight;
-  }
-  function syncRestDock() {
-    const dock = $('#rest-dock');
-    if (!dock) return;
-    // 只有计时中且行内倒计时滚出视野时才浮出药丸：空转不再悬浮，避免挡住正在编辑的动作/组次。
-    const inline = restLineVisible();
-    void restExercisesInView; void restActionsInView;
-    dock.classList.toggle('is-in', !!restTick && !inline);
-  }
-  /** 计时与药丸一起画：剩余时间、环形进度、aria-label 同源。 */
+  /** 只画行内那一条：剩余时间、进度线、aria-label 同源。没有行内节点时安静倒计时。 */
   function paintRest(left) {
-    const button = $('#rest-timer');
-    if (!button) return;
-    const label = $('[data-rest-label]');
-    const text = left > 0 ? `休息 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : `休息 ${restLength}s`;
-    if (label && label.textContent !== text) {
-      label.textContent = text;
-      // 每秒一次的小归位：只动秒数那一行，不做整块闪动；reduced-motion 下动画被媒体查询关掉。
-      if (left > 0) {
-        label.removeAttribute('data-tick');
-        void label.offsetWidth;
-        label.setAttribute('data-tick', '');
-      }
-    }
-    button.classList.toggle('is-running', left > 0);
-    button.classList.toggle('is-final', left > 0 && left <= 10);
-    if (left === 0 && restWasRunning) {
-      button.classList.add('is-done');
-      uiHaptic('done');
-      setTimeout(() => button.classList.remove('is-done'), 360);
-    }
-    restWasRunning = left > 0;
-    button.setAttribute('aria-label', left > 0
-      ? `组间休息还剩 ${Math.floor(left / 60)} 分 ${left % 60} 秒，点一下结束`
-      : `开始 ${restLength} 秒组间休息`);
-    const ring = $('#rest-timer .rest-ring-fill');
-    if (ring) ring.style.strokeDashoffset = String(REST_RING_C * Math.max(0, Math.min(1, 1 - left / Math.max(1, restLength))));
-    // 同一只真源同时画那根线与行内倒计时：计时结束把线收掉，行回到常态。
     if (restLine && !restLine.isConnected) restLine = null;
-    if (restLine) {
-      const fill = restLine.querySelector('.rest-line-bar > span');
-      if (fill) fill.style.transform = `scaleX(${Math.max(0, Math.min(1, left / Math.max(1, restLength))).toFixed(4)})`;
-      const inline = restLine.querySelector('[data-rest-inline]');
-      if (inline) {
-        inline.textContent = left > 0
-          ? `休息 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
-          : `休息 ${restLength}s`;
-      }
-      if (!left) clearRestLine();
+    if (!restLine) return;
+    const text = left > 0 ? `休息 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : `休息 ${restLength}s`;
+    const fill = restLine.querySelector('.rest-line-bar > span');
+    if (fill) fill.style.transform = `scaleX(${Math.max(0, Math.min(1, left / Math.max(1, restLength))).toFixed(4)})`;
+    const inline = restLine.querySelector('[data-rest-inline]');
+    if (inline) {
+      if (inline.textContent !== text) inline.textContent = text;
+      inline.setAttribute('aria-label', left > 0
+        ? `取消组间休息，还剩 ${Math.floor(left / 60)} 分 ${left % 60} 秒`
+        : '取消组间休息');
     }
-    button.dataset.left = String(left);
-    syncRestDock();
   }
   /** 剩余秒数只按绝对目标时间算：切后台/锁屏期间 setInterval 会被节流甚至暂停，不能靠递减。 */
   function restLeftNow() {
     return Math.max(0, Math.ceil((restEnd - Date.now()) / 1000));
   }
-  /** 一帧的绘制：校准剩余时间 → 画 → 到点收尾（清计时器、响一次）。 */
+  /** 一帧的绘制：校准剩余时间 → 画行内线 → 到点收尾（清计时器、响一次）。 */
   function tickRest() {
     const left = restLeftNow();
-    paintRest(left);
-    if (!left) {
-      if (restTick) { clearInterval(restTick); restTick = 0; }
-      // 到点只响一次：先清掉计时器再播音，避免下一帧重复触发。
-      playRestChime();
-      return false;
+    if (left > 0) {
+      restWasRunning = true;
+      paintRest(left);
+      return true;
     }
-    return true;
+    const wasRunning = !!restTick || restWasRunning;
+    stopRestTimer();
+    // 到点只响一次：先清掉计时器再播音，避免下一帧重复触发。
+    if (wasRunning) playRestChime();
+    return false;
   }
   /**
-   * 组间休息：标记一组完成后按那个动作的时长自动开始；再点按钮取消。
-   * seconds 传 0（有氧）就不计时。
+   * 组间休息：标记一组完成后按那个动作的时长自动开始。
+   * seconds 传 0（有氧）就不计时；restart=false 表示停止当前计时。
    */
   function startRestTimer(restart = false, seconds = REST_SECONDS) {
-    const button = $('#rest-timer');
-    if (!button) return;
     const length = Math.max(0, Math.round(Number(seconds) || 0));
-    if (!length) { return; }
+    if (!length) { restLength = 0; stopRestTimer(); return; }
     restLength = length;
     primeRestAudio();
-    if (restTick) {
-      if (!restart) { clearInterval(restTick); restTick = 0; paintRest(0); return; }
-      clearInterval(restTick); restTick = 0;
-    }
+    if (restTick && !restart) { stopRestTimer(); return; }
+    if (restTick) { clearInterval(restTick); restTick = 0; }
     restEnd = Date.now() + length * 1000;
+    restWasRunning = true;
     tickRest();
     restTick = setInterval(tickRest, 1000);
   }
-  function installRestDock() {
-    const exercises = $('#training-exercises');
-    const actions = $('#training-form .log-actions');
-    const dock = $('#rest-dock');
-    if (!exercises || !actions || !dock || restDockWired) return;
-    restDockWired = true;
-    paintRest(0);
+  let restLifecycleWired = false;
+  function installRestLifecycle() {
+    if (restLifecycleWired) return;
+    restLifecycleWired = true;
     // 锁屏/切后台回来：立即按绝对时间校准一次；后台期间已到期就直接收尾并补一次提示音。
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible' || !restTick) return;
       tickRest();
     });
-    if ('IntersectionObserver' in window) {
-      const io = new IntersectionObserver(entries => {
-        entries.forEach(entry => {
-          const on = entry.isIntersecting;
-          if (entry.target === exercises) restExercisesInView = on;
-          if (entry.target === actions) restActionsInView = on;
-          syncRestDock();
-        });
-      }, {threshold: 0.01, rootMargin: '0px 0px -96px 0px'});
-      io.observe(exercises);
-      io.observe(actions);
-    } else {
-      restExercisesInView = true;
-      syncRestDock();
-    }
   }
-  installRestDock();
-  // 药丸是「控制」：点它要么取消、要么重开一轮，原先那根线不再代表新的计时。
-  $('#rest-timer')?.addEventListener('click', () => {clearRestLine(); startRestTimer(false, restLength);});
+  installRestLifecycle();
   $('#copy-meal-open')?.addEventListener('click', event => {
     const panel = $('#copy-meal-panel'), button = event.currentTarget;
     if (!panel) return;

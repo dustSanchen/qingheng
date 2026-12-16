@@ -41,7 +41,7 @@ function grab(startMarker, endMarkers) {
 // --- 1. 快速记录不再叠加后缀 -------------------------------------------------------------------------
 check('one helper strips the tag, both ends', app.includes('const stripQuickTag = value => String(value ?? \'\').replace(/(?:（快速记录）|\\(快速记录\\))+$/, \'\').trim();'));
 check('creating a quick record no longer appends the tag', !app.includes("`${source.name || '未命名餐食'}（快速记录）`") && app.includes('const name = $(\'#quick-record-text\').value.trim() || stripQuickTag(source.name) || \'未命名餐食\';'));
-check('copying a meal cleans the source name too', app.includes("copy.name = stripQuickTag(source.name) || '未命名餐食';"));
+check('copying a meal cleans the source name too', app.includes("name:stripQuickTag(source.name)||'未命名餐食',source:'quick-copy'"));
 check('the meal row prints the cleaned name', app.includes("esc(stripQuickTag(meal.name) || '未命名餐食')"));
 check('the copy list and quick source list use it', app.includes('${stripQuickTag(row.name) || \'未命名\'}') && app.includes('stripQuickTag(String(meal.name || \'未命名餐食\'))'));
 
@@ -124,11 +124,11 @@ check('copy meal entry lives in records diet panel without restoring the old sta
 check('candidates prefer yesterday', app.includes("const rank = row => (row.date === yesterday ? 0 : 1);"));
 check('candidates are deduplicated by name, meal and calories', app.includes('const key = row => `${row.date}|${row.mealType || \'\'}|${row.name || \'\'}|${fmt(row.calories, 0)}`;'));
 check('at most five candidates are offered', app.includes('.slice(0, 5);'));
-check('the copy targets the day being viewed', app.includes('copy.date = activeDate;'));
-check('the copy is labelled as such', app.includes("copy.source = 'quick-copy';") && app.includes("'quick-copy':'复制'"));
-check('the copy never reuses the source id', app.includes('delete copy.id;'));
-check('stale draft links are dropped', app.includes('delete copy.estimateId;') && app.includes('delete copy.draftId;'));
-check('a copied meal keeps a valid clock time', app.includes("copy.mealTime = nowClock();"));
+check('the copy targets the day being viewed', app.includes('const savedDate=activeDate;') && app.includes('buildPortionedMeal(source,1,{date:savedDate,'));
+check('the copy is labelled as such', app.includes("name:stripQuickTag(source.name)||'未命名餐食',source:'quick-copy'") && app.includes("'quick-copy':'复制'"));
+check('the copy never reuses the source id', app.includes('const copy=buildPortionedMeal(source,1,') && !app.includes('const copy = {...source};'));
+check('stale draft links are dropped', app.includes('function buildPortionedMeal(source, factor, overrides = {})') && !app.includes('copy.estimateId') && !app.includes('copy.draftId'));
+check('a copied meal keeps a valid clock time', app.includes("mealTime:nowClock(),mealTimeSource:'manual'"));
 check('the user confirms before copying', app.includes("if (!await askConfirm(`把「${source.name || '这一餐'}」复制到 ${activeDate}？"));
 check('the app says what to do after copying', app.includes('请核对份量'));
 check('an empty list is explained instead of showing a blank box', app.includes('还没有可复制的餐食记录'));

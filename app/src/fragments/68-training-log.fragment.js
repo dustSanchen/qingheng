@@ -391,6 +391,8 @@
   function renderTrainingLog(rowsOverride = null) {
     const form = $('#training-form');
     if (!form) return;
+    // 日志重画/换日期会替换动作行：停掉挂在这些行上的休息计时，避免留下看不见的倒计时。
+    if (typeof stopRestTimer === 'function') stopRestTimer();
     // 强度反馈只在结束训练弹窗里问一次（2026-11-23 删掉卡片底部那一行），这里不再刷新行内档位。
     const row = habitRowFor(activeDate);
     const exercises = exercisesFor(activeDate);
@@ -1039,7 +1041,7 @@
           if (restLength > 0) attachRestLine(row || set);
           setTimeout(maybeAutoOpenTrainingFinish, 80);
         } else {
-          clearRestLine();
+          stopRestTimer();
         }
         return;
       }

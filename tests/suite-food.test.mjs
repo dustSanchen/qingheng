@@ -123,7 +123,7 @@ check('a missing anchor module never breaks the page', app.includes("window.Qing
 check('the manual meal card and its oil field are gone', !html.includes('name="oilSpoons"'));
 check('the estimate flow still carries the oil amount', app.includes('oilIncluded') && app.includes('oilGrams'));
 check('a meal row shows the oil amount', app.includes('function oilLabel(meal)') && app.includes('用油 <b>'));
-check('a confirmed estimate keeps its oil amount', /number\(draft\.oilGrams\)>0\?\{oilGrams:number\(draft\.oilGrams\),oilIncluded:true\}/.test(app));
+check('a confirmed estimate keeps the oil amount from its effective snapshot', app.includes('draft.oilGrams=snapshot.oilGrams;') && app.includes('...(snapshot.oilGrams>0?{oilGrams:snapshot.oilGrams,oilIncluded:true}:{})'));
 
 // --- the interval and the warning reach the user ---------------------------------------------------
 check('the preview shows the estimate interval', app.includes('估算区间：约 '));
@@ -768,11 +768,12 @@ for (const id of ['draft-box', 'draft-box-text', 'draft-list']) {
   assert(ids.includes(id), `the page defines #${id}`);
 }
 assert.match(app, /function renderPreview\(view, restored\)/, 'a stored draft reuses the same renderer as a fresh estimate');
-assert.match(app, /renderPreview\(view, false\);[\s\S]{0,80}saveToDraftBox\(view\)/, 'a fresh estimate is stored in the draft box');
-assert.match(app, /async function saveToDraftBox\(view\)/, 'the draft box has an explicit save path');
+assert.match(app, /renderPreview\(view, false\);[\s\S]{0,80}saveToDraftBox\(\)/, 'a fresh estimate is stored in the draft box');
+assert.match(app, /function saveToDraftBox\(\)/, 'the draft box has an explicit save path');
 assert.match(app, /dropDraft\(id\)/, 'giving up a preview also clears its draft');
 assert.match(app, /loadDrafts\(\)/, 'the draft box is loaded with the app');
-assert.match(app, /notes:view\.notes,items:view\.items,name:view\.name/, 'the stored draft keeps the numbers and labels');
+assert.match(app, /function draftStorageSnapshot\(\)/, 'the stored draft is built from the effective form snapshot');
+assert.match(app, /items:snap\.items,[\s\S]{0,260}oilGrams:snap\.oilGrams,[\s\S]{0,140}snapshotVersion:2/, 'the stored draft keeps effective items, oil and labels');
 assert(!/saveToDraftBox[\s\S]{0,400}imageData/.test(app), 'the draft never stores the photo itself');
 
 // --- Meals with no usable date -----------------------------------------------------------------
@@ -828,7 +829,7 @@ for (const id of ['estimate-meal-time', 'estimate-meal-time-note']) assert(ids.i
 assert.match(app, /mealTime=\$\('#estimate-meal-time'\)\.value/, 'the confirmed meal time is read from the field');
 assert.match(app, /draft\.mealTime=mealTime; draft\.mealTimeSource='manual';/, 'a confirmed time is no longer a guess');
 assert.match(app, /mealTime:draft\.mealTime,/, 'the saved meal carries the confirmed time');
-assert.match(app, /mealTime:quickTime, mealTimeSource:'manual'/, 'a quick copy also records when it was eaten');
+assert.match(app, /mealTime:quickTime,mealTimeSource:'manual'/, 'a quick copy also records when it was eaten');
 // Step 2 changed the manual submit shape: values are read first so cooking oil can be added once.
 assert.doesNotMatch(app, /mealTimeSource:'manual',\.\.\.values/, 'the manual entry path is gone (1.4.46 entry budget)');
 assert.match(app, /esc\(meal\.mealTime\)/, 'the meal list shows the meal time');
@@ -1280,7 +1281,7 @@ check('a record without items cannot be edited', mealEditView({id: 'x', name: '�
 check('the edit button is exposed on meal rows', app.includes('data-edit-meal') && app.includes('data-edit-meal="${esc(meal.id)}"'));
 check('the edit button has a 44px target', css.includes('.row-edit{') && css.includes('min-height:44px'));
 check('opening an edit preview uses the existing preview renderer', app.includes('function beginMealEdit(record)') && app.includes('renderPreview(view, true)'));
-check('editing preserves stored oil instead of applying it again', app.includes('const oiledItems = view.editingId ? estimateRawItems : applyOilToItems(estimateRawItems, estimateOilLevel)'));
+check('editing preserves stored oil instead of applying it again', app.includes('const effectiveSnapshot = !!view.editingId || view.snapshotVersion === 2;') && app.includes('const oiledItems = effectiveSnapshot ? estimateRawItems.map(item => ({...item})) : applyOilToItems(estimateRawItems, estimateOilLevel);'));
 check('confirming an edit updates by id', app.includes("if (editing) await api('/api/meals',{...editing,id:editing.id,...values})"));
 check('a normal estimate still uses estimateId idempotency', app.includes("else await api('/api/meals',{estimateId:draft.id,...values})"));
 check('discarding an edit does not delete the saved meal', app.includes('const id=draft?.id, editing=!!draft?.editingId') && app.includes('if(!editing)dropDraft(id)'));
@@ -1472,7 +1473,7 @@ check('the hard failure is gone', !main.includes('API 营养总量与明细不�
 check('the estimate uses the canonical totals', main.includes('NutritionMath.totals(itemValues, oilToAdd)'));
 check('a mismatch becomes a note', main.includes('NutritionMath.mismatchNote(oilToAdd)'));
 check('the preview adds the oil too', app.includes('totals.calories = (totals.calories ?? 0) + oil * 9;'));
-check('the save path uses the same helper', app.includes('const totals=estimateTotals(items);'));
+check('the save path uses the same helper', app.includes('const snapshot=mealSnapshot(items, number(draft.oilGrams) ?? 0), totals=snapshot.totals;') && app.includes('draft.oilGrams=snapshot.oilGrams;'));
 ;return typeof fail === 'number' ? fail : 0;
 });
 
@@ -1539,7 +1540,7 @@ check('the prompt enumerates the method vocabulary', prompts.includes('炒/爆�
 check('the native parser keeps the method field', main.includes('clean.put("method", method)'));
 check('the preview exposes a three-level oil switch', html.includes('id="estimate-oil-level"') && html.includes('data-oil-level="high"'));
 check('the switch is wired and preserves edited grams', app.includes('setOilLevel(button.dataset.oilLevel)') && app.includes('只调整油量差额'));
-check('the level switch leaves packaged items alone', app.includes('isPackagedFood({...raw, name: (nameField && nameField.value) || raw.name})'));
+check('the level switch only adjusts rows whose oil came from the oil rule', app.includes("if (row.dataset.oilManaged !== '1') return;"));
 ;return typeof fail === 'number' ? fail : 0;
 });
 
@@ -1584,7 +1585,7 @@ out = adjust(50, 2, 3, 1.8);
 check('the result is rounded to display precision', out.calories === 39 && out.fat === 1.8, out);
 check('the setter uses the row actual oil, not the previous ratio', app.includes("number(row.dataset.oil) ?? number(raw.oilGrams) ?? 0") && app.includes('oilAdjustedValues(cal && cal.value, fat && fat.value, oldOil, newOil)'));
 check('gram edits scale the row oil marker with the row calories', app.includes('row.dataset.oil = String(Math.round(oil * ratio * 10) / 10)'));
-check('saved/mixed dishes with included oil are skipped', app.includes('if (raw.oilIncluded === true) return;'));
+check('saved/mixed dishes without the managed marker are skipped', app.includes("if (row.dataset.oilManaged !== '1') return;") && app.includes('next.oilManaged = true'));
 
 console.log('FAIL total: ' + fail);
 ;return typeof fail === 'number' ? fail : 0;
@@ -1623,7 +1624,8 @@ const perItem = mealEditView({id: 'p1', date: '2026-12-01', items: [{name: '炒�
 check('per-item oil survives the edit view', perItem.items[0].oilGrams === 12 && perItem.items[0].oilIncluded === true);
 
 const ui = fs.readFileSync('app/src/fragments/45-diet-ui.fragment.js', 'utf8');
-check('the preview interval shares the totals path', ui.includes('const totalCalories=estimateTotals(oiledItems).calories;'));
+const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
+check('the preview interval shares the totals path', ui.includes('const totalCalories=estimateTotals(oiledItems, number(view.oilGrams) ?? 0).calories;'));
 check('calibration leaves oiled rows alone', ui.includes('if (wasOilIncluded && previousOil <= 0) return;'));
 check('the target prompt uses the effective range', /const p = effectiveProfileForDate\(activeDate\);/.test(ui));
 
@@ -1637,18 +1639,17 @@ const fakeRows = [{
   dataset: {oil: '7', method: '炒', oilIncluded: '1'},
   fields: [{dataset: {itemField: 'name'}, value: '虾仁炒蛋'}, {dataset: {itemField: 'grams'}, value: '150'}],
 }];
-const readItems = new Function('$$', '$', 'number', 'markFieldInvalid', readSrc + '\nreturn readItems;')(
+const readItems = new Function('$$', '$', 'number', 'markFieldInvalid', 'estimateRawItems', readSrc + '\nreturn readItems;')(
   (sel, root) => sel === '.estimate-item' ? fakeRows : (root && root.fields ? root.fields : []),
-  () => null, number, () => {});
+  () => null, number, () => {}, [{}]);
 const savedItem = readItems()[0];
 check('saved items keep their cooking method and included flag', savedItem.method === '炒' && savedItem.oilMethod === '炒' && savedItem.oilIncluded === true && savedItem.oilGrams === 7, JSON.stringify(savedItem));
 
 // updatePreviewTotals 同时刷新估算区间（旧值只在首渲染写死，改油后与合计脱节）
 const totalsSrc = ui.slice(ui.indexOf('function updatePreviewTotals'), ui.indexOf('async function loadDrafts'));
 const nodes = {'#estimate-totals': {textContent: ''}, '#estimate-interval': {textContent: ''}, '#estimate-oil-note': {textContent: ''}};
-const updateTotals = new Function('readItems', 'estimateTotals', '$', 'fmt', 'number', 'draft', totalsSrc + '\nreturn updatePreviewTotals;')(
-  () => [{oilGrams: 18}],
-  () => ({calories: 900, protein: 50, fat: 40, carbs: 60}),
+const updateTotals = new Function('previewSnapshot', '$', 'fmt', 'number', 'draft', totalsSrc + '\nreturn updatePreviewTotals;')(
+  () => ({totals: {calories: 900, protein: 50, fat: 40, carbs: 60}, oilGrams: 18, items: [{oilGrams: 18}]}),
   sel => nodes[sel] || null,
   v => String(Math.round(Number(v))), number, {uncertaintyPercent: 18});
 updateTotals();
@@ -1659,10 +1660,35 @@ check('the row oil label refreshes with the level', ui.includes('oilLabel.textCo
 
 // --- 3. 行为：estimateTotals 把整餐油加回来（区间与合计同源的前提） ----------------------------
 const calcSrc = diet.slice(diet.indexOf('function sumMeals('), diet.indexOf('function carbCap('));
-const calc = new Function('number', 'draft', calcSrc + '\nreturn {estimateTotals, totalsFor};')(number, {oilGrams: 30});
+const calc = new Function('number', 'nutritionKeys', calcSrc + '\nreturn {estimateTotals, totalsFor, mealOilTotal, mealSnapshot, buildPortionedMeal};')(number, ['calories','protein','fat','carbs']);
 const legacyItems = [{name: '米饭', grams: 200, calories: 871.13, protein: 20, fat: 10, carbs: 100}];
-const est = calc.estimateTotals(legacyItems).calories, plain = calc.totalsFor(legacyItems).calories;
+const est = calc.estimateTotals(legacyItems, 30).calories, plain = calc.totalsFor(legacyItems).calories;
 check('a legacy meal totals = items + oil', Math.abs(est - (plain + 30 * 9)) < 0.01, `${est} vs ${plain}+270`);
+check('oil fallback is explicit; no global draft is read implicitly', calc.estimateTotals(legacyItems).calories === plain);
+
+// --- 5. 行为：油量/份量/复制共用同一份快照，保存值可由明细复算 -----------------------------------------
+const oiledMeal = [
+  {name: '米饭', grams: 200, calories: 260, protein: 5, fat: 1, carbs: 57},
+  {name: '炒青菜', grams: 150, calories: 180, protein: 2, fat: 15, carbs: 5, oilGrams: 12, oilIncluded: true, oilManaged: true, method: '炒'}
+];
+check('mealOilTotal prefers per-item oil over the legacy top-level value', calc.mealOilTotal(oiledMeal, 30) === 12, String(calc.mealOilTotal(oiledMeal, 30)));
+const oiledSnap = calc.mealSnapshot(oiledMeal, 30);
+check('mealSnapshot totals equal the sum of effective item rows', oiledSnap.totals.calories === 440 && oiledSnap.totals.protein === 7 && oiledSnap.oilGrams === 12, JSON.stringify(oiledSnap.totals));
+check('a legacy meal without per-item oil still uses the explicit top-level oil', calc.mealSnapshot(legacyItems, 30).oilGrams === 30 && Math.abs(calc.mealSnapshot(legacyItems, 30).totals.calories - (plain + 270)) < 0.01);
+const sourceMeal = {id: 'm1', favorite: true, date: '2026-12-16', mealType: 'lunch', mealTime: '12:00', name: '炒饭', calories: 440, protein: 7, fat: 16, carbs: 62, oilGrams: 12, items: oiledMeal};
+const halfMeal = calc.buildPortionedMeal(sourceMeal, 0.5, {date: '2026-12-17', mealType: 'dinner', mealTime: '18:30', name: '半份炒饭', source: 'quick-copy'});
+check('portion copy scales every item and its oil', halfMeal.items[0].grams === 100 && halfMeal.items[1].grams === 75 && halfMeal.items[1].oilGrams === 6 && halfMeal.oilGrams === 6, JSON.stringify(halfMeal.items));
+check('portion copy totals are recomputed from scaled rows', halfMeal.calories === halfMeal.items.reduce((sum, item) => sum + item.calories, 0) && halfMeal.calories === 220 && halfMeal.protein === 3.5, `${halfMeal.calories}/${halfMeal.protein}`);
+check('portion copy drops identity, favorite and stale provenance', !('id' in halfMeal) && !('favorite' in halfMeal) && !('estimateId' in halfMeal) && !('draftId' in halfMeal) && halfMeal.date === '2026-12-17' && halfMeal.mealType === 'dinner' && halfMeal.name === '半份炒饭' && halfMeal.source === 'quick-copy');
+const legacyCopy = calc.buildPortionedMeal({date: '2026-12-16', items: [], calories: 700, protein: 20, fat: 25, carbs: 90, oilGrams: 30}, 0.5, {date: '2026-12-16'});
+check('a legacy meal without items scales its top-level totals and oil', legacyCopy.calories === 350 && legacyCopy.fat === 12.5 && legacyCopy.oilGrams === 15, JSON.stringify(legacyCopy));
+check('portion bounds still reject values outside 0.1 to 10', calc.buildPortionedMeal(sourceMeal, 0.05) === null && calc.buildPortionedMeal(sourceMeal, 11) === null);
+check('quick record and copy-to-day both use the shared portion helper', app.includes('const payload=buildPortionedMeal(source,factor,') && app.includes('const copy=buildPortionedMeal(source,1,'));
+
+const voice = fs.readFileSync('app/src/fragments/30-voice.fragment.js', 'utf8');
+check('voice insert notifies form listeners through an input event', voice.includes("input.dispatchEvent(new Event('input', {bubbles: true}));"));
+check('meal writes share one refresh path that emits DIET_SAVED after load', ui.includes('async function syncAfterMealSaved(savedDate)') && ui.includes('await loadState({quiet:true});') && ui.includes('QH.bus.emit(QH.EVENTS.DIET_SAVED, {date: savedDate});') && ui.includes('await syncAfterMealSaved(savedDate);'));
+check('new drafts restore effective oil instead of applying the current global level', ui.includes('const effectiveSnapshot = !!view.editingId || view.snapshotVersion === 2;') && ui.includes('snapshotVersion:2') && ui.includes('if (row.dataset.oilManaged !== \'1\') return;'));
 
 // --- 4. 行为：目标调整用当日区间上限，而不是档案里的旧目标值 --------------------------------------
 const targetSrc = ui.slice(ui.indexOf('async function maybeOfferTargetAdjustment()'), ui.indexOf('// ---- Meals that carry no usable date'));

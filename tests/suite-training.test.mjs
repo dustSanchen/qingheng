@@ -559,7 +559,7 @@ check('it uses the Web Audio API, not an mp3', app.includes('window.AudioContext
 check('the chime is two tones', app.includes('[[1318.5, 0], [1760, 0.15]]'));
 check('it is primed on a user gesture so autoplay does not silence it', app.includes('function primeRestAudio()') && app.includes('primeRestAudio();'));
 check('the prime happens when the timer starts', /function startRestTimer\([\s\S]{0,400}primeRestAudio\(\)/.test(app));
-check('it plays exactly once when the clock hits zero', /if \(!left\) \{[\s\S]{0,160}playRestChime\(\);/.test(app));
+check('it plays exactly once when the clock hits zero', /if \(wasRunning\) playRestChime\(\);/.test(app));
 check('a vibration rides along when supported', app.includes('navigator.vibrate(120)'));
 check('it stays silent when audio is unavailable', app.includes('} catch { return null; }') && app.includes('} catch { return false; }'));
 
@@ -572,13 +572,13 @@ check('isolation is the shortest', app.includes('return longGoal ? 90 : 60;'));
 check('a gain/maintain goal uses the long tier', app.includes("const longGoal = goal === 'gain' || goal === 'maintain';"));
 check('the timer takes seconds, not a hardcoded 90', app.includes('function startRestTimer(restart = false, seconds = REST_SECONDS)'));
 check('restEnd follows the given length', app.includes('restEnd = Date.now() + length * 1000;'));
-check('the pill label follows the start time', app.includes('`开始 ${restLength} 秒组间休息`'));
-check('the ring progress follows the given length', app.includes('1 - left / Math.max(1, restLength)'));
+check('the inline countdown shows the remaining time and falls back to the given length', app.includes("left > 0 ? `休息 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : `休息 ${restLength}s`"));
+check('the strip progress follows the given length', app.includes('Math.max(0, Math.min(1, left / Math.max(1, restLength)))'));
 check('marking a set starts the matching rest', app.includes("startRestTimer(true, restSecondsFor(name))"));
 check('the row name is read before starting', app.includes("const name = row ? String($('[data-exercise=\"name\"]', row)?.value || '') : '';"));
 check('compound and isolation are classified', app.includes('function isCompoundMove(name)') && app.includes('const ISOLATION_MOVES'));
 check('isolation is excluded from compound', app.includes('if (ISOLATION_MOVES.test(text)) return false;'));
-check('the pill still exists', html.includes('id="rest-timer"') && app.includes('function installRestDock()'));
+check('the floating pill is gone and only the inline strip renders the timer', !html.includes('id="rest-timer"') && !html.includes('id="rest-dock"') && !app.includes('function installRestDock()') && app.includes('function attachRestLine('));
 
 // --- 后台/锁屏回来按绝对时间校准（2026-11-27 Phase 3） --------------------------------------
 check('the remaining seconds come from an absolute target', app.includes('function restLeftNow()') && app.includes('Math.ceil((restEnd - Date.now()) / 1000)'));
@@ -603,7 +603,7 @@ function grab(startMarker, endMarkers) {
   }
   return app.slice(start, end);
 }
-const audioSource = grab('let restAudio = null;', ['function syncRestDock(']) + '\nreturn {primeRestAudio, playRestChime};';
+const audioSource = grab('let restAudio = null;', ['function paintRest(']) + '\nreturn {primeRestAudio, playRestChime};';
 const madeOsc = [], madeGain = [], vibrations = [];
 class FakeGain {
   constructor() { this.gain = {setValueAtTime() {}, exponentialRampToValueAtTime() {}}; madeGain.push(this); }
@@ -630,6 +630,40 @@ check('a missing AudioContext is a no-op, not a throw', (() => {
   const api = new Function('window', 'navigator', audioSource)({}, {});
   return api.playRestChime() === false;
 })());
+
+// --- 行为：计时启动/重置/取消/到期，只凭绝对时间和一个行内节点 --------------------------------
+// 用可变的 Date.now 与假 interval 推进时钟，不依赖真实等待。
+let timedNow = {value: 1000000};
+const timed = new Function(
+  'Date', 'REST_SECONDS',
+  'let restTick = 0, restEnd = 0, restLength = REST_SECONDS, restWasRunning = false, restLine = null;'
+  + 'let chimes = 0, primes = 0, seed = 0; const intervals = new Map();'
+  + 'function setInterval(fn, ms) {const id = ++seed; intervals.set(id, {fn, ms}); return id;}'
+  + 'function clearInterval(id) {intervals.delete(id);}'
+  + 'function primeRestAudio() {primes++;} function playRestChime() {chimes++;}'
+  + 'function clearRestLine() {if (restLine) {restLine.removed = true; restLine = null;}}'
+  + functionSource(app, 'stopRestTimer') + '\n'
+  + functionSource(app, 'paintRest') + '\n'
+  + functionSource(app, 'restLeftNow') + '\n'
+  + functionSource(app, 'tickRest') + '\n'
+  + functionSource(app, 'startRestTimer') + '\n'
+  + 'return {startRestTimer, stopRestTimer, tickRest, installLine: () => {restLine = {removed: false, remove() {this.removed = true;}, querySelector() {return null;}}; return restLine;}, state: () => ({tick: restTick, end: restEnd, length: restLength, running: restWasRunning, line: restLine, intervals: intervals.size, chimes, primes})};'
+)({now: () => timedNow.value}, 90);
+timed.startRestTimer(true, 30);
+check('starting a rest sets an absolute deadline and one interval', timed.state().end === 1030000 && timed.state().intervals === 1 && timed.state().length === 30);
+const line = timed.installLine();
+timed.tickRest();
+check('a running tick paints the inline line without chiming', line.removed !== true && timed.state().chimes === 0);
+timedNow.value += 30000;
+check('reaching zero clears the interval and chimes once', timed.tickRest() === false && timed.state().intervals === 0 && timed.state().chimes === 1 && timed.state().line === null);
+timed.tickRest();
+check('a repeated tick after expiry stays silent', timed.state().chimes === 1);
+timed.startRestTimer(true, 60);
+const secondLine = timed.installLine();
+timed.stopRestTimer();
+check('cancelling the rest clears the interval, deadline and inline line without a chime', timed.state().intervals === 0 && timed.state().end === 0 && timed.state().line === null && secondLine.removed === true && timed.state().chimes === 1);
+timed.startRestTimer(true, 0);
+check('cardio with zero rest leaves no timer and no stale rest length to attach a strip', timed.state().length === 0 && timed.state().intervals === 0 && timed.state().line === null);
 
 // --- 文档与证据 ---------------------------------------------------------------------------------
 check('the doc records the rest ranges', doc.includes('## 4. 组间休息'));
@@ -1227,7 +1261,7 @@ check('cue lookup still names each movement', app.includes('function libraryCues
 // 2026-11-19：块里不再重复 AI 的逐动作理由（会与预览日期脱节），理由改由「今日顺序」每行承担。
 check('AI 的理由只存在数据里，不再有独立理由块', !app.includes('ai-plan-reason') && !app.includes('plan-why-ai'));
 check('the overview animates its bars', app.includes('const animateBars =') && app.includes('transitionDelay'));
-check('the rest timer is a floating pill', app.includes('function syncRestDock()') && app.includes('function installRestDock()'));
+check('the rest timer renders only inside the active exercise card', app.includes('function attachRestLine(') && !app.includes('function syncRestDock()') && !app.includes('function installRestDock()'));
 
 // really run the routing: 腹肌 → abs rules, 减脂 → fatloss rules
 const routeStart = app.indexOf('const LIBRARY_ROUTES');
@@ -1746,8 +1780,8 @@ check('the toolbar carries AI re-order and add-exercise; postpone/clear sit on t
 // --- 休息倒计时内联 ---------------------------------------------------------------------
 check('the rest strip carries its own countdown', app.includes('data-rest-inline') && app.includes('rest-line-bar'));
 check('the same paint routine drives both surfaces', /function paintRest\(left\)[\s\S]{0,2200}data-rest-inline[\s\S]{0,200}休息/.test(app));
-check('clicking the inline countdown cancels the timer', /data-rest-inline[\s\S]{0,400}startRestTimer\(false, restLength\)/.test(app));
-check('the floating pill yields while the strip is visible and stays hidden while idle', app.includes('function restLineVisible') && app.includes("dock.classList.toggle('is-in', !!restTick && !inline);"));
+check('clicking the inline countdown cancels the timer', /data-rest-inline[\s\S]{0,220}stopRestTimer\(\)/.test(app));
+check('no floating fallback can cover inputs when the strip scrolls away', !app.includes('function restLineVisible') && !app.includes('function syncRestDock') && !css.includes('.rest-dock') && !css.includes('.rest-pill'));
 
 // --- 结束训练弹窗 -----------------------------------------------------------------------
 check('askConfirm can render extra content', app.includes('options.bodyHtml') && html.includes('id="app-dialog-body"'));
@@ -2031,8 +2065,19 @@ check('草稿与保存各有微反馈', app.includes("setDraftState(rows ? '已�
 check('顶部日期栏补了上内边距', css.includes('#training-log .log-date{padding-top:2px}'));
 
 // 保留项：行内休息线不动、没有另加顶栏计时器 -------------------------------------------------
-check('行内休息线与 rest-dock 仍在', app.includes('function attachRestLine') && html.includes('id="rest-timer"') && css.includes('.rest-line'));
+check('行内休息线保留，悬浮药丸已移除', app.includes('function attachRestLine') && app.includes('data-rest-inline') && !html.includes('id="rest-dock"') && !html.includes('id="rest-timer"') && css.includes('.rest-line'));
 check('没有新增顶栏计时器', !html.includes('id="rest-top"') && !html.includes('id="training-timer"'));
+check('取消勾组会停表而不是留下看不见的倒计时', /else \{\s*stopRestTimer\(\);\s*\}/.test(app) && app.includes('function stopRestTimer()'));
+check('训练日志重画/换日期前会先收掉挂在旧行上的计时', app.includes("if (typeof stopRestTimer === 'function') stopRestTimer();"));
+check('勾组、组次数字、两端操作列的命中区至少 44px', css.includes('grid-template-columns:44px 18px minmax(0,1fr) 44px') &&
+  css.includes('#training-exercises .set-check{position:relative;display:grid!important;place-items:center;width:44px!important;height:44px!important') &&
+  css.includes('#training-exercises .set-remove{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important') &&
+  css.includes('#view-records #training-exercises .training-row .set-value input,.cardio-row .set-value input{min-height:44px!important') &&
+  css.includes('#training-exercises .set-check::before{content:"";position:absolute;width:28px;height:28px'));
+check('动作切换/编辑/自重/移除与加组也都是 44px 命中区', css.includes('#training-exercises .exercise-name-edit,#training-exercises .exercise-bodyweight{align-items:center;justify-content:center;min-width:44px;min-height:44px!important') &&
+  css.includes('#training-exercises .exercise-remove{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px!important') &&
+  css.includes('#training-exercises .set-foot .text-button{min-height:44px') &&
+  css.includes('#training-exercises [data-done-expand]{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px!important'));
 ;return typeof fail === 'number' ? fail : 0;
 });
 console.log('\nFAIL total: ' + __fail);

@@ -2535,3 +2535,13 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - README：删除安装前的 `apksigner verify --print-certs` 与证书 SHA-256 展示（对外不发签名/防御性说明），纠正「首次只有两项权限」为按实际使用申请相机/相册/通知/健康连接等；更新今天页（去掉已不存在的今日体检/1-N 行动行，写今日焦点/为什么依据/建议来源）、记录页（计划偏好/教练说明/双进阶/跑步日、训练教练替换未完成、常吃的一餐长按隐藏/复制一餐/只看收藏、日常习惯步数饮水睡眠）、我的（AI 与提醒、外观与偏好、数据与关于）；新增「整体框架」章节（单 Activity+WebView、28 fragments、原生 Java 组件、训练知识库、零依赖构建链、13 套件）。
 - AGENTS：新增整体框架（2026-12-16 核对）；更新样式大小 81KB→约 270KB、测试 12/2374→13/2684；dev-loop 示例改占位符不再写旧版本 1.1.44；adb 路径改为 PATH 或 toolchain\platform-tools\adb.exe；新增 verify-training-library 命令；架构警告更新为 49 checks/7 warnings；文档索引补 38/27/42/43/44/45/46，12-handoff 标为历史。
 - tests/suite-infra：README release facts 断言更新为含「整体框架」且不包含证书 SHA-256/apksigner verify/核对签名；13 套件 / 2,684 断言全绿。仅文档变更未重新装机。
+## 2026-12-16 P0（训练防遮挡与饮食估算回填；版本仍 1.5.83，未升版/未装机）
+
+- 用户原话（本轮任务）：「当前先完成【P0：高频交互体验与防遮挡】」「训练记录/休息计时器的布局或停靠位置，避免悬浮计时器遮挡组数、次数、负重输入框及操作按钮」「检查语音/拍照/常吃复用与份量/用油确认后的回填状态，确保估算、保存与当日/趋势统计同步准确」。
+- 训练休息：70-rest 移除 `.rest-dock` 固定药丸与 IntersectionObserver 接管，只保留动作卡内进度线 + `[data-rest-inline]` 倒计时；新增 `stopRestTimer()`（清 interval / restEnd / restWasRunning / 行内节点），取消勾组、日志重画/换日期时收表，有氧 0 秒清掉旧 restLength 不再挂空行；绝对时间、后台回前台校准、到点提示音/振动保留。index 删除 #rest-dock/#rest-timer；styles 删除药丸/圆环/脉冲样式。
+- 训练触控：styles 末尾 P0 层把组次网格改为 `44px 18px minmax(0,1fr) 44px`、缩进与间隙收紧；勾组为 44px 命中区内画 28px 圆点，次数/负重/有氧输入框 ≥44px；移除组、加一组、动作「改/自重/移除」、完成后展开、工具行文字按钮统一 ≥44px，并加 touch-action:manipulation。
+- 饮食卡片：45 `mealRowsHtml` 保留标题+右上热量主行；三大营养素改为一条行内次级数字；明细与用油合并 `.meal-entry-more`，切换按钮 44px；展开明细改细分隔线、去掉盒中盒底色边框；ledger 作用域既有规则保留。
+- 估算同源：42 新增 `mealOilTotal`、`mealSnapshot(items, legacyOilGrams)`、`buildPortionedMeal(source, factor, overrides)`，`estimateTotals` 改显式油量兜底不再隐式读全局 draft；`applyOilToItems` 给规则加油行标 `oilManaged`，编辑/旧记录自带油不加标记，油档只调有标记的行并同步重置克重基准。
+- 草稿/回填：45 `previewSnapshot`/`updatePreviewTotals` 读当前表单，`draftStorageSnapshot` 保存有效 items（含油量/方法/oilManaged）、顶层 oilGrams、不确定度、油档、meta，草稿 `snapshotVersion:2`；恢复新草稿与已保存餐不再按全局油档二次加油；修改后 350ms 串行写回草稿，隐藏/卸载时 flush，丢弃/确认成功时取消待写并删除；`confirmDraft` 用 mealSnapshot 的 totals/oilGrams 保存；语音插入 dispatch input；快速记录/复制一餐共用 buildPortionedMeal，半份同时缩放每项油量并由明细重算合计，不继承 id/收藏/估算/草稿标识；`syncAfterMealSaved` 统一对齐保存日→loadState→DIET_SAVED（保存成功但刷新失败给出明确提示，不重复保存）。
+- 测试：suite-training 更新旧药丸/倒计时契约，新增 6 条行为（启动/行内 tick/到期只响一次/重复 tick 静默/取消不响/有氧零秒）与 4 条防遮挡/44px/取消收表断言；suite-food 更新旧源码契约，新增 mealSnapshot/油量/比例复制/语音事件/同步路径/草稿恢复断言；suite-records、suite-today、suite-visual-refresh 同步复制入口/卡片层级/无悬浮药丸契约；13 套件 / 2,710 PASS，架构 49 checks / 7 warnings，aesthetic 无阻塞项，entry-budget 8 PASS / 1 WARN（profile 存量），binding-audit 仅报告动态创建的 #quick-record-* 3 个存量启发式缺失。未做真机手势验证、未写入真实健康数据。
+- 文档：README 徽章与版本与测试段、AGENTS 全量测试注释更新为 13 套件 / 2,710 条断言；版本仍 1.5.83，无 APK 重新构建、无提交、无推送、无 Release。

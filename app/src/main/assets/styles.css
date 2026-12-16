@@ -1565,7 +1565,6 @@ details.plan-why>summary{min-height:40px}
 .log-tools{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--space-4)}
 .log-tools .text-button{min-height:38px;padding:0;color:var(--ink-soft);font-size:var(--text-sm)}
 .log-tools .text-button.is-danger{color:var(--danger);margin-left:auto}
-#rest-timer{min-width:84px;font-variant-numeric:tabular-nums}
 /* 有氧行（跑步 / 骑行 / 椭圆…）：距离 × 时长，右侧给配速；和力量组行同一套数字排版。 */
 .cardio-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;padding:2px 0}
 .cardio-row .set-value input{min-height:40px}
@@ -1591,30 +1590,6 @@ details.plan-why>summary{min-height:40px}
   .view:not([hidden]):not(.from-left):not(.from-right){animation:viewFade var(--dur-2) var(--ease-opus) both}
 }
 
-/* ---- 组间休息药丸（2026-11-17）-------------------------------------------------------------
-   从卡片底部的工具行搬到「训练动作视野内」：固定在底栏上方，滚到哪都看得见；键盘弹起时
-   随布局视口上移。只有训练日志在视野里、或计时正在进行时才出现，不常驻。 */
-.rest-dock{position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:calc(var(--z-tabbar) + 1);pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity var(--dur-2) var(--ease-opus),transform var(--dur-2) var(--ease-opus)}
-.rest-dock.is-in{opacity:1;transform:none;pointer-events:auto}
-.rest-pill{display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:0 12px 0 8px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink-soft);font-size:var(--text-sm);font-variant-numeric:tabular-nums;transition:background var(--dur-base),border-color var(--dur-base),color var(--dur-base)}
-.rest-pill:active{transform:scale(.98)}
-.rest-pill.is-running{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.rest-ring{display:block;width:22px;height:22px;flex:0 0 auto}
-.rest-ring svg{display:block;width:22px;height:22px;transform:rotate(-90deg)}
-.rest-ring circle{fill:none;stroke-width:2.4;stroke-linecap:round}
-.rest-ring-track{stroke:var(--line)}
-.rest-ring-fill{stroke:var(--accent);stroke-dasharray:72.26;stroke-dashoffset:72.26;opacity:0;transition:stroke-dashoffset 1s linear,opacity var(--dur-2) var(--ease-opus)}
-.rest-pill.is-running .rest-ring-track{stroke:var(--on-accent);opacity:.35}
-.rest-pill.is-running .rest-ring-fill{stroke:var(--on-accent);opacity:1}
-.rest-label{display:block;min-width:64px;white-space:nowrap;text-align:left}
-.rest-label>span{display:block}
-/* 每秒一次的小归位：只让秒数那一行回位，不做整块闪动。 */
-[data-tick]{animation:restTick .3s var(--ease-opus)}
-@keyframes restTick{from{opacity:.45;transform:translateY(3px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){
-  .rest-dock,.rest-ring-fill{transition:none}
-  [data-tick]{animation:none}
-}
 .plan-why-lead{margin:10px 0 4px;font-size:var(--text-xs);color:var(--muted)}
 .plan-why-ai{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:6px}
 .plan-why-ai li{font-size:var(--text-sm);line-height:1.5;color:var(--body-text)}
@@ -2685,16 +2660,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .button.primary{background-image:linear-gradient(180deg,color-mix(in srgb,var(--on-accent) 10%,transparent),transparent 42%);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--on-accent) 18%,transparent)}
 .button:active,.segment:active,.pref-chip:active,.chip-toggle:active,.quick-chip:active,.chat-attach-button:active,.chat-send-button:active,.insight-action:active{transform:scale(.98)}
 
-/* V12 rest timer */
-.rest-pill{min-height:44px;gap:8px;padding:0 14px 0 9px}
-.rest-pill.is-running{background:var(--accent);color:var(--on-accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 12%,transparent),0 6px 18px -10px color-mix(in srgb,var(--accent) 60%,transparent)}
-.rest-pill.is-final .rest-ring{animation:restPulse .9s ease-in-out infinite}
-.rest-pill.is-done .rest-ring{animation:restContract .26s var(--ease-out) 1 both}
-.rest-ring{width:26px;height:26px}
-.rest-ring svg{width:26px;height:26px}
+/* V12 rest timer：只保留动作卡内的进度线与倒计时，不再有悬浮药丸。 */
 .rest-line-label{min-height:44px;display:inline-flex;align-items:center;padding:0 6px}
-@keyframes restPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.08);opacity:.78}}
-@keyframes restContract{from{transform:scale(1);opacity:1}to{transform:scale(.72);opacity:.45}}
 
 /* V13 tonal settings icons */
 .hub-icon{border-radius:14px;transition:background-color var(--dur-base)}
@@ -2742,7 +2709,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
 @media(prefers-reduced-motion:reduce){
   .button:active,.segment:active,.pref-chip:active,.chip-toggle:active,.quick-chip:active,.chat-attach-button:active,.chat-send-button:active,.insight-action:active{transform:none}
   .capsule-segments::before,#view-trends .segment-bar--capsule::before{transition:none}
-  .stream-row.is-streaming .stream-answer::before,.state-block[data-kind="loading"]::before,.state-block-skeleton i,.rest-pill.is-final .rest-ring,.rest-pill.is-done .rest-ring,#view-today .energy-ring.is-settling,.state-block[data-kind="empty"]::before,.onboarding-step::before{animation:none}
+  .stream-row.is-streaming .stream-answer::before,.state-block[data-kind="loading"]::before,.state-block-skeleton i,#view-today .energy-ring.is-settling,.state-block[data-kind="empty"]::before,.onboarding-step::before{animation:none}
 }
 
 /* ── 2026-12-15 · 1.5.48 真机反馈修正 ──────────────────────────────────────────────────────── */
@@ -3127,3 +3094,49 @@ input[type=number]{font-variant-numeric:tabular-nums}
 /* 今日记录与给今天的一点建议在纸感下也按页边距通栏对齐，不再额外内缩 16px 或带独立卡影。 */
 [data-skin="paper"] #view-today #today-fold-card,
 [data-skin="paper"] #view-today .advice-card{padding:12px 0;background:transparent;box-shadow:none;border-radius:0}
+
+/* ── P0 训练记录的触控热区（2026-12-16）────────────────────────────────────────────────────
+   可见圆点/文字保持原尺寸，真正接收指针的按钮与输入框至少 44×44；组次两端留足 44px 后
+   收紧缩进和间隙，320px 宽屏也不把次数/负重挤出屏幕。 */
+#training-exercises .set-check,#training-exercises .set-remove,#training-exercises .exercise-remove,
+#training-exercises .exercise-name-edit,#training-exercises .exercise-bodyweight,
+#training-exercises [data-done-expand],#training-exercises [data-set-add],#training-log .log-tools .text-button,
+#training-exercises .set-value input,.cardio-row .set-value input{touch-action:manipulation}
+#training-exercises .set-list{margin-left:0!important}
+#training-exercises .set-table-head,#training-exercises .set-row{grid-template-columns:44px 18px minmax(0,1fr) 44px;gap:4px}
+#training-exercises .set-table-head{margin-left:0}
+#training-exercises .set-row{min-height:48px;padding:2px 0}
+#training-exercises .set-values{gap:2px}
+#training-exercises .set-value{min-height:44px;align-items:center}
+#view-records #training-exercises .training-row .set-value input,.cardio-row .set-value input{min-height:44px!important;padding:4px 2px!important}
+#training-exercises .set-remove{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;font-size:20px!important}
+#training-exercises .set-foot{margin-left:0;margin-top:2px}
+#training-exercises .set-foot .text-button{min-height:44px;padding:0 4px 0 0}
+#training-exercises .exercise-remove{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px!important;padding:0 8px!important}
+#training-exercises .exercise-name-edit,#training-exercises .exercise-bodyweight{align-items:center;justify-content:center;min-width:44px;min-height:44px!important;padding:0 8px!important}
+#training-exercises .exercise-name-open{min-height:44px}
+#training-exercises [data-done-expand]{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px!important;padding:0 6px!important}
+#training-log .log-tools .text-button{min-height:44px!important;padding:0 2px}
+/* 勾组：44px 按钮里画 28px 的圆，勾与圆点仍居中。 */
+#training-exercises .set-check{position:relative;display:grid!important;place-items:center;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;padding:0!important;border:0!important;border-radius:50%!important;background:transparent!important;box-shadow:none!important;font-size:0!important}
+#training-exercises .set-check::before{content:"";position:absolute;width:28px;height:28px;border:1px solid var(--line-strong);border-radius:50%;background:transparent}
+#training-exercises .set-check::after{content:"✓";position:relative;z-index:1;font-size:13px;line-height:1;color:transparent}
+#training-exercises .set-row.is-done .set-check{background:transparent!important;color:transparent!important}
+#training-exercises .set-row.is-done .set-check::before{background:var(--accent);border-color:var(--accent)}
+#training-exercises .set-row.is-done .set-check::after{color:var(--on-accent)}
+/* ── P0 饮食卡片层级（2026-12-16）──────────────────────────────────────────────────────────
+   一份餐只有一个主数字（右上角热量）；蛋白/脂肪/碳水降为一条行内次级数字，不再三列叠放。
+   明细与用油合并成一条次级操作行；展开的菜品用细分隔线，不做盒中盒。 */
+.meal-entry .meal-entry-title strong{font-size:16px;line-height:1.45}
+.meal-entry-facts{align-items:center;margin-top:6px;padding-top:0;border-top:0;gap:6px}
+.meal-entry .meal-numbers{align-items:baseline;flex-wrap:wrap;gap:2px 10px;line-height:1.5}
+.meal-entry .meal-numbers>span{display:inline-flex;flex-direction:row;align-items:baseline;gap:3px;min-width:0;padding:0!important;border:0!important;white-space:nowrap}
+.meal-entry .meal-numbers small{font-size:11px;line-height:1.45;color:var(--muted);font-weight:400}
+.meal-entry .meal-numbers b{font-size:13px;line-height:1.45;font-weight:600;color:var(--ink-soft)}
+.meal-entry .meal-entry-more{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;margin-top:2px}
+.meal-entry .meal-items-toggle{display:inline-flex!important;align-items:center;gap:5px;min-height:44px!important;margin:0!important;padding:0!important;touch-action:manipulation}
+.meal-entry .meal-entry-oil{display:inline-flex;align-items:baseline;min-height:20px;color:var(--muted);font-size:var(--text-xs);line-height:1.5;font-variant-numeric:tabular-nums}
+.meal-entry .meal-entry-oil b{color:var(--ink-soft);font-weight:600}
+.meal-entry .meal-items-wrap.meal-entry-more .meal-items{flex:1 1 100%;margin:0 0 6px;padding:2px 0 0;border:0;border-top:1px solid color-mix(in srgb,var(--ink) 8%,transparent);border-radius:0;background:transparent}
+.meal-entry .meal-items-wrap.meal-entry-more .meal-item{padding:7px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 7%,transparent)}
+.meal-entry .meal-items-wrap.meal-entry-more .meal-item:last-child{border-bottom:0}

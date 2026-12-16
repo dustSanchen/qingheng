@@ -312,7 +312,7 @@ check('training records are per set',
   onboarding.includes('setDetails') && main.includes('JSONArray setDetails = item.optJSONArray("setDetails")')
   && onboarding.includes('renderTrainingSummary'));
 check('rest timer and plan actions exist',
-  html.includes('id="rest-timer"') && rest.includes('restEnd = Date.now() + length * 1000')
+  rest.includes('function attachRestLine(') && rest.includes('restEnd = Date.now() + length * 1000')
   && html.includes('id="ai-plan-ask"') && html.includes('id="ai-plan-postpone"'));
 check('diet and training link both ways',
   html.includes('id="today-training-line"') && rich.includes("trainingLine.textContent"));

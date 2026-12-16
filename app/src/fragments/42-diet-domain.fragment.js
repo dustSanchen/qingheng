@@ -116,19 +116,76 @@
     const rest = kcal - protein * 4 - fat * 9;
     return rest > 60 ? Math.round(rest / 4 * 10) / 10 : (carbs ?? 0);
   }
-  function estimateTotals(items) {
+  function estimateTotals(items, legacyOilGrams = 0) {
     // A row can arrive with calories, protein and fat but no carbs; the preview must not show 0 carbs
     // for a 261 kcal bowl of rice. The saved record applies the same rule server-side.
     const patched = (items || []).map(item => ({...item, carbs: carbOfItem(item)}));
     const totals = totalsFor(patched);
     // 用油按菜归属后，油已经算在各菜的 calories/fat 里；只有旧草稿（菜里没有 oilGrams）才把整餐油再加一次。
     const itemsOil = (patched || []).reduce((sum, item) => sum + (number(item.oilGrams) || 0), 0);
-    const oil = itemsOil > 0 ? 0 : (number(draft?.oilGrams) ?? 0);
+    const oil = itemsOil > 0 ? 0 : Math.max(0, number(legacyOilGrams) ?? 0);
     if (oil > 0) {
       totals.calories = (totals.calories ?? 0) + oil * 9;
       totals.fat = (totals.fat ?? 0) + oil;
     }
     return totals;
+  }
+  /** 整餐油量：新格式按各项之和；只有旧记录（各菜都没有油量）才使用顶层兜底值。 */
+  function mealOilTotal(items, legacyOilGrams = 0) {
+    const perItem = (Array.isArray(items) ? items : []).reduce((sum, item) => sum + Math.max(0, number(item && item.oilGrams) || 0), 0);
+    const oil = perItem > 0 ? perItem : Math.max(0, number(legacyOilGrams) ?? 0);
+    return Math.round(oil * 10) / 10;
+  }
+  /**
+   * 预览、草稿、确认保存共用的数字快照：明细、合计、整餐油量一次算清。
+   * legacyOilGrams 只给没有逐项油量的旧格式兜底，不再隐式读取界面全局状态。
+   */
+  function mealSnapshot(items, legacyOilGrams = 0) {
+    const rows = (Array.isArray(items) ? items : []).map(item => ({...(item || {})}));
+    const totals = estimateTotals(rows, legacyOilGrams);
+    const oilGrams = mealOilTotal(rows, legacyOilGrams);
+    return {items: rows, totals, oilGrams, oilIncluded: oilGrams > 0};
+  }
+  /** 按份量比例复制一餐：从缩放后的明细重算合计，油量随之缩放，不继承原记录的 id/收藏/照片溯源。 */
+  function buildPortionedMeal(source, factor, overrides = {}) {
+    if (!source || !(Number(factor) >= 0.1) || !(Number(factor) <= 10)) return null;
+    const ratio = Number(factor);
+    const rounded = value => value === null || value === undefined || value === '' ? null : Math.round(Number(value) * ratio * 100) / 100;
+    const scalable = ['grams', 'calories', 'protein', 'fat', 'carbs', 'fiber', 'sugar', 'sodium', 'oilGrams'];
+    const scaleItem = item => {
+      const next = {...item};
+      for (const key of scalable) {
+        if (next[key] === null || next[key] === undefined || next[key] === '') continue;
+        const value = number(next[key]);
+        if (value !== null) next[key] = rounded(value);
+      }
+      return next;
+    };
+    const sourceItems = Array.isArray(source.items) ? source.items : [];
+    const items = sourceItems.map(scaleItem);
+    const scaledLegacyOil = rounded(number(source.oilGrams) ?? 0) ?? 0;
+    let totals, oilGrams;
+    if (items.length) {
+      totals = estimateTotals(items, scaledLegacyOil);
+      oilGrams = mealOilTotal(items, scaledLegacyOil);
+    } else {
+      totals = Object.fromEntries(nutritionKeys.map(key => [key, rounded(source[key] ?? source.totals?.[key])]));
+      oilGrams = scaledLegacyOil;
+    }
+    const uncertainty = number(source.uncertaintyPercent);
+    return {
+      date: overrides.date ?? source.date ?? '',
+      mealType: overrides.mealType ?? source.mealType ?? 'lunch',
+      mealTime: overrides.mealTime ?? source.mealTime ?? '',
+      mealTimeSource: overrides.mealTimeSource ?? 'manual',
+      name: overrides.name ?? source.name ?? '未命名餐食',
+      source: overrides.source ?? 'quick-copy',
+      items,
+      ...totals,
+      totals,
+      ...(oilGrams > 0 ? {oilGrams, oilIncluded: true} : {}),
+      ...(uncertainty !== null ? {uncertaintyPercent: uncertainty} : {})
+    };
   }
   // Carbohydrate headroom left after protein and fat targets; null when targets are incomplete.
   function carbCap(p, range) {
@@ -228,6 +285,8 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       next.calories = (number(next.calories) || 0) + Math.round(oil * 9);
       next.fat = Math.round(((number(next.fat) || 0) + oil) * 10) / 10;
       next.oilIncluded = true;
+      // 标出这勺油是本应用的油档规则加进去的；之后调「少/一般/多」只调它，不碰菜品自带油。
+      next.oilManaged = true;
       return next;
     });
   }

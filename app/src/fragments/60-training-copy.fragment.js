@@ -1235,24 +1235,19 @@
    * 注：1.5.41 起没有页面入口（见 renderCopyMeals 的说明），保留它是因为数据层仍需要这一段
    * 「复制后如何打标」的语义；点击委托也已用可选链兜住。
    */
-  /** Copies one meal to the viewed date with a fresh id; totals and items are carried over as-is. */
+  /** Copies one meal to the viewed date with a fresh id through the shared portioning helper. */
   async function copyMeal(id) {
     const source = (state.meals || []).find(row => row && String(row.id ?? '') === String(id));
     if (!source) {notice('这条记录已经不存在了。', true); renderCopyMeals(); return;}
-    const copy = {...source};
-    delete copy.id;
-    copy.date = activeDate;
-    copy.source = 'quick-copy';
-    copy.name = stripQuickTag(source.name) || '未命名餐食';
-    copy.mealTime = nowClock();
-    copy.mealTimeSource = 'manual';
-    delete copy.estimateId;
-    delete copy.draftId;
     if (!await askConfirm(`把「${source.name || '这一餐'}」复制到 ${activeDate}？复制后可以再改份量。`, {title: '复制这一餐', ok: '复制'})) return;
+    const savedDate=activeDate;
+    const copy=buildPortionedMeal(source,1,{date:savedDate,mealTime:nowClock(),mealTimeSource:'manual',name:stripQuickTag(source.name)||'未命名餐食',source:'quick-copy'});
+    if(!copy){notice('这条餐食的份量数据异常，暂时不能复制。', true);return;}
     try {
       await api('/api/meals', copy);
-      await loadState({quiet: true});
-      notice(`已复制到 ${activeDate}，请核对份量。`);
+      try {await syncAfterMealSaved(savedDate);}
+      catch {notice('已复制，但刷新失败。请重新加载检查记录，不要再次保存。', true);return;}
+      notice(`已复制到 ${savedDate}，请核对份量。`);
     } catch (error) {notice(error.message, true);}
   }
   function numericForm(form, fields) {return Object.fromEntries(fields.map(key => [key, number(form.elements.namedItem(key).value)]));}

@@ -35,7 +35,7 @@ node tools/aesthetic-audit.mjs
 # 入口预算审计（同动作可点入口 ≤2、每页卡片 ≤8；只报告不修改，WARN 不阻断）
 node tools/entry-budget-audit.mjs
 
-# 全量测试（13 个套件 / 2,684 条断言，必须全绿；会先跑架构体检）
+# 全量测试（13 个套件 / 2,710 条断言，必须全绿；会先跑架构体检）
 node tools/test-all.mjs
 
 # 架构边境体检（分层编号 / 领域层零 DOM / window.QH 在无 DOM 环境可执行）
@@ -100,7 +100,7 @@ adb shell dumpsys package cn.qingheng.health | Select-String 'versionName'
 5. **模块越界**（2026-11-24 起）。片段拼进同一个 IIFE 后任何一片都能摸别人的 DOM/state；现在
    `tools/check-architecture.mjs` 兜底：片段编号必须落在分层带宽、`*-domain.fragment.js` 出现 `document.` /
    `querySelector` / `innerHTML` 等直接 exit 1、app.js 与片段必须逐字节一致、`window.QH` 必须在无 DOM 的 vm 里
-   跑通。`test-all` 每次先跑它。当前为 49 checks / 7 warnings（存量片段编号偏差、3 个超 1500 行片段等，记为 WARN）；改名迁移用 `--strict-bands` 验收。
+跑通。`test-all` 每次先跑它。当前为 49 checks / 7 warnings（存量片段编号偏差、3 个超 1500 行片段等，记为 WARN）；改名迁移用 `--strict-bands` 验收。
 
 ## 双皮肤约束
 
