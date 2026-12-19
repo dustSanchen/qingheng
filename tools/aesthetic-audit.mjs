@@ -28,9 +28,9 @@ const lines = css.split(/\r?\n/);
 
 // 棘轮基线（只减不增，2026-12-19 固化）：超过基线直接 FAIL，低于或等于基线维持 WARN/INFO/PASS。
 const RATCHET = {
-  outsideHex: 86,
+  outsideHex: 0,
   shadowCard: 4,
-  fontSizes: 23,
+  fontSizes: 9,
   accentDecls: 11,
 };
 
@@ -45,12 +45,14 @@ function lineOf(index) {
 
 // 1) token 之外的硬编码十六进制色
 const hexMatches = [...css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)];
-const tokenBlock = /:root\s*\{[\s\S]*?\}/.exec(css);
-const tokenHex = tokenBlock ? [...tokenBlock[0].matchAll(/#[0-9a-fA-F]{3,8}\b/g)].length : 0;
+// A palette token may be declared in any skin/theme scope (--name:#hex). Hex literals inside those
+// declarations are token definitions, not hardcoded use-sites; only bare literals outside them count.
+const tokenDecls = [...css.matchAll(/--[\w-]+\s*:\s*[^;}]+/g)];
+const tokenHex = tokenDecls.reduce((sum, m) => sum + [...m[0].matchAll(/#[0-9a-fA-F]{3,8}\b/g)].length, 0);
 const outsideHex = hexMatches.length - tokenHex;
 if (outsideHex > 0) {
   const samples = hexMatches
-    .filter((m) => !tokenBlock || m.index > tokenBlock.index + tokenBlock[0].length)
+    .filter((m) => !tokenDecls.some((d) => m.index >= d.index && m.index < d.index + d[0].length))
     .slice(0, 3)
     .map((m) => "L" + lineOf(m.index) + " " + m[0]);
   const level = ratchetLevel(outsideHex, RATCHET.outsideHex, 12);

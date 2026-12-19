@@ -273,7 +273,7 @@ check('both export paths record the backup', (app.split('await markBackedUp();')
 check('a bookkeeping failure never fails the export', app.includes('A failed bookkeeping write must not fail the export'));
 check('the data page explains the rule', html.includes('建议每 7 天或新增 20 条记录后导出一次'));
 check('there is exactly one export entry on the data page', !html.includes('id="backup-now"') && !app.includes("$('#backup-now')") && html.includes('id="export-data"'));
-check('the data page is three collapsible cards', ['健康与数据', '提醒与权限', '关于轻衡'].every(title => html.includes('<h2>' + title + '</h2>')) && (html.match(/class="card card-collapse"/g) || []).length === 3);
+check('the data page is three collapsible sections', ['健康与数据', '提醒与权限', '关于轻衡'].every(title => html.includes('<h2>' + title + '</h2>')) && (html.match(/class="card card-collapse"/g) || []).length === 2 && (html.match(/class="info-panel card-collapse"/g) || []).length === 1);
 check('maintenance and storage sit behind one disclosure', html.includes('<summary>维护与存储</summary>') && html.includes('id="storage-remirror"') && html.includes('重建镜像＝用 JSON 重做内部查询副本'));
 check('the licence and the data-scope notes stay one click away', html.includes('<summary>许可与使用边界</summary>') && html.includes('<summary>数据口径</summary>') && html.includes('button-row compact'));
 

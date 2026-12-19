@@ -41,6 +41,10 @@ const agents = read('AGENTS.md');
 // 2) 校验版本号
 check('版本源码一致', buildVer && buildVer === appVer, `build.ps1=${buildVer} vs APP_VERSION=${appVer}`);
 check('README 版本一致', readme.includes(`version-${appVer}`) && readme.includes(`当前 ${appVer}`), `期望 ${appVer}`);
+const apkPath = path.join(ROOT, 'dist', `qingheng-${appVer}.apk`);
+const apkBadge = (readme.match(/APK-(\d+)%20KB-lightgrey/) || [])[1];
+const apkKb = fs.existsSync(apkPath) ? Math.round(fs.statSync(apkPath).size / 1024) : null;
+check('APK 体积徽章一致', apkKb !== null && apkBadge === String(apkKb), apkKb === null ? `缺少 ${apkPath}` : `README=${apkBadge || '缺失'} KB vs 实际=${apkKb} KB`);
 
 // 3) 校验 fragment 与套件数量
 check('README fragment 数一致', readme.includes(`${fragmentCount} 个按编号分层`), `实际 ${fragmentCount}`);

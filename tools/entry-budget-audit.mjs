@@ -434,8 +434,8 @@ if (JSON_OUT) {
       warnCount +
       " · 结论 " +
       verdict +
-      "（退出码 0，WARN 不阻断）"
+      "（退出码 0，入口重复仍记WARN；页面卡片超8则退出码1阻断）"
   );
 }
 
-process.exit(0);
+process.exit(cardResults.some((view) => view.count > CARD_LIMIT) ? 1 : 0);

@@ -35,10 +35,10 @@ node tools/aesthetic-audit.mjs
 # 文档口径体检（核对 README/AGENTS 的版本、片段数、套件数、训练库版本与代码一致）
 node tools/check-docs.mjs
 
-# 入口预算审计（同动作可点入口 ≤2、每页卡片 ≤8；只报告不修改，WARN 不阻断）
+# 入口预算审计（同动作可点入口 ≤2只报WARN；每页卡片 ≤8，超限退出码1阻断）
 node tools/entry-budget-audit.mjs
 
-# 全量测试（13 个套件 / 2,820 条断言，必须全绿；会先跑架构体检）
+# 全量测试（13 个套件，必须全绿；会先跑架构体检）
 node tools/test-all.mjs
 
 # 架构边境体检（分层编号 / 领域层零 DOM / window.QH 在无 DOM 环境可执行）

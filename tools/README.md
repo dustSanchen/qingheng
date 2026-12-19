@@ -7,7 +7,7 @@
 | 入口 | 用途 |
 | --- | --- |
 | `tools/assemble-app.ps1` | 把 `app/src/fragments/` 35 个片段按文件名顺序拼成 `app/src/main/assets/app.js`；改片段后必须运行 |
-| `build.ps1`（仓库根） | 自带 JDK/Android build-tools 直接 `javac + d8 + aapt2 + apksigner` 打包 APK，版本默认 1.5.87 / 587 |
+| `build.ps1`（仓库根） | 自带 JDK/Android build-tools 直接 `javac + d8 + aapt2 + apksigner` 打包 APK，版本默认 1.5.88 / 588 |
 | `tools/sync-version.mjs` | 唯一版本同步入口，对齐源码、`build.ps1` 与测试字面量；禁止手改版本号 |
 | `tools/dev-loop.ps1` | 同步版本 → 构建 → 测试 → 装机 → smoke 的开发循环 |
 | `tools/build-anchors.mjs` | 从估算锚点源生成 `app/src/main/assets/anchors.js` |
@@ -22,7 +22,7 @@
 
 | 入口 | 用途 |
 | --- | --- |
-| `tools/test-all.mjs` | 架构体检 + 13 个测试套件（当前 2,820 条断言） |
+| `tools/test-all.mjs` | 架构体检 + 13 个测试套件（断言数以实际运行输出为准） |
 | `tools/check-architecture.mjs` | 片段分层编号、`*-domain` 零 DOM、app.js 与片段一致、无 DOM 下 `window.QH` 可执行 |
 | `tools/verify-all.ps1` | 测试 + 构建 + 打包校验（不碰设备） |
 | `tools/verify-training-library.mjs` | 训练知识库 schema、引用、模板与目录校验 |
