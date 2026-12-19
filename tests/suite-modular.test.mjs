@@ -16,7 +16,7 @@ const core = read('app/src/fragments/05-core-runtime.fragment.js');
 const domain = (read('app/src/fragments/55-training-domain.fragment.js') + read('app/src/fragments/56-training-plan.fragment.js'));
 const log = read('app/src/fragments/68-training-log.fragment.js');
 const overview = read('app/src/fragments/69-training-overview.fragment.js');
-const copy = read('app/src/fragments/60-training-copy.fragment.js');
+const copy = (read('app/src/fragments/60-training-copy.fragment.js') + read('app/src/fragments/61-training-week-render.fragment.js'));
 
 // 样本：今天一条金字塔组 + 一条自重 + 一条有氧；上周四一条旧格式（只有 sets/reps/weight）。
 const store = new Map();

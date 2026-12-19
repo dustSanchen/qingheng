@@ -436,7 +436,7 @@ function grab(startMarker, endMarkers) {
   return app.slice(start, end);
 }
 // 2026-11-23 Phase 2：纯函数按名取（55 领域层 + 60 文案层），不再按相邻函数切标记。
-const chat60 = fs.readFileSync('app/src/fragments/60-training-copy.fragment.js', 'utf8').replace(/\r\n/g, '\n');
+const chat60 = (fs.readFileSync('app/src/fragments/60-training-copy.fragment.js', 'utf8') + fs.readFileSync('app/src/fragments/61-training-week-render.fragment.js', 'utf8')).replace(/\r\n/g, '\n');
 const domain = (fs.readFileSync('app/src/fragments/55-training-domain.fragment.js', 'utf8') + fs.readFileSync('app/src/fragments/56-training-plan.fragment.js', 'utf8')).replace(/\r\n/g, '\n');
 const targets = fs.readFileSync('app/src/fragments/92-targets.fragment.js', 'utf8').replace(/\r\n/g, '\n');
 const dietDomain = fs.readFileSync('app/src/fragments/42-diet-domain.fragment.js', 'utf8').replace(/\r\n/g, '\n');

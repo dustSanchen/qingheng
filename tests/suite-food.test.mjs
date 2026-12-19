@@ -29,9 +29,9 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 
 const anchorsSource = fs.readFileSync('app/src/main/assets/anchors.js', 'utf8');
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
-const training = fs.readFileSync('app/src/fragments/60-training-copy.fragment.js', 'utf8');
+const training = (fs.readFileSync('app/src/fragments/60-training-copy.fragment.js', 'utf8') + fs.readFileSync('app/src/fragments/61-training-week-render.fragment.js', 'utf8'));
 const rest = fs.readFileSync('app/src/fragments/70-rest.fragment.js', 'utf8');
-const diet = fs.readFileSync('app/src/fragments/42-diet-domain.fragment.js', 'utf8') + fs.readFileSync('app/src/fragments/45-diet-ui.fragment.js', 'utf8');
+const diet = fs.readFileSync('app/src/fragments/42-diet-domain.fragment.js', 'utf8') + (fs.readFileSync('app/src/fragments/45-diet-ui.fragment.js', 'utf8') + fs.readFileSync('app/src/fragments/47-diet-controls.fragment.js', 'utf8'));
 const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
 const prompts = fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8');
@@ -422,10 +422,10 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 const head = fs.readFileSync('app/src/fragments/00-head.fragment.js', 'utf8');
 const rich = fs.readFileSync('app/src/fragments/10-rich-answer.fragment.js', 'utf8');
-const content = fs.readFileSync('app/src/fragments/60-training-copy.fragment.js', 'utf8');
+const content = (fs.readFileSync('app/src/fragments/60-training-copy.fragment.js', 'utf8') + fs.readFileSync('app/src/fragments/61-training-week-render.fragment.js', 'utf8'));
 const targets = fs.readFileSync('app/src/fragments/92-targets.fragment.js', 'utf8');
 const domain = fs.readFileSync('app/src/fragments/42-diet-domain.fragment.js', 'utf8');
-const ui = fs.readFileSync('app/src/fragments/45-diet-ui.fragment.js', 'utf8');
+const ui = (fs.readFileSync('app/src/fragments/45-diet-ui.fragment.js', 'utf8') + fs.readFileSync('app/src/fragments/47-diet-controls.fragment.js', 'utf8'));
 
 // --- 1. 作用域：四个声明不在 renderBody 里，且在它之前 ---
 const bodyStart = app.indexOf('  function renderBody() {');
@@ -1133,7 +1133,7 @@ check('entering a sub-page pushes history for the system back button', app.inclu
 check('restoring the tab ignores the sub-page', /function restoreTab\(\) \{\s*const fromHash = parseHash\(\)\.tab;/.test(app));
 check('hub summaries are refreshed from state', app.includes('function renderHub()') && app.includes('renderHub();'));
 check('the storage panel is driven by the new route', app.includes("api(remirror ? '/api/storage-remirror' : '/api/storage-status'"));
-check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.90'"));
+check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.91'"));
 check('the shown version matches the build script', (() => {
   const shown = /const APP_VERSION = '([0-9.]+)'/.exec(app);
   const built = /\$Version='([0-9.]+)'/.exec(fs.readFileSync('build.ps1', 'utf8'));
@@ -1635,7 +1635,7 @@ check('a saved meal without oil fields is treated as oil-included', baked.items[
 const perItem = mealEditView({id: 'p1', date: '2026-12-01', items: [{name: '炒青菜', grams: 150, calories: 180, protein: 2, fat: 15, carbs: 5, oilGrams: 12, oilMethod: '炒', oilIncluded: true}]});
 check('per-item oil survives the edit view', perItem.items[0].oilGrams === 12 && perItem.items[0].oilIncluded === true);
 
-const ui = fs.readFileSync('app/src/fragments/45-diet-ui.fragment.js', 'utf8');
+const ui = (fs.readFileSync('app/src/fragments/45-diet-ui.fragment.js', 'utf8') + fs.readFileSync('app/src/fragments/47-diet-controls.fragment.js', 'utf8'));
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 check('the hero totals and oil summary share the snapshot update path', ui.includes("put('#estimate-total-kcal',fmt(totals.calories,0));") && ui.includes("put('#estimate-hero-oil',`总用油 ${fmt(snap.oilGrams,0)} g`);"));
 check('calibration leaves oiled rows alone', ui.includes('if (wasOilIncluded && previousOil <= 0) return;'));

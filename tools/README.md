@@ -7,7 +7,7 @@
 | 入口 | 用途 |
 | --- | --- |
 | `tools/assemble-app.ps1` | 把 `app/src/fragments/*.fragment.js` 拼成 `assets/app.js`，并把 `app/src/styles/*.css` 按名拼成 `assets/styles.css`；两份生成物均禁止手改 |
-| `build.ps1`（仓库根） | 自带 JDK/Android build-tools 直接 `javac + d8 + aapt2 + apksigner` 打包 APK，版本默认 1.5.90 / 590 |
+| `build.ps1`（仓库根） | 自带 JDK/Android build-tools 直接 `javac + d8 + aapt2 + apksigner` 打包 APK，版本默认 1.5.91 / 591 |
 | `tools/sync-version.mjs` | 唯一版本同步入口，对齐源码、`build.ps1` 与测试字面量；禁止手改版本号 |
 | `tools/dev-loop.ps1` | 同步版本 → 构建 → 测试 → 装机 → smoke 的开发循环 |
 | `tools/build-anchors.mjs` | 从估算锚点源生成 `app/src/main/assets/anchors.js` |

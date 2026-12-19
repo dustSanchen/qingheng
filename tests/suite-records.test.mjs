@@ -21,15 +21,15 @@ let fail = 0;
 const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
 const read = path => fs.readFileSync(path, 'utf8');
 
-const meals = read('app/src/fragments/22-onboarding.fragment.js') + read('app/src/fragments/45-diet-ui.fragment.js') + read('app/src/fragments/46-diet-history.fragment.js');
+const meals = read('app/src/fragments/22-onboarding.fragment.js') + (read('app/src/fragments/45-diet-ui.fragment.js') + read('app/src/fragments/47-diet-controls.fragment.js')) + read('app/src/fragments/46-diet-history.fragment.js');
 const targets = read('app/src/fragments/92-targets.fragment.js');
-const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + read('app/src/fragments/45-diet-ui.fragment.js');
+const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + (read('app/src/fragments/45-diet-ui.fragment.js') + read('app/src/fragments/47-diet-controls.fragment.js'));
 const aiChatSrc = (read('app/src/fragments/80-ai-chat.fragment.js') + read('app/src/fragments/84-ai-training-coach.fragment.js'));
 const app = read('app/src/main/assets/app.js');
 const css = read('app/src/main/assets/styles.css');
 
 // --- the delete action moved out of the calorie column ------------------------------------------------
-const dietUi = read('app/src/fragments/45-diet-ui.fragment.js');
+const dietUi = (read('app/src/fragments/45-diet-ui.fragment.js') + read('app/src/fragments/47-diet-controls.fragment.js'));
 const dietHistory = read('app/src/fragments/46-diet-history.fragment.js');
 const mealSource = dietUi + dietHistory;
 const rowBlock = mealSource.slice(mealSource.indexOf('function mealRowsHtml('), mealSource.indexOf('function renderTodayTimeline('));
@@ -249,11 +249,11 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const read = path => fs.readFileSync(path, 'utf8');
 
 const head = read('app/src/fragments/00-head.fragment.js');
-const training = read('app/src/fragments/60-training-copy.fragment.js');
+const training = (read('app/src/fragments/60-training-copy.fragment.js') + read('app/src/fragments/61-training-week-render.fragment.js'));
 const domain = (read('app/src/fragments/55-training-domain.fragment.js') + read('app/src/fragments/56-training-plan.fragment.js'));
 const onboarding = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/22-onboarding.fragment.js');
 const rich = read('app/src/fragments/10-rich-answer.fragment.js');
-const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + read('app/src/fragments/45-diet-ui.fragment.js');
+const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + (read('app/src/fragments/45-diet-ui.fragment.js') + read('app/src/fragments/47-diet-controls.fragment.js'));
 const aiChatSrc = (read('app/src/fragments/80-ai-chat.fragment.js') + read('app/src/fragments/84-ai-training-coach.fragment.js'));
 const html = read('app/src/main/assets/index.html');
 const adapter = read('app/src/main/assets/native-adapter.js');
@@ -374,7 +374,7 @@ await __run("record-clear", async () => {
 let fail = 0;
 const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
 
-const copy = fs.readFileSync('app/src/fragments/60-training-copy.fragment.js', 'utf8').replace(/\r\n/g, '\n');
+const copy = (fs.readFileSync('app/src/fragments/60-training-copy.fragment.js', 'utf8') + fs.readFileSync('app/src/fragments/61-training-week-render.fragment.js', 'utf8')).replace(/\r\n/g, '\n');
 const rest = fs.readFileSync('app/src/fragments/70-rest.fragment.js', 'utf8');
 const ctx = vm.createContext({number: v => (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null)});
 vm.runInContext(functionSource(copy, 'readRecordedForm') + '\n' + functionSource(copy, 'withClearedRecord')

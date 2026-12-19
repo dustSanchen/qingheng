@@ -186,8 +186,8 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const read = path => fs.readFileSync(path, 'utf8');
 
 const head = read('app/src/fragments/00-head.fragment.js') + read('app/src/fragments/42-diet-domain.fragment.js');
-const targetOffer = read('app/src/fragments/72-permissions-backup.fragment.js') + read('app/src/fragments/45-diet-ui.fragment.js');
-const rest = read('app/src/fragments/70-rest.fragment.js') + read('app/src/fragments/45-diet-ui.fragment.js') + read('app/src/fragments/90-trends-settings.fragment.js');
+const targetOffer = read('app/src/fragments/72-permissions-backup.fragment.js') + (read('app/src/fragments/45-diet-ui.fragment.js') + read('app/src/fragments/47-diet-controls.fragment.js'));
+const rest = read('app/src/fragments/70-rest.fragment.js') + (read('app/src/fragments/45-diet-ui.fragment.js') + read('app/src/fragments/47-diet-controls.fragment.js')) + read('app/src/fragments/90-trends-settings.fragment.js');
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
 
 const effective = head.slice(head.indexOf('function effectiveProfileForDate'), head.indexOf('function effectiveProfileForDate') + 1800);

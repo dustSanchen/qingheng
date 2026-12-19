@@ -696,7 +696,7 @@ await __run("delegation-scope", async () => {
 let fail = 0;
 const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
 
-const diet = fs.readFileSync('app/src/fragments/45-diet-ui.fragment.js', 'utf8');
+const diet = (fs.readFileSync('app/src/fragments/45-diet-ui.fragment.js', 'utf8') + fs.readFileSync('app/src/fragments/47-diet-controls.fragment.js', 'utf8'));
 const rest = fs.readFileSync('app/src/fragments/70-rest.fragment.js', 'utf8');
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 

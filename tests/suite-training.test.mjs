@@ -405,7 +405,7 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const read = path => fs.readFileSync(path, 'utf8');
 
 const app = read('app/src/main/assets/app.js');
-const training = readDomain() + read('app/src/fragments/60-training-copy.fragment.js');
+const training = readDomain() + (read('app/src/fragments/60-training-copy.fragment.js') + read('app/src/fragments/61-training-week-render.fragment.js'));
 const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + (read('app/src/fragments/80-ai-chat.fragment.js') + read('app/src/fragments/84-ai-training-coach.fragment.js'));
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
 
@@ -1052,7 +1052,7 @@ const app = read('app/src/main/assets/app.js');
 const html = read('app/src/main/assets/index.html');
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
 const onboarding = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/22-onboarding.fragment.js');
-const training = readDomain() + read('app/src/fragments/60-training-copy.fragment.js');
+const training = readDomain() + (read('app/src/fragments/60-training-copy.fragment.js') + read('app/src/fragments/61-training-week-render.fragment.js'));
 
 // ① 自重能存
 check('the native check allows an empty set weight', main.includes('if (weight != null && (weight < 0 || weight > 500))') &&
@@ -1881,7 +1881,7 @@ let fail = 0;
 const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
 
 // 2026-11-23 Phase 3：排课写入收进 60 的 renderWeekPlan 委托（scheduleWeekPlan），先读 60 再读 70。
-const rest = fs.readFileSync('app/src/fragments/60-training-copy.fragment.js', 'utf8')
+const rest = (fs.readFileSync('app/src/fragments/60-training-copy.fragment.js', 'utf8') + fs.readFileSync('app/src/fragments/61-training-week-render.fragment.js', 'utf8'))
   + fs.readFileSync('app/src/fragments/70-rest.fragment.js', 'utf8');
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 
@@ -1917,7 +1917,7 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const read = path => fs.readFileSync(path, 'utf8');
 
 const app = read('app/src/main/assets/app.js');
-const training = readDomain() + read('app/src/fragments/60-training-copy.fragment.js');
+const training = readDomain() + (read('app/src/fragments/60-training-copy.fragment.js') + read('app/src/fragments/61-training-week-render.fragment.js'));
 const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js');
 
 // ① 点日期不跳页 -------------------------------------------------------------------------------
@@ -1972,7 +1972,7 @@ const read = path => fs.readFileSync(path, 'utf8');
 
 const appJs = read('app/src/main/assets/app.js');
 const onboarding = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/22-onboarding.fragment.js');
-const training = readDomain() + read('app/src/fragments/60-training-copy.fragment.js');
+const training = readDomain() + (read('app/src/fragments/60-training-copy.fragment.js') + read('app/src/fragments/61-training-week-render.fragment.js'));
 const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + (read('app/src/fragments/80-ai-chat.fragment.js') + read('app/src/fragments/84-ai-training-coach.fragment.js'));
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
 
@@ -2093,7 +2093,7 @@ process.exitCode = __fail ? 1 : 0;
 await __run("plan-labels", async () => {
 /** 只跑纯函数：planDayLabels 依赖 TRAINING_TEMPLATES 一张表，不需要 DOM。 */
 const { functionSource } = await import('./lib/extract.mjs');
-const source = fs.readFileSync('app/src/fragments/60-training-copy.fragment.js', 'utf8');
+const source = (fs.readFileSync('app/src/fragments/60-training-copy.fragment.js', 'utf8') + fs.readFileSync('app/src/fragments/61-training-week-render.fragment.js', 'utf8'));
 const labels = new Function(
   'TRAINING_TEMPLATES',
   functionSource(source, 'planDayLabels') + '; return planDayLabels;'
