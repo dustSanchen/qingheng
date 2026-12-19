@@ -1,0 +1,344 @@
+/* 蛋白缺口已在今日焦点里出现时不再复述，但保留行高让三列目标与进度条继续对齐。 */
+.macro-remain:empty::before{content:"\00a0"}
+/* 今日记录与给今天的一点建议在纸感下也按页边距通栏对齐，不再额外内缩 16px 或带独立卡影。 */
+[data-skin="paper"] #view-today #today-fold-card,
+[data-skin="paper"] #view-today .advice-card{padding:12px 0;background:transparent;box-shadow:none;border-radius:0}
+
+/* ── P0 训练记录的触控热区（2026-12-16）────────────────────────────────────────────────────
+   可见圆点/文字保持原尺寸，真正接收指针的按钮与输入框至少 44×44；组次两端留足 44px 后
+   收紧缩进和间隙，320px 宽屏也不把次数/负重挤出屏幕。 */
+#training-exercises .set-check,#training-exercises .set-remove,#training-exercises .exercise-remove,
+#training-exercises .exercise-name-edit,#training-exercises .exercise-bodyweight,
+#training-exercises [data-done-expand],#training-exercises [data-set-add],#training-log .log-tools .text-button,
+#training-exercises .set-value input,.cardio-row .set-value input{touch-action:manipulation}
+#training-exercises .set-list{margin-left:0!important}
+#training-exercises .set-table-head,#training-exercises .set-row{grid-template-columns:44px 18px minmax(0,1fr) 44px;gap:4px}
+#training-exercises .set-table-head{margin-left:0}
+#training-exercises .set-row{min-height:48px;padding:2px 0}
+#training-exercises .set-values{gap:2px}
+#training-exercises .set-value{min-height:44px;align-items:center}
+#view-records #training-exercises .training-row .set-value input,.cardio-row .set-value input{min-height:44px!important;padding:4px 2px!important}
+#training-exercises .set-remove{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;font-size:20px!important}
+#training-exercises .set-foot{margin-left:0;margin-top:2px}
+#training-exercises .set-foot .text-button{min-height:44px;padding:0 4px 0 0}
+#training-exercises .exercise-remove{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px!important;padding:0 8px!important}
+#training-exercises .exercise-name-edit,#training-exercises .exercise-bodyweight{align-items:center;justify-content:center;min-width:44px;min-height:44px!important;padding:0 8px!important}
+#training-exercises .exercise-name-open{min-height:44px}
+#training-exercises [data-done-expand]{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px!important;padding:0 6px!important}
+#training-log .log-tools .text-button{min-height:44px!important;padding:0 2px}
+/* 勾组：44px 按钮里画 28px 的圆，勾与圆点仍居中。 */
+#training-exercises .set-check{position:relative;display:grid!important;place-items:center;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;padding:0!important;border:0!important;border-radius:50%!important;background:transparent!important;box-shadow:none!important;font-size:0!important}
+#training-exercises .set-check::before{content:"";position:absolute;width:28px;height:28px;border:1px solid var(--line-strong);border-radius:50%;background:transparent}
+#training-exercises .set-check::after{content:"✓";position:relative;z-index:1;font-size:13px;line-height:1;color:transparent}
+#training-exercises .set-row.is-done .set-check{background:transparent!important;color:transparent!important}
+#training-exercises .set-row.is-done .set-check::before{background:var(--accent);border-color:var(--accent)}
+#training-exercises .set-row.is-done .set-check::after{color:var(--on-accent)}
+/* ── P0 饮食卡片层级（2026-12-16）──────────────────────────────────────────────────────────
+   一份餐只有一个主数字（右上角热量）；蛋白/脂肪/碳水降为一条行内次级数字，不再三列叠放。
+   明细与用油合并成一条次级操作行；展开的菜品用细分隔线，不做盒中盒。 */
+.meal-entry .meal-entry-title strong{font-size:17px;line-height:1.45}
+.meal-entry-facts{align-items:center;margin-top:6px;padding-top:0;border-top:0;gap:6px}
+.meal-entry .meal-numbers{align-items:baseline;flex-wrap:wrap;gap:2px 10px;line-height:1.5}
+.meal-entry .meal-numbers>span{display:inline-flex;flex-direction:row;align-items:baseline;gap:3px;min-width:0;padding:0!important;border:0!important;white-space:nowrap}
+.meal-entry .meal-numbers small{font-size:11px;line-height:1.45;color:var(--muted);font-weight:400}
+.meal-entry .meal-numbers b{font-size:13px;line-height:1.45;font-weight:600;color:var(--ink-soft)}
+.meal-entry .meal-entry-more{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;margin-top:2px}
+.meal-entry .meal-items-toggle{display:inline-flex!important;align-items:center;gap:5px;min-height:44px!important;margin:0!important;padding:0!important;touch-action:manipulation}
+.meal-entry .meal-entry-oil{display:inline-flex;align-items:baseline;min-height:20px;color:var(--muted);font-size:var(--text-xs);line-height:1.5;font-variant-numeric:tabular-nums}
+.meal-entry .meal-entry-oil b{color:var(--ink-soft);font-weight:600}
+.meal-entry .meal-items-wrap.meal-entry-more .meal-items{flex:1 1 100%;margin:0 0 6px;padding:2px 0 0;border:0;border-top:1px solid color-mix(in srgb,var(--ink) 8%,transparent);border-radius:0;background:transparent}
+.meal-entry .meal-items-wrap.meal-entry-more .meal-item{padding:7px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 7%,transparent)}
+.meal-entry .meal-items-wrap.meal-entry-more .meal-item:last-child{border-bottom:0}
+/* ── 2026-12-16 饮食录入降噪：去嵌套窗口、提高密度、完整显示饮食日期 ─────────────────────
+   只作用于「记录 → 饮食」的估算预览与草稿，不新增按钮；草稿变紧凑提示，预览是一段平面收据，
+   菜品行用细分隔线，营养字段一行五格，靠字形与对齐读信息而不是一层套一层的气泡。 */
+/* 1) 未确认草稿：去掉内嵌绿框与重复日期/时间，标题单行省略，恢复/丢弃并排。 */
+.estimate-card #draft-box.draft-box{
+  display:block!important;border:0!important;border-left:2px solid var(--accent-line)!important;border-radius:0!important;
+  background:transparent!important;padding:0 0 0 12px!important;margin:0 0 14px!important;
+}
+.estimate-card #draft-box.draft-box[hidden]{display:none!important}
+.estimate-card #draft-box #draft-box-text{margin:0 0 4px!important;font-size:13px!important;line-height:1.5;color:var(--muted)}
+#draft-list .list-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:4px 0;border-bottom:0}
+#draft-list .list-main{min-width:0}
+#draft-list .list-title{font-size:15px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+#draft-list .list-meta{margin-top:1px;font-size:11px;line-height:1.45;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;font-variant-numeric:tabular-nums}
+#draft-list .list-actions{flex-direction:row;align-items:center;gap:2px}
+#draft-list .list-actions .button{min-height:44px;padding:0 14px;font-size:13px}
+#draft-list .list-actions .text-button{min-height:44px;padding:0 8px;font-size:13px}
+
+/* 2) 确认预览：不再在卡片里再套一张圆角绿卡，改成发丝线分隔的平面收据。 */
+#view-records #estimate-preview.draft-surface{
+  display:block;margin:16px 0 0!important;padding:16px 0 0!important;
+  border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;
+  background:transparent!important;box-shadow:none!important;
+}
+#view-records #estimate-preview > .fine-print{margin:3px 0!important;font-size:13px!important;line-height:1.55;color:var(--muted)}
+/* 日期列加宽，餐次/时间只占所需宽度；保证 2026/12/16 完整显示。 */
+#view-records #estimate-preview > .form-grid{
+  grid-template-columns:minmax(0,1.6fr) minmax(0,.95fr) minmax(0,1.1fr)!important;
+  gap:6px!important;margin:0 0 10px!important;
+}
+#view-records #estimate-preview > .form-grid > label{
+  min-height:64px!important;padding:6px 8px!important;border-radius:10px!important;background:transparent!important;
+}
+#view-records #estimate-preview > .form-grid > label > input,
+#view-records #estimate-preview > .form-grid > label > select{
+  height:32px!important;min-height:32px!important;line-height:32px!important;font-size:15px!important;min-width:0;
+}
+#view-records #estimate-preview #estimate-date{font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+
+/* 3) 菜品行：平面发丝分隔，名称与操作一行，五项营养一行读完。 */
+#view-records #estimate-preview #estimate-items{margin:0}
+#view-records #estimate-preview .estimate-item{
+  margin:0!important;padding:12px 0 10px!important;border:0!important;
+  border-top:1px solid color-mix(in srgb,var(--ink) 8%,transparent)!important;
+  border-radius:0!important;background:transparent!important;
+}
+#view-records #estimate-preview .estimate-item-head{gap:6px;align-items:center}
+#view-records #estimate-preview .estimate-item-head label{flex:1 1 auto;min-width:0;margin:0!important;font-size:11px!important;line-height:1.4;color:var(--muted);letter-spacing:.02em}
+#view-records #estimate-preview .estimate-item-head input{
+  width:100%!important;height:38px!important;min-height:38px!important;margin:0!important;padding:2px 0!important;
+  border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;
+  background:transparent!important;box-shadow:none!important;color:var(--ink)!important;
+  font-size:17px!important;font-weight:600;line-height:34px!important;
+}
+#view-records #estimate-preview .estimate-item-head input:focus-visible{outline:none!important;border-bottom-color:var(--accent)!important;box-shadow:none!important;border-radius:0!important;background:transparent!important}
+#view-records #estimate-preview .estimate-item-actions{gap:0}
+#view-records #estimate-preview .recalc-item,
+#view-records #estimate-preview .remove-item{
+  width:40px!important;height:40px!important;min-height:40px!important;padding:0!important;
+  border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:var(--accent);
+}
+#view-records #estimate-preview .remove-item{color:var(--muted)}
+#view-records #estimate-preview .estimate-item .fine-print{margin:2px 0 5px!important;font-size:13px!important;line-height:1.5;color:var(--muted)}
+#view-records #estimate-preview .estimate-item .form-grid{
+  display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:2px 6px!important;
+  margin:4px 0 0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;overflow:visible!important;
+}
+#view-records #estimate-preview .estimate-item .form-grid > label{
+  display:flex!important;flex-direction:column;align-items:stretch;gap:0;min-width:0;margin:0!important;padding:0!important;
+  border:0!important;border-radius:0!important;background:transparent!important;color:var(--muted);
+  font-size:11px!important;font-weight:500;line-height:1.35;letter-spacing:0;
+}
+#view-records #estimate-preview .estimate-item .form-grid input{
+  width:100%!important;min-width:0!important;height:36px!important;min-height:36px!important;margin:0!important;padding:2px 0!important;
+  border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;
+  background:transparent!important;box-shadow:none!important;color:var(--ink)!important;
+  font-size:15px!important;font-weight:600!important;line-height:32px!important;text-align:left!important;
+  font-variant-numeric:tabular-nums;
+}
+#view-records #estimate-preview .estimate-item .form-grid input:focus-visible{
+  outline:none!important;border-radius:0!important;border-bottom-color:var(--accent)!important;
+  background:transparent!important;box-shadow:inset 0 -1px 0 var(--accent)!important;
+}
+
+/* 4) 合计与说明：合计回到平面文字条，说明收紧行距，不再各自占一个气泡。 */
+#view-records #estimate-preview .preview-totals{
+  margin:10px 0 0!important;padding:10px 0!important;border:0!important;
+  border-top:1px solid var(--line)!important;border-bottom:1px solid var(--line)!important;
+  border-radius:0!important;background:transparent!important;color:var(--ink);
+  font-size:15px!important;font-weight:600;line-height:1.55;font-variant-numeric:tabular-nums;
+}
+#view-records #estimate-preview #estimate-notes{margin:8px 0 10px!important;padding-left:16px;color:var(--muted);font-size:13px!important;line-height:1.55}
+#view-records #estimate-preview #estimate-notes li{margin:2px 0}
+#view-records #estimate-preview .estimate-notes-more{margin:0 0 10px;color:var(--muted)}
+#view-records #estimate-preview .estimate-notes-more>summary{display:inline-flex;align-items:center;min-height:44px;padding:0 2px;cursor:pointer;font-size:13px;line-height:1.5;color:var(--muted);list-style:none}
+#view-records #estimate-preview .estimate-notes-more>summary::-webkit-details-marker{display:none}
+#view-records #estimate-preview .estimate-notes-more>summary::after{content:"";display:block;width:14px;height:14px;margin-left:6px;background:currentColor;color:var(--muted);-webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>") center/contain no-repeat;mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>") center/contain no-repeat;transform:rotate(0deg);transition:transform var(--dur-fast) var(--ease-out)}
+#view-records #estimate-preview .estimate-notes-more[open]>summary::after{transform:rotate(180deg)}
+#view-records #estimate-preview #estimate-notes-extra{margin:0 0 4px;padding-left:16px;color:var(--muted);font-size:13px;line-height:1.55}
+#view-records #estimate-preview #estimate-notes-extra li{margin:3px 0}
+@media(prefers-reduced-motion:reduce){#view-records #estimate-preview .estimate-notes-more>summary::after{transition:none}}
+/* ── 2026-12-16 确认这份餐食：结果总览卡 + 紧凑摘要行编辑 ─────────────────────────────────
+   只有顶部总览是一张锚点卡；主操作紧跟其后。明细默认一行摘要，点开原地编辑，五项营养仍一行。 */
+#view-records #estimate-preview.draft-surface{display:block;margin:16px 0 0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+.preview-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:start;padding:16px 18px 14px;border:1px solid var(--ai-border);border-radius:20px;background:var(--surface-ai)}
+.preview-hero-main{display:flex;flex-direction:column;gap:1px;min-width:0}
+.preview-hero-kicker{font-size:13px;font-weight:600;letter-spacing:.04em;color:var(--accent-deep)}
+.preview-hero-kcal{display:flex;align-items:baseline;gap:6px;color:var(--ink)}
+.preview-hero-kcal strong{font-size:38px;line-height:1.05;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.preview-hero-kcal span{font-size:15px;font-weight:500;color:var(--muted)}
+.preview-hero-side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:0;max-width:170px;text-align:right}
+#view-records #estimate-preview .preview-source{display:block!important;max-width:100%;height:auto!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:var(--muted)!important;font-size:13px!important;font-weight:500!important;line-height:1.4!important;overflow-wrap:anywhere}
+.preview-hero-oil{display:inline-flex;align-items:center;font-size:15px;font-weight:600;line-height:1.4;color:var(--ink-soft);white-space:nowrap;font-variant-numeric:tabular-nums}
+.preview-hero-macros{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:12px;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}
+.preview-macro{display:inline-flex;align-items:baseline;font-size:13px;line-height:1.5;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.preview-macro i{display:block;width:6px;height:6px;border-radius:50%;flex:0 0 auto;margin-right:5px;transform:translateY(-1px)}
+.preview-macro--protein i{background:var(--macro-protein)}
+.preview-macro--fat i{background:var(--macro-fat)}
+.preview-macro--carbs i{background:var(--macro-carb)}
+.preview-macro b{margin-left:4px;font-size:15px;font-weight:600;color:var(--ink)}
+.preview-macro small{margin-left:1px;font-size:13px;color:var(--muted)}
+.preview-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 2px}
+.preview-feedback{margin:0 0 4px!important}
+.preview-feedback:empty{display:none}
+#view-records #estimate-preview .preview-meta{margin:0 0 8px!important}
+.preview-light-note{margin:0 0 6px;font-size:13px;line-height:1.5;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.preview-light-note[hidden]{display:none!important}
+.preview-detail-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;margin:8px 0 0;padding-top:10px;border-top:1px solid var(--line)}
+.preview-detail-title{display:flex;align-items:baseline;gap:6px;min-width:0}
+.preview-detail-title h3{margin:0;font-size:17px;line-height:1.4;font-weight:600;color:var(--ink)}
+.preview-detail-title small{font-size:13px;line-height:1.4;color:var(--muted);font-variant-numeric:tabular-nums}
+.preview-detail-head .oil-level{margin:0;gap:4px;flex-wrap:nowrap}
+.preview-detail-head .oil-level-label{font-size:13px;color:var(--muted);letter-spacing:0}
+.preview-detail-head .oil-level button{min-height:44px;min-width:44px;padding:0 12px;font-size:15px}
+.estimate-item-summary{display:flex;align-items:center;width:100%;min-height:56px;gap:10px;padding:6px 0!important;margin:0!important;border:0!important;border-radius:8px!important;background:transparent!important;color:inherit!important;text-align:left!important;cursor:pointer;touch-action:manipulation}
+.estimate-item-summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.estimate-item-summary:active .estimate-item-name{color:var(--accent-deep)}
+.estimate-item-summary-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+.estimate-item-name{display:block;max-width:100%;font-size:17px;line-height:1.45;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.estimate-item-tags{display:block;max-width:100%;font-size:13px;line-height:1.4;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.estimate-item-tags[hidden]{display:none!important}
+.estimate-item-summary-kcal{flex:0 0 auto;display:inline-flex;align-items:baseline;gap:3px;color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+.estimate-item-summary-kcal b{font-size:17px;font-weight:600}
+.estimate-item-summary-kcal small{font-size:13px;font-weight:400;color:var(--muted)}
+.estimate-item-caret{flex:0 0 auto;display:grid;place-items:center;width:44px;height:44px;margin-right:-8px;color:var(--muted)}
+.estimate-item-caret::before{content:"";display:block;width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform var(--dur-fast) var(--ease-out)}
+.estimate-item-summary[aria-expanded="true"] .estimate-item-caret::before{transform:rotate(45deg)}
+.estimate-item-editor{margin-top:0;padding:0 0 10px;border:0;background:transparent}
+.estimate-item-editor[hidden]{display:none!important}
+#view-records #estimate-preview .estimate-item-editor .estimate-item-head{gap:6px;align-items:flex-end}
+#view-records #estimate-preview .estimate-item-editor .estimate-item-head label{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;gap:0}
+#view-records #estimate-preview .estimate-item-editor .estimate-item-head label>span{font-size:11px;line-height:1.35;font-weight:500;color:var(--muted)}
+#view-records #estimate-preview .estimate-item-editor .estimate-item-head input{height:44px!important;min-height:44px!important;line-height:40px!important}
+#view-records #estimate-preview .estimate-item-editor .recalc-item,
+#view-records #estimate-preview .estimate-item-editor .remove-item{width:44px!important;height:44px!important;min-height:44px!important}
+.estimate-item-method-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:4px 0 8px}
+.estimate-item-method{display:inline-flex;flex-direction:column;gap:0;flex:0 0 auto;margin:0!important;font-size:11px!important;line-height:1.35!important;color:var(--muted)!important}
+.estimate-item-method{position:relative}
+.estimate-item-method>span{font-weight:500}
+.estimate-item-method::after{content:"";position:absolute;right:5px;bottom:18px;width:6px;height:6px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg);pointer-events:none}
+.estimate-item-method select{width:auto!important;min-width:88px;height:44px!important;min-height:44px!important;margin:0!important;padding:0 28px 0 0!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background-color:transparent!important;color:var(--ink)!important;font-size:15px!important;font-weight:600;line-height:40px!important;background-position:right 4px center!important}
+.estimate-item-method-row .estimate-item-oil{margin:0!important;align-self:flex-end;padding-bottom:10px;font-size:13px!important;line-height:1.4!important;color:var(--muted)!important}
+#view-records #estimate-preview .estimate-item-editor .form-grid input{height:44px!important;min-height:44px!important;line-height:40px!important}
+#view-records #estimate-preview .estimate-notes-more{margin:2px 0 6px;border-top:1px solid var(--line);color:var(--muted)}
+#view-records #estimate-preview .estimate-notes-more>summary{display:flex;width:100%;align-items:center;justify-content:flex-start;min-height:44px;padding:0 2px;cursor:pointer;font-size:13px;line-height:1.5;color:var(--muted);list-style:none}
+#view-records #estimate-preview #estimate-notes,
+#view-records #estimate-preview #estimate-notes-extra{margin:0 0 4px!important;padding-left:16px;color:var(--muted);font-size:13px!important;line-height:1.55}
+#view-records #estimate-preview > .preview-name-field{display:flex;flex-direction:column;gap:2px;margin:4px 0 0!important;color:var(--muted);font-size:13px;font-weight:500}
+#view-records #estimate-preview > .preview-name-field>span{font-size:13px;line-height:1.4;color:var(--muted)}
+#view-records #estimate-preview > .preview-name-field input{height:44px;min-height:44px;margin:0;padding:4px 0!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:var(--ink)!important;font-size:15px!important;font-weight:600}
+#view-records #estimate-preview > .preview-name-field input:focus-visible{outline:none!important;border-bottom-color:var(--accent)!important;box-shadow:inset 0 -1px 0 var(--accent)!important}
+@media(prefers-reduced-motion:reduce){.estimate-item-caret::before{transition:none}}
+@media(max-width:370px){.preview-hero{padding:14px 14px 12px}.preview-hero-kcal strong{font-size:38px}.preview-detail-head .oil-level button{padding:0 10px}}
+
+/* ── 2026-12-16 预览按钮质感精修：轻量圆角矩形 + 幽灵次级，纸感/账本共用 Token ───────────── */
+#view-records #estimate-preview .preview-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px 6px;margin:12px 0 4px}
+#view-records #estimate-preview .preview-actions .preview-confirm{
+  flex:0 1 auto;min-height:44px!important;height:44px;padding:0 16px!important;
+  border:1px solid var(--accent-line)!important;border-radius:12px!important;
+  background:color-mix(in srgb,var(--accent) 12%,var(--paper))!important;background-image:none!important;
+  color:var(--accent-deep)!important;box-shadow:none!important;text-shadow:none!important;
+  font-size:15px!important;font-weight:600!important;line-height:1.2!important;letter-spacing:0!important;
+  transition:background var(--dur-fast) var(--ease-out),border-color var(--dur-fast) var(--ease-out)!important;
+}
+#view-records #estimate-preview .preview-actions .preview-confirm:active{background:var(--accent-soft)!important;border-color:var(--accent)!important}
+#view-records #estimate-preview .preview-actions .preview-calibrate{
+  flex:0 1 auto;min-height:44px!important;height:44px;padding:0 12px!important;
+  border:1px solid var(--line)!important;border-radius:12px!important;
+  background:transparent!important;background-image:none!important;color:var(--ink-soft)!important;box-shadow:none!important;
+  font-size:15px!important;font-weight:500!important;line-height:1.2!important;letter-spacing:0!important;
+}
+#view-records #estimate-preview .preview-actions .preview-calibrate:active{background:var(--surface-soft)!important;border-color:var(--line-strong)!important}
+#view-records #estimate-preview .preview-actions .preview-cancel{
+  flex:0 0 auto;min-height:44px!important;height:44px;padding:0 8px!important;border:0!important;border-radius:10px!important;
+  background:transparent!important;color:var(--muted)!important;font-size:15px!important;font-weight:500!important;line-height:1.2!important;letter-spacing:0!important;
+}
+[data-skin="ledger"] #view-records #estimate-preview .preview-actions .preview-confirm{background:var(--surface)!important;border-color:var(--accent-line)!important;color:var(--ink)!important;border-radius:10px!important}
+[data-skin="ledger"] #view-records #estimate-preview .preview-actions .preview-calibrate{border-radius:10px!important;background:transparent!important;color:var(--ink-soft)!important}
+[data-skin="ledger"] #view-records #estimate-preview .preview-actions .preview-cancel{color:var(--muted)!important}
+@media(max-width:340px){#view-records #estimate-preview .preview-actions .preview-confirm{padding:0 14px!important}#view-records #estimate-preview .preview-actions .preview-calibrate{padding:0 10px!important}#view-records #estimate-preview .preview-actions .preview-cancel{padding:0 6px!important}}
+
+/* 320px 级窄屏：日期/时间原生选择器会占额外宽度，收紧标签内边距与字号，保证值完整可读、无横向溢出。 */
+@media(max-width:350px){
+  #view-records #estimate-preview > .form-grid{gap:4px!important;grid-template-columns:minmax(0,1.8fr) minmax(0,.8fr) minmax(0,1.25fr)!important}
+  #view-records #estimate-preview > .form-grid>label{padding:6px 5px!important}
+  #view-records #estimate-preview > .form-grid>label>input,
+  #view-records #estimate-preview > .form-grid>label>select{font-size:13px!important;padding-left:0!important;padding-right:0!important}
+  #view-records #estimate-preview > .form-grid input::-webkit-calendar-picker-indicator{width:0!important;height:0!important;margin:0!important;padding:0!important;opacity:0!important}
+  .preview-hero{padding:14px 12px 12px}
+  .preview-hero-macros{gap:2px 8px}
+}
+
+/* ── 2026-12-16 预览主按钮与宏量色点精修：实心主操作 + 描边次操作 + 文字放弃；三宏量色相拉开 ── */
+:root{--macro-dot-protein:#2f7d5a;--macro-dot-fat:#c07a22;--macro-dot-carbs:#6f63b5}
+[data-theme="dark"][data-skin="ledger"]{--macro-dot-protein:#78c99a;--macro-dot-fat:#e8ad62;--macro-dot-carbs:#b3a3ff}
+.preview-macro--protein i{background:var(--macro-dot-protein)!important}
+.preview-macro--fat i{background:var(--macro-dot-fat)!important}
+.preview-macro--carbs i{background:var(--macro-dot-carbs)!important}
+#view-records #estimate-preview .preview-actions .preview-confirm{
+  background:var(--accent)!important;background-image:none!important;
+  border:1px solid var(--accent-press)!important;color:var(--on-accent)!important;
+  box-shadow:none!important;font-size:15px!important;font-weight:600!important;
+}
+#view-records #estimate-preview .preview-actions .preview-confirm:active{background:var(--accent-press)!important;border-color:var(--accent-press)!important}
+[data-skin="ledger"] #view-records #estimate-preview .preview-actions .preview-confirm{
+  background:var(--accent)!important;border-color:var(--accent)!important;color:var(--on-accent)!important;
+}
+[data-skin="ledger"] #view-records #estimate-preview .preview-actions .preview-confirm:active{background:var(--accent-press)!important;border-color:var(--accent-press)!important}
+/* ── 2026-12-16 预览字号收敛与纵向紧凑：字号降 1~4px，热区仍由 44px 布局承载 ───────────────── */
+#view-records #estimate-preview.draft-surface{margin:12px 0 0!important}
+.preview-hero{padding:12px 16px 11px}
+.preview-hero-kcal{gap:5px}
+.preview-hero-kcal strong{font-size:38px!important;line-height:1.04;letter-spacing:-.025em}
+.preview-hero-kicker{font-size:13px}
+.preview-hero-kcal span{font-size:15px}
+.preview-hero-oil{font-size:13px}
+.preview-hero-macros{margin-top:9px;padding-top:8px;gap:3px 8px}
+.preview-macro{font-size:13px!important;line-height:1.45}
+.preview-macro i{margin-right:4px;transform:translateY(-.5px)}
+.preview-macro b{margin-left:3px;font-size:15px!important}
+.preview-macro small{font-size:13px!important}
+#view-records #estimate-preview .preview-actions{margin:9px 0 1px;gap:5px 6px}
+#view-records #estimate-preview .preview-actions .preview-confirm{font-size:15px!important}
+#view-records #estimate-preview .preview-actions .preview-calibrate{font-size:13px!important}
+#view-records #estimate-preview .preview-actions .preview-cancel{font-size:13px!important}
+#view-records #estimate-preview .preview-feedback{margin:0 0 2px!important;font-size:13px!important;line-height:1.45!important}
+#view-records #estimate-preview > .form-grid{gap:5px!important;margin:0 0 6px!important}
+#view-records #estimate-preview > .form-grid>label{min-height:58px!important;padding:5px 8px!important}
+#view-records #estimate-preview > .form-grid>label>input,
+#view-records #estimate-preview > .form-grid>label>select{font-size:13px!important;height:32px!important;min-height:32px!important;line-height:32px!important}
+.preview-detail-head{margin:4px 0 0;padding-top:8px;gap:1px 8px}
+.preview-detail-title h3{font-size:15px;line-height:1.4}
+.preview-detail-title small{font-size:13px;line-height:1.4}
+.preview-detail-head .oil-level-label{font-size:13px}
+.preview-detail-head .oil-level button{min-height:44px;min-width:44px;padding:0 10px;font-size:13px}
+#view-records #estimate-preview .estimate-item{padding:8px 0 7px!important}
+.estimate-item-summary{min-height:50px;gap:8px;padding:3px 0!important}
+.estimate-item-summary-main{gap:0}
+.estimate-item-name{font-size:15px;line-height:1.4}
+.estimate-item-tags{font-size:13px;line-height:1.35}
+.estimate-item-summary-kcal b{font-size:15px}
+.estimate-item-summary-kcal small{font-size:13px}
+.estimate-item-editor{padding:0 0 8px}
+#view-records #estimate-preview .estimate-item-editor .estimate-item-head input{font-size:15px!important}
+.estimate-item-method-row{margin:2px 0 6px}
+.estimate-item-method select{font-size:13px!important}
+.estimate-item-method-row .estimate-item-oil{font-size:13px!important}
+#view-records #estimate-preview .estimate-item-editor .form-grid input{font-size:15px!important}
+#view-records #estimate-preview > .preview-name-field{gap:1px;margin:2px 0 0!important}
+#view-records #estimate-preview > .preview-name-field>span{font-size:13px}
+#view-records #estimate-preview > .preview-name-field input{font-size:15px!important}
+@media(max-width:370px){
+  .preview-hero-kcal strong{font-size:32px!important}
+  .preview-hero-kcal span{font-size:13px}
+  #view-records #estimate-preview .preview-actions .preview-confirm{padding:0 14px!important}
+  #view-records #estimate-preview .preview-actions .preview-calibrate{padding:0 10px!important}
+  #view-records #estimate-preview .preview-actions .preview-cancel{padding:0 6px!important}
+}
+@media(max-width:350px){
+  .preview-hero{padding:11px 12px 10px}
+  .preview-hero-kcal strong{font-size:32px!important}
+  .preview-hero-macros{gap:2px 6px}
+  #view-records #estimate-preview > .form-grid>label{padding:5px 5px!important}
+  .preview-detail-head .oil-level button{padding:0 9px}
+  .estimate-item-summary{gap:6px}
+}
+
+/* 训练顶组余力 RIR：可选、轻量四档；再次点击已选档可清除为未记。 */
+.rir-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0 0 24px}
+.rir-label{font-size:var(--text-sm);color:var(--muted);margin-right:2px}
+.rir-chip{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink-soft);font:inherit;font-size:var(--text-sm);font-variant-numeric:tabular-nums}
+.rir-chip[aria-checked="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:var(--fw-semibold)}
+.training-row.is-complete .rir-row{display:none}

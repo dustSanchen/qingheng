@@ -1,0 +1,306 @@
+/* ---- One visual language for every list, dropdown and picker ---------------------------------- */
+/* Inputs, selects and pickers share one height, radius, border, font and focus ring. */
+input:not([type=checkbox]):not([type=radio]),select,textarea{width:100%;border:1px solid var(--line-strong);border-radius:var(--shape-ctrl-radius);background:var(--paper);color:var(--ink);padding:13px 14px;font-size:var(--text-md);line-height:1.4;min-height:var(--btn-h)}
+textarea{min-height:96px;padding:14px}
+select{appearance:none;-webkit-appearance:none;padding-right:44px;background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%233f6b4a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 15px center;background-size:14px 9px;text-overflow:ellipsis}
+input[type=date],input[type=time]{appearance:none;-webkit-appearance:none;min-height:var(--btn-h);display:flex;align-items:center}
+input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator{opacity:.55;width:20px;height:20px}
+input:not([type=checkbox]):not([type=radio]):focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--ring-focus-color);outline:none;box-shadow:var(--ring-focus)}
+:is(input,select,textarea)[aria-invalid="true"]{border-color:var(--danger);box-shadow:inset 0 0 0 1px var(--danger)}
+:is(input,select,textarea)[aria-invalid="true"]:focus-visible{box-shadow:inset 0 0 0 1px var(--danger),var(--ring-focus)}
+.field-error{display:block;margin:var(--space-1) 0 0;font-size:var(--text-sm);color:var(--danger)}
+.field-error::before{content:"! ";font-weight:var(--fw-semibold)}
+:is(input,textarea)[readonly]{background:var(--surface-soft);border-style:dashed}
+:is(input,select,textarea):disabled{background:var(--surface-soft);border-color:var(--line);color:var(--muted);cursor:not-allowed}
+
+/* Every row list (meals, chat, push history, drafts, food search) uses the same row shell. */
+.list-stack{display:flex;flex-direction:column}
+.list-row{display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);background:transparent;text-align:left;width:100%;font:inherit;color:inherit;border-radius:8px}
+.list-row:last-child{border-bottom:none}
+.list-main{flex:1 1 auto;min-width:0}
+.list-title{margin:0;font-size:13px;font-weight:var(--fw-semibold);line-height:1.5;overflow-wrap:anywhere}
+.list-meta{margin:2px 0 0;font-size:var(--text-xs);color:var(--muted);line-height:1.7;overflow-wrap:anywhere}
+.list-actions{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:0 0 auto}
+button.food-result.list-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 4px;min-height:var(--btn-h);cursor:pointer}
+button.food-result.list-row small{display:block;font-size:var(--text-xs);color:var(--muted);font-weight:var(--fw-regular)}
+button.food-result.list-row:hover,button.food-result.list-row:active{background:var(--accent-soft)}
+.danger-text{color:var(--danger)}
+.mic-button{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:56px;min-height:var(--btn-h);border:1px solid var(--line);border-radius:var(--shape-ctrl-radius);background:var(--accent-soft);color:var(--accent);font-size:var(--text-xs);font-weight:var(--fw-semibold)}
+.mic-button .mic-icon{font-size:17px;line-height:1}
+.field-with-action{display:flex;align-items:flex-start;gap:10px}
+.field-with-action textarea,.field-with-action input{flex:1 1 auto;min-width:0}
+
+/* Listening sheet: scrim + bottom panel with a live level animation, like mainstream health apps. */
+.voice-sheet{position:fixed;inset:0;z-index:60;background:var(--overlay);display:flex;align-items:flex-end;justify-content:center;backdrop-filter:blur(3px)}
+.voice-panel{animation:voice-rise var(--dur-base) var(--ease-out)}
+@keyframes voice-rise{from{transform:translateY(18px);opacity:.6}to{transform:translateY(0);opacity:1}}
+.voice-bars{display:flex;align-items:flex-end;justify-content:center;gap:6px;height:54px;margin:14px 0 4px}
+.voice-bars span{display:block;width:7px;border-radius:8px;background:var(--accent);height:12px;animation:voice-level var(--dur-pulse) ease-in-out infinite}
+.voice-bars span:nth-child(2){animation-delay:.15s}.voice-bars span:nth-child(3){animation-delay:.3s}.voice-bars span:nth-child(4){animation-delay:.45s}.voice-bars span:nth-child(5){animation-delay:.6s}
+@keyframes voice-level{0%,100%{height:12px;opacity:.55}50%{height:46px;opacity:1}}
+.voice-status{margin:8px 0 0;text-align:center;font-size:13px;font-weight:var(--fw-semibold);color:var(--ink)}
+.voice-text{margin:6px 0 0;min-height:26px;text-align:center;font-size:15px;color:var(--accent);overflow-wrap:anywhere}
+.voice-panel .button-row{display:flex;gap:10px;margin-top:14px}
+.voice-panel .button{flex:1 1 0}
+@media (prefers-reduced-motion:reduce){.voice-bars span{animation:none}.voice-panel{animation:none}}
+
+/* ---- 2026-10-17: roomier rows, wider dialogs, rich answers, one icon family ------------------- */
+/* Dialogs were narrow enough that a two-column form or a table felt cramped. */
+.app-dialog{padding:16px}
+.app-dialog-panel{width:min(560px,100%);max-height:min(84vh,760px);overflow:auto;border-radius:20px;padding:24px}
+.app-dialog-panel .form-grid{gap:12px}
+.voice-panel{width:min(560px,100%)}
+.data-preview-panel pre.data-preview{max-height:min(46vh,420px)}
+
+/* Icons are SVG now: one optical box keeps the five tabs and the inline actions identical. */
+.nav-icon{display:grid;place-items:center;width:24px;height:24px;min-height:24px;line-height:1}
+.nav-icon img,.nav-icon svg{width:23px;height:23px;display:block}
+.mic-button .mic-icon{display:grid;place-items:center;width:22px;height:22px}
+.mic-button .mic-icon img,.mic-button .mic-icon svg{width:20px;height:20px;display:block}
+.icon-button{display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink-soft)}
+.icon-button img,.icon-button svg{width:19px;height:19px;display:block}
+.icon-button.danger{color:var(--danger);border-color:var(--danger-line)}
+.icon-button:active{background:var(--accent-soft)}
+.icon-button.subtle{border-color:transparent;background:transparent}
+.inline-icon{display:inline-grid;place-items:center;width:18px;height:18px;vertical-align:-3px}
+.inline-icon img,.inline-icon svg{width:17px;height:17px;display:block}
+
+/* A row now carries identity, numbers and actions without wrapping into a narrow column. */
+.meal-row{align-items:flex-start;gap:10px}
+.row-body{flex:1 1 auto;min-width:0}
+.row-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.row-meta{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;margin-top:4px}
+.row-meta span{white-space:nowrap;font-size:var(--text-xs);color:var(--muted)}
+.row-meta b{font-weight:var(--fw-semibold);color:var(--ink-soft)}
+.row-date{margin-left:auto;font-size:var(--text-xs);color:var(--muted);white-space:nowrap}
+.row-tag.subtle-tag{background:transparent;border:1px solid var(--line);color:var(--muted)}
+.row-toggle{align-self:flex-start;margin-top:6px;border:1px solid var(--line);background:var(--paper);color:var(--accent);font-size:var(--text-xs);font-weight:var(--fw-semibold);border-radius:20px;padding:4px 12px;min-height:32px}
+/* 展开/收起是一个读的动作，不是卡片按钮：文字链贴在段落下方，去掉描边与内边距。 */
+.row-toggle-inline{align-self:flex-start;margin:2px 0 0;padding:0;border:0;background:none;color:var(--accent);font-size:var(--text-xs);font-weight:var(--fw-semibold);min-height:32px}
+.row-toggle-inline:active{background:transparent;text-decoration:underline}
+/* 截断不再用渐变遮罩盖住半行字；只裁切高度，展开时靠 max-height 过渡。 */
+.answer{transition:max-height var(--dur-base) var(--ease-out,ease-out)}
+.answer.is-clamped{max-height:5.4em;overflow:hidden}
+.row-side{display:flex;align-items:center;gap:8px;flex:0 0 auto;padding-top:2px}
+.row-kcal{font-weight:var(--fw-semibold);font-size:13px;white-space:nowrap}
+.row-kcal small{font-size:var(--text-xs);font-weight:var(--fw-regular);color:var(--muted)}
+.row-tag{font-size:var(--text-xs);border-radius:20px;padding:2px 8px;background:var(--accent-soft);color:var(--ink-soft);white-space:nowrap}
+
+/* Rich answer: headings with a coloured icon, bullets, quotes and real tables. */
+.answer{color:var(--ink-soft);font-size:13px;line-height:1.75}
+.answer>*:first-child{margin-top:0}
+.answer-section{display:flex;align-items:center;gap:8px;margin:16px 0 4px}
+.answer-section .inline-icon img,.answer-section .inline-icon svg{width:18px;height:18px}
+.answer-eyebrow{margin:0;font-size:var(--text-xs);letter-spacing:var(--tracking-caps);text-transform:uppercase;color:var(--muted);font-weight:var(--fw-bold)}
+.answer-heading{margin:0;font-size:13px;font-weight:var(--fw-semibold);color:var(--ink)}
+.answer-list{margin:6px 0;padding:0;list-style:none}
+.answer-list li{position:relative;padding-left:16px;margin:6px 0;overflow-wrap:anywhere}
+.answer-list li::before{content:'';position:absolute;left:3px;top:.6em;width:6px;height:6px;border-radius:50%;background:var(--accent);opacity:.7}
+.answer p{margin:8px 0;overflow-wrap:anywhere}
+.answer strong{color:var(--ink);font-weight:var(--fw-semibold)}
+.answer-table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}
+.answer-table th,.answer-table td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.answer-table th{background:var(--accent-soft);font-weight:var(--fw-semibold);color:var(--ink-soft);white-space:nowrap}
+.answer-table td.num{text-align:right;font-variant-numeric:tabular-nums}
+.answer-table caption{caption-side:top;text-align:left;font-size:var(--text-xs);color:var(--muted);padding-bottom:6px}
+.stats-table{width:100%;border-collapse:collapse;font-size:13px}
+.stats-table th,.stats-table td{border-bottom:1px solid var(--line);padding:10px 8px;text-align:left}
+.stats-table thead th{background:var(--accent-soft);color:var(--ink-soft);font-weight:var(--fw-semibold);white-space:nowrap;border-bottom:1px solid var(--accent-line)}
+.stats-table td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats-table tbody tr:last-child td{border-bottom:none}
+.stats-trend{display:inline-flex;align-items:center;gap:5px;font-weight:var(--fw-semibold);white-space:nowrap}
+.stats-up{color:var(--warn)}.stats-down{color:var(--accent)}.stats-flat{color:var(--muted)}
+.stats-good{color:var(--tone-weight)}.stats-bad{color:var(--warn-ink)}
+/* One semantic colour per topic, shared by every section icon. */
+.tone-protein{color:var(--tone-protein)}.tone-fat{color:var(--warn)}.tone-carb{color:var(--tone-carb)}.tone-energy{color:var(--danger)}
+.tone-weight{color:var(--tone-weight)}.tone-training{color:var(--tone-training)}.tone-sleep{color:var(--tone-sleep)}.tone-water{color:var(--tone-water)}
+.tone-tip{color:var(--tone-tip)}.tone-warn{color:var(--danger)}.tone-ok{color:var(--ok)}.tone-neutral{color:var(--tone-neutral)}
+
+/* ---- 2026-10-17: one sheet for pickers and long-press actions -------------------------------- */
+/* Rows opt out of native selection so a long press can show app actions; "选择文字" re-enables it. */
+.meal-row,.meal-row *,.answer,.answer *,.list-row,.list-row *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.row-body,.row-head,.row-meta,.row-tag{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.is-selecting,.is-selecting .row-body,.is-selecting .answer,.is-selecting .answer *,.is-selecting .meal-row,.is-selecting .meal-row *{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
+.is-selecting{background:var(--accent-soft);border-radius:12px}
+.fav-badge{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:8px;background:var(--accent-soft);color:var(--accent)}
+.fav-badge img{width:14px;height:14px}
+.heading-actions{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.chip-toggle{border:1px solid var(--line);background:var(--paper);color:var(--muted);font-size:var(--text-xs);border-radius:20px;padding:5px 12px;min-height:44px;white-space:nowrap}
+.chip-toggle[aria-pressed=true]{background:var(--accent-soft);border-color:var(--ok-line);color:var(--accent);font-weight:var(--fw-semibold)}
+
+.sheet{position:fixed;inset:0;z-index:var(--z-overlay);background:var(--overlay);display:flex;align-items:flex-end;justify-content:center;backdrop-filter:blur(3px)}
+.sheet-panel,.voice-panel,.term-panel{width:min(560px,100%);max-height:85vh;max-height:85dvh;overflow-y:auto;overscroll-behavior:contain;background:var(--paper);border:0;border-radius:var(--shape-card-radius) var(--shape-card-radius) 0 0;padding:var(--space-4) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));box-shadow:var(--elev-3)}
+.sheet-panel{animation:sheet-rise var(--dur-base) var(--ease-out)}
+@keyframes sheet-rise{from{transform:translateY(16px);opacity:.65}to{transform:translateY(0);opacity:1}}
+.sheet-title{position:sticky;top:calc(-1 * var(--space-4));z-index:1;margin:0 0 var(--space-3);background:var(--paper);font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--ink-soft);letter-spacing:var(--tracking-label)}
+#action-sheet-cancel{position:sticky;bottom:0}
+.sheet-list{display:flex;flex-direction:column;margin-bottom:12px}
+.sheet-option{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:12px 6px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font-size:15px;text-align:left;border-radius:8px}
+.sheet-option:last-child{border-bottom:none}
+.sheet-option:active{background:var(--accent-soft)}
+/* 弹层里的选项是 <label for>：要横排，且不继承全局 label 的下边距 */
+label.sheet-option{flex-direction:row;margin:0;cursor:pointer}
+.sheet-option-icon{display:grid;place-items:center;width:22px;height:22px;color:var(--accent);flex:0 0 auto}
+.sheet-option-icon img{width:19px;height:19px}
+.sheet-option-label{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.sheet-option.is-current{color:var(--accent);font-weight:var(--fw-semibold)}
+
+.sheet-option.is-danger{color:var(--danger)}
+.sheet-option.is-danger .sheet-option-icon{color:var(--danger)}
+@media (prefers-reduced-motion:reduce){.sheet-panel{animation:none}}
+
+/* ---- 2026-10-17: 我的 becomes a list of entries with sub-pages -------------------------------- */
+.hub{display:flex;flex-direction:column;gap:10px}
+.hub-row{display:flex;align-items:center;gap:14px;width:100%;min-height:var(--btn-h);padding:16px 20px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--ink);text-align:left;}
+.hub-row:active{background:var(--accent-soft)}
+.preference-row .hub-text{min-width:0;flex:1}
+.preference-row-actions{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+.preference-row-actions .icon-button{min-width:44px;min-height:44px}
+.row-edit{color:var(--ink-soft);font-size:var(--text-sm);font-weight:var(--fw-semibold);min-width:44px;min-height:44px}
+.row-actions{display:inline-flex;align-items:center;gap:2px;margin-left:auto;flex:0 0 auto}
+.card.is-editing-preference{padding-bottom:48vh}
+.hub-icon{display:grid;place-items:center;width:40px;height:40px;min-width:40px;border-radius:12px;background:var(--accent-soft);color:var(--accent);flex:0 0 auto}
+.hub-icon img{width:21px;height:21px}
+.hub-text{display:flex;flex-direction:column;gap:3px;flex:1 1 auto;min-width:0}
+.hub-title{font-size:15px;font-weight:var(--fw-semibold)}
+.hub-summary{font-size:var(--text-xs);color:var(--muted);overflow-wrap:anywhere;line-height:1.6}
+.hub-arrow{flex:0 0 auto;color:var(--muted);font-size:20px;line-height:1}
+.subpage{display:flex;flex-direction:column;gap:14px}
+.subpage-head{display:flex;align-items:center;gap:12px;margin:2px 0 4px}
+.subpage-head>.icon-button{flex:0 0 auto}
+.subpage-title{margin:0;font-size:20px;font-weight:var(--fw-semibold);letter-spacing:var(--tracking-label)}
+.subpage-head .eyebrow{margin:0 0 2px}
+.subpage .card:last-child{margin-bottom:0}
+.subpage h3{font-size:13px;font-weight:var(--fw-semibold);margin:16px 0 6px}
+#storage-status{background:var(--accent-soft);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:var(--text-xs)}
+
+/* Streaming answer blocks stay in place; structured output fills its original placeholder. */
+.stream-row .stream-answer{white-space:pre-wrap;word-break:break-word}
+.stream-status{color:var(--muted);font-size:var(--text-sm);margin:0 0 6px}
+.stream-think{padding:6px 8px;margin:0 0 8px;border-left:2px solid var(--line);color:var(--muted);font-size:var(--text-xs);white-space:pre-wrap;overflow-wrap:anywhere}
+.stream-think.is-summary{max-height:2.2em;overflow:hidden}
+.stream-text{display:contents}
+.stream-block{display:contents;white-space:pre-wrap;overflow-wrap:anywhere}
+.stream-block-pending{display:grid;gap:6px;min-height:32px;margin:8px 0;padding:8px;border:1px dashed var(--line);border-radius:6px}
+.stream-block-pending--table{grid-template-columns:minmax(0,1fr);min-height:84px}
+.stream-block-pending--table .stream-placeholder-line{height:24px}
+.stream-block-pending--list{gap:5px}
+.stream-block-pending--list .stream-placeholder-line{height:22px}
+.stream-block-pending--section{min-height:40px;align-content:center}
+.stream-placeholder-line{display:block;width:82%;height:7px;align-self:center;border-radius:4px;background:var(--line);opacity:.65}
+.stream-placeholder-line:nth-child(2n){width:60%}
+.stream-placeholder-line--heading{width:min(180px,64%);height:10px}
+.stream-block-ready p{margin:0}
+.stream-slot{min-height:1px}
+.stream-caret{display:inline-block;margin-left:2px;color:currentColor;animation:stream-blink var(--dur-pulse) steps(2,start) infinite}
+@keyframes stream-blink{to{visibility:hidden}}
+@media (prefers-reduced-motion: reduce){.stream-caret{animation:none}}
+
+/* Permission checklist rows: state is readable without relying on colour alone (tag text carries it). */
+.check-list{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.check-row{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.check-row.ok{border-color:var(--ok)}
+.check-row.todo{border-style:dashed}
+.check-row .row-body{flex:1 1 auto;min-width:0}
+.check-row .row-side{flex:0 0 auto;display:flex;align-items:center}
+.check-row .row-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;font-size:var(--text-sm)}
+.warn-text{color:var(--warn)}
+
+/* Checklist text must wrap inside the card instead of running past its edge. */
+.check-row{flex-wrap:wrap}
+.check-row .row-meta span{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.check-row .row-side .button{white-space:nowrap}
+
+.chart-mean{stroke-dasharray:5 4;opacity:.75}
+.chart-note{margin:2px 0 6px;font-size:var(--text-sm);opacity:.85}
+
+/* The weekly note sits inside the card heading row, so let it take a full line of its own. */
+.card-heading{flex-wrap:wrap}
+.card-heading .chart-note{flex:1 1 100%;order:3;margin:4px 0 0}
+
+/* Today's-three-things card and the copy-a-meal buttons stay compact on a phone. */
+#daily-three .form-grid{grid-template-columns:1fr}
+#copy-meal-buttons .button{justify-content:flex-start;text-align:left}
+
+/* Training log rows: compact, and the remove control sits with the volume readout. */
+.training-row{padding:12px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;margin-bottom:0}
+#training-exercises.list-stack{gap:0}
+#training-exercises .training-row:last-child{border-bottom:0}
+.training-row .form-grid{margin-top:6px}
+.training-row .row-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:var(--text-sm)}
+
+/* A wide table scrolls inside its own box instead of pushing the page sideways; long cells wrap. */
+.answer-table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.answer-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px}
+.answer-table th,.answer-table td{padding:5px 6px;border-bottom:1px solid var(--line,var(--line));text-align:left;overflow-wrap:anywhere;vertical-align:top}
+.answer-table th{font-weight:var(--fw-semibold);opacity:.85}
+
+/* Quick pickers: dense chips instead of full-width buttons, so a six-field form does not grow taller. */
+#training-advice-chips,#chat-chips{display:flex;flex-wrap:wrap;gap:8px}
+#training-advice-chips .button,#chat-chips .button{padding:8px 10px;font-size:13px;min-height:44px;line-height:1.3;flex:0 1 auto}
+
+/* The wizard's actions live in their own fixed bar: whatever the page height, 下一步 is always on
+   screen, never scrolled into a region that can swallow the tap. */
+.onboarding{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+.onboarding-actions{position:fixed;left:0;right:0;bottom:0;z-index:90;margin:0;background:var(--paper);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+.onboarding-actions .button{flex:1 1 auto}
+
+/* The delete action sits at the end of the title row: away from the calorie number, small enough to
+   keep the row height. */
+.row-delete{width:32px;height:32px;min-width:32px;min-height:32px;border-radius:8px;margin-left:auto}
+.row-delete .inline-icon img{width:16px;height:16px}
+
+/* A render failure used to freeze the page silently; this bar makes it visible and retryable. */
+.render-error{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top));z-index:200;display:flex;align-items:center;gap:10px;justify-content:space-between;padding:10px 12px;border-radius:12px;background:var(--danger-soft);border:1px solid var(--danger-line);color:var(--danger-ink);font-size:13px;}
+.render-error[hidden]{display:none}
+.render-error .button{padding:6px 12px;font-size:13px;flex:0 0 auto}
+
+/* Segmented control on the records page: one short screen per intent instead of one long column. */
+.segment-bar{position:sticky;top:calc(-4px + env(safe-area-inset-top));z-index:8;display:flex;gap:8px;margin:0 0 var(--space-3);padding:var(--space-1);border:1px solid var(--line);background:var(--paper);}
+.segment{flex:1 1 0;min-height:44px;padding:var(--space-2) var(--space-3);border:0;border-radius:var(--shape-ctrl-radius);background:transparent;color:var(--muted);font-size:var(--text-md);font-weight:var(--fw-medium)}
+.segment[aria-selected="true"]{background:var(--accent-soft);color:var(--ink);font-weight:var(--fw-semibold);border:0;}
+.segment:focus-visible{outline-offset:-2px}
+.segment[hidden]{display:none}
+.record-panel{display:flex;flex-direction:column;gap:14px}
+.record-panel[hidden]{display:none}
+
+/* Today's common actions follow the calorie summary in the page flow. */
+.quick-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;margin:var(--space-3) 0 0}
+/* 「快速记录」是能量卡的次按钮，不是文字链：给它按钮外形与图标，但仍比主芯片轻。 */
+.quick-record-action{min-height:44px;padding:0 var(--space-3);gap:6px;font-size:var(--text-sm);white-space:nowrap}
+.quick-record-action>:is(.quick-record-icon,span){display:inline-flex;align-items:center}
+.quick-record-action .quick-record-icon svg,.quick-record-action .quick-record-icon img{display:block;width:16px;height:16px}
+.quick-record-action:active{background:var(--accent-soft);border-color:var(--accent)}
+.quick-chip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:52px;padding:5px 4px;border:1px solid transparent;border-radius:6px;background:var(--surface-soft);color:var(--ink);font-size:13px;font-weight:var(--fw-semibold);line-height:1.2;white-space:nowrap}
+.quick-chip-primary{background:var(--accent);color:var(--on-accent)}
+.quick-chip-primary .quick-chip-icon img{filter:brightness(0) invert(1)}
+.quick-chip.quick-chip-primary .quick-chip-icon{color:var(--on-accent)}
+.quick-chip:active{background:var(--accent-soft)}
+/* Day groups in the record list: a heading with that day's total, then its meals. */
+.meal-day{margin-bottom:12px}
+.meal-day-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:4px 2px 6px;color:var(--muted);font-size:13px}
+.meal-day-head strong{color:var(--ink);font-size:13px}
+/* Diet trend bars: one row per day, width relative to that day's target range. */
+.diet-bars{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.diet-day{display:flex;align-items:center;gap:10px;font-size:13px}
+.diet-day-label{flex:0 0 42px;color:var(--muted);font-variant-numeric:tabular-nums}
+.diet-bar{position:relative;flex:1 1 auto;height:6px;border-radius:999px;background:var(--diet-track);overflow:hidden}
+.diet-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--diet-in)}
+.diet-bar i.over{background:var(--diet-over)}
+.diet-day-value{flex:0 0 56px;text-align:right;font-variant-numeric:tabular-nums}
+
+/* Bar colour states: inside the range is green, short is amber, over the cap is red. */
+.diet-bar i.low{background:var(--diet-low);opacity:.9}
+.diet-bar i.empty{background:transparent}
+.diet-day-value{font-variant-numeric:tabular-nums;white-space:nowrap}
+.diet-key{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-size:var(--text-sm)}
+.diet-key::before{content:'';width:8px;height:8px;border-radius:8px;background:currentColor;opacity:.85}
+.diet-key.in{color:var(--diet-in)}
+.diet-key.low{color:var(--diet-low)}
+.diet-key.over{color:var(--diet-over)}
+
+/* The acceptable range drawn inside the track, so a bar can be read against it at a glance. */
+.diet-band{position:absolute;top:-1px;bottom:-1px;border-radius:8px;background:var(--diet-band);box-shadow:inset 0 0 0 1px var(--diet-band-line)}
+.diet-band{z-index:0}
+.diet-bar i{z-index:1;opacity:1}
+

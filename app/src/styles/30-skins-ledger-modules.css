@@ -1,0 +1,378 @@
+/* ── skins ─────────────────────────────────────────────────────────────────────────────
+   Theme differences use tokens; ledger's record fields share one explicit table-cell grid.
+   paper = warm editorial (serif titles); ledger = crisp data-first (sans titles).      */
+[data-skin="ledger"]{
+  --paper:#f2f5f7;
+  --surface:#ffffff;
+  --line:#dfe3e8;
+  --ink:#16181a;
+  --body-text:#3a3d3c;
+  --muted:#6a6d6b;
+  --radius-sm:8px;
+  --radius-md:8px;
+  --radius-lg:12px;
+  --measure:36em;
+  --font-display:var(--font-ui);
+  --card-pad:14px;
+  --card-gap:10px;
+  --body-leading:1.55;
+  --font-num:var(--font-ui);
+  --warn:#95602b;
+  --warn-soft:#f4f1ea;
+  --warn-line:#e2dccf;
+  --danger:#9c4a3e;
+  --danger-soft:#f7eeec;
+  --danger-line:#e8d6d2;
+  --ok:#3f6b52;
+  --ok-soft:#eef3f0;
+  --ok-line:#cfdfd8;
+  --near:#2f6f76;
+  --near-soft:#edf5f5;
+  --near-line:#cfe3e4;
+  --surface-soft:#f2f5f4;
+  --diet-in:#95b39c;
+  --diet-low:#dcc9a8;
+  --diet-over:#cf9578;
+  --diet-track:#eef1f0;
+  --diet-band:#eaf1ec;
+  --diet-band-line:#d6e2dc;
+  --line-strong:#848b95;
+  --accent-soft:#eef3f0;
+  --shadow-rgb:20 20 19;
+  --elev-2:none;
+  --elev-3:none;
+;--warn-ink:#8a6435;--danger-ink:#7a2b23}
+
+/* 账本暗色：只覆盖账本作用域的令牌，纸感保持暖纸不动（AGENTS.md 双皮肤约束）。
+   规则仍是 token-only：切换系统深浅色不需要任何新规则。 */
+[data-theme="dark"][data-skin="ledger"]{
+    --paper:#141719;
+    --surface:#1c2024;
+    --surface-soft:#22272b;
+    --line:#32383d;
+    --line-strong:#5b636b;
+    --ink:#e9ecef;
+    --ink-soft:#c2c8cd;
+    --body-text:#c2c8cd;
+    --muted:#8d949a;
+    --accent:#87b594;
+    --accent-press:#a3ccb0;
+    --accent-deep:#1c2b22;
+    --accent-soft:#26312b;
+    --near:#7fc0c6;
+    --near-soft:#182a2c;
+    --near-line:#315055;
+    --accent-line:#3a4a42;
+    --on-accent:#10241a;
+    --ring-green:#7ba98a;
+    --ring-focus-color:#7fae97;
+    --ring-focus-color-soft:#5f8a6e;
+    --ring-select:0 0 0 2px #87b59455;
+    --flash-ring:0 0 0 3px #6f9d80;
+    --warn:#c9924f;
+    --warn-soft:#33291d;
+    --warn-line:#4d3f2a;
+    --danger:#d68274;
+    --danger-soft:#382623;
+    --danger-line:#57352e;
+    --ok:#83b093;
+    --ok-soft:#22312a;
+    --ok-line:#3b5146;
+    --diet-in:#8fb89a;
+    --diet-low:#d3c09b;
+    --diet-over:#d49a7e;
+    --diet-track:#262b2f;
+    --diet-band:#242e28;
+    --diet-band-line:#3a4a42;
+    --shadow-rgb:0 0 0;
+    --overlay:rgb(0 0 0/.62);
+    --overlay-weak:rgb(0 0 0/.4);
+  }
+}
+
+/* ── 账本 · 训练栏（2026-11-03）：数据优先的表格感，而不是一堆等宽大方块 ──────────────
+   选择项按内容定宽、44px 命中区；每组一条发丝分隔；日期列固定宽度，数字对齐。 */
+[data-skin="ledger"] #training-log .pref-group,
+[data-skin="ledger"] .plan-prefs .pref-group{padding-top:10px;border-top:1px solid var(--line)}
+[data-skin="ledger"] #training-log .pref-group:first-of-type,
+[data-skin="ledger"] .plan-prefs .pref-group:first-of-type{padding-top:0;border-top:0}
+[data-skin="ledger"] #training-log .pref-label,
+[data-skin="ledger"] .plan-prefs .pref-label{font-size:var(--text-xs);letter-spacing:var(--tracking-label);color:var(--muted);margin-bottom:6px}
+[data-skin="ledger"] .pref-chips{display:flex;flex-wrap:wrap;gap:6px}
+[data-skin="ledger"] .pref-chip{flex:0 0 auto;min-height:44px;padding:8px 12px;font-size:var(--text-sm);font-variant-numeric:tabular-nums;white-space:nowrap}
+[data-skin="ledger"] .pref-chip[aria-pressed="true"]{box-shadow:inset 0 0 0 1px var(--accent)}
+[data-skin="ledger"] .plan-week li{gap:10px}
+[data-skin="ledger"] .plan-week li strong{flex:0 0 3.4em;margin-right:0;color:var(--ink-soft)}
+[data-skin="ledger"] .plan-week li.wk-today{padding-left:8px;box-shadow:inset 3px 0 0 var(--accent)}
+[data-skin="ledger"] .plan-week li.wk-today strong{color:var(--accent)}
+[data-skin="ledger"] .plan-sub{font-size:var(--text-xs);letter-spacing:var(--tracking-label);color:var(--muted);font-weight:var(--fw-semibold)}
+/* 训练行与偏好区在账本下收紧：输入框 40px、单元格内距 6/10，避免一格吃掉半屏。 */
+[data-skin="ledger"] .training-row>label{margin-bottom:6px}
+[data-skin="ledger"] .training-row .form-grid>label{padding:6px 10px}
+[data-skin="ledger"] .training-row input{min-height:40px;padding:8px 10px}
+[data-skin="ledger"] .training-row .form-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 1px}
+[data-skin="ledger"] #training-form select{min-height:44px;padding:8px 10px}
+[data-skin="ledger"] .plan-prefs{border-top:0;border-radius:0;padding-top:0;margin-top:0}
+[data-skin="ledger"] .card h2{letter-spacing:0}
+[data-skin="ledger"] .page-title,[data-skin="ledger"] .hero-title,[data-skin="ledger"] h1{letter-spacing:var(--tracking-display);font-weight:var(--fw-semibold)}
+
+/* 皮肤切换控件：两枚按钮，选中态用强调色描边 */
+.skin-pick{display:flex;gap:var(--space-2);padding:0 var(--space-4) var(--space-3)}
+.skin-pick button{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);color:var(--body-text);font-size:var(--text-sm)}
+.skin-pick button[aria-pressed="true"]{border-color:var(--accent);color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent)}
+.skin-pick small{display:block;margin-top:2px;color:var(--muted);font-size:var(--text-xs)}
+
+/* density + numerals follow the skin — the second axis of differentiation, not just colour. */
+
+.card p,.muted,.t-body,li,td{line-height:var(--body-leading)}
+.macro-value,.ring-value,.stat b,#calorie-target,.plan-item b,.check-item b{font-family:var(--font-num)}
+
+/* disclosure rows stay neutral — no tan fill, just a hairline and a disclosure mark. */
+details{border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);padding:10px 12px}
+details summary{padding:2px 0;color:var(--body-text)}
+details[open]{background:var(--surface)}
+
+/* Q&A history: search field + one date header per day. */
+.chat-search{display:block;margin:0 0 var(--space-2)}
+.chat-search input{width:100%}
+.chat-day{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-2);margin:var(--space-3) 0 var(--space-1);padding-top:var(--space-2);border-top:1px solid var(--line);font-size:var(--text-sm);color:var(--muted);font-variant-numeric:tabular-nums}
+/* 按天查看：日期 chip 居中，两侧箭头在「有记录的日期」之间翻页；到最新一天再往后就回全部。 */
+.chat-day-bar{display:flex;align-items:center;gap:8px;margin:0 0 var(--space-3)}
+.chat-day-bar .icon-button{width:44px;height:44px;min-width:44px;font-size:17px;line-height:1;color:var(--accent)}
+.chat-day-bar .icon-button:disabled{color:var(--muted);background:var(--surface-soft);border-color:var(--line);opacity:1}
+.chat-day-bar .chip-toggle{flex:1 1 auto;display:flex;align-items:center;justify-content:center;min-height:44px;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.chat-day-bar .chip-toggle[aria-pressed="true"]{color:var(--accent)}
+/* 问题卡的工具栏：分析日期与联网检索都是「这次问题带什么」，放在同一行，别让开关落在主按钮前。 */
+.chat-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 var(--space-3)}
+.chat-toolbar .chip-toggle{min-height:44px}
+/* 主行动跟输入框同一条视线：输入区一聚焦就把「提问」滚进可视区（见 installChatFocusReveal），
+   position:fixed/sticky 在键盘弹起时都压不住，改滚动更稳。 */
+.chat-send-bar{margin-top:var(--space-2);padding:10px 0 6px;background:var(--paper)}
+.chat-day span{color:var(--muted);font-size:var(--text-xs)}
+.chat-day:first-child{border-top:0;padding-top:0;margin-top:0}
+
+/* A metric that has not been recorded yet is neutral, not a failure. */
+.check-item.idle{border-color:var(--line);background:var(--surface)}
+.check-item.idle .check-dot{background:var(--line)}
+.check-item.idle strong{color:var(--muted)}
+
+/* Below-target is amber, over-limit is red, unrecorded is neutral. */
+.check-item.low{border-color:var(--warn-line);background:var(--warn-soft)}
+.check-item.low .check-dot{background:var(--warn)}
+.check-item.high{border-color:var(--danger-line);background:var(--danger-soft)}
+.check-item.high .check-dot{background:var(--danger)}
+
+/* 身体近况（2026-11-03）：数值 + 变化量，日期只出现一次。2026-11-23 起只在「记录 → 身体」出现，
+   今天页的「更多」折叠整块删除。 */
+.stat-cell{display:flex;flex-direction:column;gap:2px;min-width:0}
+.stat-number.is-empty{font-size:var(--text-lg);color:var(--muted);line-height:1.9;letter-spacing:.1em}
+.stat-delta{font-size:var(--text-xs);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat-delta.is-up{color:var(--warn)}
+.stat-delta.is-down{color:var(--accent)}
+.stat-when{grid-column:1/-1;margin:0;padding-top:6px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.habit-list{display:block}
+.habit-jump{width:100%;text-align:left}
+/* 折叠区里不要再套框：这一行只保留上下发丝线，箭头负责表达可点。 */
+#habit-summary .habit-jump{border:0;border-block:1px solid var(--line);border-radius:0;background:transparent}
+.habit-jump .hub-summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.body-record-link{display:block;margin:4px 0 0 auto;min-height:36px;padding:0 2px;font-size:var(--text-sm);color:var(--muted)}
+/* ── 今日三样（2026-11-03）：记满三样就收成一列只读摘要，展开态才占地 ──────────────── */
+.daily-three-summary{display:flex;flex-direction:column;gap:0}
+.daily-three-summary>.text-button{align-self:flex-start;margin-top:2px;min-height:36px;padding:0}
+
+/* Non-meal entries share the meal list's single hairline rhythm without pretending to have a time. */
+.day-event{padding:var(--space-2) 0;border:0;border-bottom:1px solid var(--line)}
+.day-event .row-head strong{font-weight:var(--fw-semibold)}
+
+/* 手机上不排两列：能量卡只有 60% 宽度时，150px 的能量球会被裁掉。 */
+@media (max-width: 640px){
+  :root{--btn-h:44px;--card-pad:var(--space-3);--card-gap:var(--space-2);--space-4:14px;--text-xl:20px;--text-lg:15px;--text-md:13px;--text-heading:17px;--shape-card-radius:10px;--shape-row-radius:10px;--shape-ctrl-radius:10px}
+  .app-shell{padding:0 16px 92px}
+  .app-header{padding:18px 0 20px}
+  .page-heading{margin:4px 0 20px;gap:10px}
+  h1{font-size:20px;line-height:1.3;margin:0 0 8px}
+  .card h2,.section-title,.screen-title{font-size:var(--text-lg)}
+  .card p,.muted,li,td{font-size:var(--text-md)}
+  .list-row{padding:10px 0;gap:10px}
+  .bottom-nav{padding:6px 12px max(6px,env(safe-area-inset-bottom));gap:4px}
+  .bottom-nav button{min-height:48px;padding:5px 0 4px}
+  .button{padding:var(--space-2) var(--space-3)}
+  input:not([type=checkbox]):not([type=radio]),select,textarea{padding:10px 12px}
+  .dashboard-grid{grid-template-columns:1fr;gap:var(--card-gap)}
+/* 今日页密度：快捷区与提示条收紧，把能量卡提到更靠上的位置。 */
+.quick-grid{gap:var(--space-2)}
+  .dashboard-grid > *{min-width:0}
+}
+
+/* 更小屏再收一轮，让 360px 左右的设备也能一屏看完关键信息。 */
+@media (max-width: 360px){
+  :root{--card-pad:var(--space-2);--space-4:12px}
+  .app-shell{padding:0 12px 88px}
+  h1{font-size:20px}
+}
+
+/* 能量球：更小、可换行，永不被裁。 */
+.energy-body{flex-wrap:wrap;gap:var(--space-4)}
+.energy-ring{width:112px;height:112px;max-width:100%}
+.energy-ring>div{width:94px;height:94px}
+.energy-ring strong{font-size:20px;line-height:1.05}
+.energy-ring span{font-size:var(--text-xs);margin-top:2px;letter-spacing:0}
+.energy-detail{flex:1 1 150px;min-width:0}
+/* eyebrow is now a plain label — no English kickers left, so drop the uppercase tracking. */
+.eyebrow{letter-spacing:0;text-transform:none;font-size:var(--text-sm);color:var(--muted);font-weight:var(--fw-medium)}
+
+/* 卡片内说明：默认收起，首屏只留状态与操作。 */
+.card-notes{margin:var(--space-3) 0 0;border-top:1px solid var(--line);padding-top:var(--space-2)}
+.card-notes > summary{cursor:pointer;font-size:var(--text-xs);color:var(--muted)}
+.card-notes[open] > summary{margin-bottom:var(--space-1)}
+.card-notes .fine-print{margin:var(--space-1) 0}
+.card-fold>summary{list-style:none;cursor:pointer;margin-bottom:0}
+.card-fold>summary::-webkit-details-marker{display:none}
+.card-fold>summary::after{content:'展开';font-size:var(--text-xs);color:var(--accent);flex:0 0 auto}
+.card-fold[open]>summary{margin-bottom:var(--space-3)}
+.card-fold[open]>summary::after{content:'收起'}
+
+/* 术语：虚线下划线，点一下出解释；不跳页、不打断记录。 */
+.term{display:inline;padding:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;text-decoration:underline dotted var(--muted);text-underline-offset:3px;text-decoration-thickness:1px;line-height:inherit;vertical-align:baseline}
+
+.term-sheet{position:fixed;inset:0;z-index:var(--z-sheet);display:flex;align-items:flex-end;justify-content:center;background:var(--overlay);padding:0;backdrop-filter:blur(3px)}
+.term-sheet[hidden]{display:none}
+
+.term-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-2)}
+.term-head strong{font-size:var(--text-lg);color:var(--ink)}
+.term-close{width:44px;height:44px;border:0;background:transparent;color:var(--ink-soft);font-size:20px}
+.term-full{margin:0 0 var(--space-2);font-size:var(--text-sm);color:var(--muted)}
+.term-line{margin:0 0 var(--space-2);font-size:var(--text-md);line-height:1.65;color:var(--body-text)}
+.term-warn{color:var(--warn)}
+
+.weight-row{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:var(--space-3);margin:var(--space-2) 0;font-size:var(--text-sm);color:var(--body-text)}
+.weight-row input:not([type=checkbox]):not([type=radio]){width:96px;text-align:right}
+.weight-row input[type=checkbox]{width:20px;height:20px;flex:0 0 auto;accent-color:var(--accent)}
+#weight-result{font-weight:var(--fw-semibold);color:var(--ink)}
+
+/* 致谢列表：紧凑、可点、不抢正文。 */
+.credit-list{margin:var(--space-1) 0 var(--space-2);padding-left:1.1em;font-size:var(--text-sm);color:var(--body-text);line-height:1.8}
+.credit-list a{color:var(--accent);text-decoration:none;border-bottom:1px solid var(--ok-line)}
+#credits h3{margin:var(--space-3) 0 var(--space-1);font-size:var(--text-sm);color:var(--ink)}
+
+/* capture: one compact row, neutral colours, no dashed frame. */
+.upload-area{border:0;background:transparent;padding:0;margin:var(--space-2) 0 0}
+
+/* ---- design pass 18: icon scale, rhythm, ghost chips ---- */
+:root{--icon-sm:16px;--icon-md:20px;--icon-lg:24px}
+.upload-area{border:0;background:transparent;padding:0;margin:0}
+
+/* 标题节奏：一页一个主标题，副标题只留一行 */
+.page-heading h1{margin:0 0 var(--space-2);line-height:1.22;letter-spacing:-.01em}
+.page-heading{row-gap:var(--space-2)}
+.card-heading{margin-bottom:var(--space-3)}
+.card-heading h2{font-size:var(--text-lg);line-height:1.3}
+
+/* 能量卡的两个按钮：拉开间距，避免贴在一起。 */
+.energy-detail{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-2)}
+.energy-detail p{margin:0}
+.energy-detail .button{margin-top:0}
+.energy-detail .button.primary{margin-top:var(--space-2)}
+/* 能量卡的两个按钮并排：正文各占一行，按钮贴在最后一行，
+   省下一行高度，「＋ 记录一餐」不再被挤出首屏。 */
+.energy-detail{flex-direction:row;flex-wrap:wrap;align-items:center}
+.energy-detail>p{flex:1 0 100%}
+.energy-detail .button{margin-top:0;flex:1 1 0;min-width:0;padding-left:8px;padding-right:8px;white-space:nowrap}
+/* 主操作行原先挂在 .energy-detail（右栏）里，只能占半张卡；移到卡片级后按内容宽度等分。 */
+/* 弹窗里的「输入 + 麦克风」：麦克风叠在输入框内部右侧（而不是并排），
+   这样输入框的右边线与其它字段落在同一条竖线上，行整体也不超出内容区。 */
+.app-dialog .field-with-action{position:relative;display:block}
+.app-dialog .field-with-action input,.app-dialog .field-with-action textarea{width:100%;padding-right:calc(var(--btn-h) + 6px)}
+.app-dialog .field-with-action .mic-button{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:calc(var(--btn-h) - 8px);min-width:0;height:calc(var(--btn-h) - 8px);min-height:0;border-radius:calc(var(--shape-ctrl-radius) - 4px)}
+/* 快速记录字段多，面板按 84vh 截断后底部的「取消/保存」会落到面板外；
+   这里让表单自己滚动，操作行吸底。 */
+.app-dialog-panel--quick{display:flex;flex-direction:column;overflow:hidden}
+.app-dialog-panel--quick form{display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;padding-right:2px}
+.app-dialog-panel--quick .app-dialog-actions{position:sticky;bottom:0;margin-top:auto;padding-top:12px;background:var(--paper)}
+/* 能量卡提示：一条可见，其余收起，避免把主按钮挤出屏幕。 */
+.energy-hint{margin:0;max-width:22em;font-size:var(--text-sm);line-height:1.55;color:var(--body-text)}
+.energy-more{margin:0}
+.energy-more summary{cursor:pointer;font-size:var(--text-xs);color:var(--muted)}
+.energy-more p{margin:var(--space-1) 0 0;max-width:22em;font-size:var(--text-xs);line-height:1.55;color:var(--muted)}
+
+/* 添加照片：一行入口（44px），比两个大砖省空间，比两个小胶囊好点。 */
+.photo-add{display:flex;align-items:center;gap:var(--space-2);width:100%;min-height:var(--btn-h);margin:var(--space-2) 0 0;padding:11px 12px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);text-align:left}
+.photo-add:active{background:var(--surface-soft)}
+.photo-add-icon{width:var(--icon-md);height:var(--icon-md);opacity:.8;flex:0 0 auto}
+.photo-add>span{font-size:var(--text-md);color:var(--body-text);flex:0 0 auto}
+.photo-add small{margin-left:auto;font-size:var(--text-xs);color:var(--muted)}
+
+/* 拍照/相册：两枚中等卡并排（72px），点击目标够大又不抢版面。 */
+.capture-card:active{background:var(--surface-soft)}
+.capture-card img{width:var(--icon-lg);height:var(--icon-lg);opacity:.85}
+
+/* 计划卡：先本周（已发生的），再下周（建议）。 */
+.plan-sub{margin:var(--space-2) 0 var(--space-1);font-size:var(--text-sm);color:var(--muted);font-weight:var(--fw-medium)}
+.plan-week{margin:0 0 var(--space-3);padding-left:1.1em;font-size:var(--text-sm);line-height:1.75;color:var(--body-text)}
+.plan-week strong{font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;margin-right:4px}
+
+/* capture v3：与应用里的 hub 行同一套语言——无边框、浅底、图标圆形托底。 */
+.capture-actions{display:flex;gap:var(--space-2);margin:var(--space-1) 0 0}
+.capture-card{flex:1 1 0;display:flex;flex-direction:row;margin:0;align-items:center;gap:var(--space-2);min-height:56px;padding:10px 12px;border:0;border-radius:var(--radius-md);background:var(--surface-soft);color:var(--body-text);font-size:var(--text-sm)}
+.capture-card:active{background:var(--line);transform:none}
+.capture-card img{width:var(--icon-md);height:var(--icon-md);padding:6px;box-sizing:content-box;border-radius:8px;background:var(--surface);opacity:.9;flex:0 0 auto}
+.capture-card span{font-weight:var(--fw-medium)}
+
+/* 问答页：减弱方框感——虚线框变细线、同意项合并为紧凑列表。 */
+.upload-area, .upload-area.compact{border:0;background:transparent;padding:0;margin:0}
+details[open] .preview-panel, .data-preview-panel{border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface-soft)}
+.check-label{padding:var(--space-2) 0;border-top:1px solid var(--line);gap:var(--space-2)}
+.check-label + .check-label{border-top:0;padding-top:0}
+
+/* 本周安排：七天一行行，状态用色点与文字区分，不再堆卡片。 */
+.plan-week{list-style:none;padding:0;margin:0 0 var(--space-3)}
+/* 本周安排 = 一条 7 格周条（2026-11-11 晚）：用格子与短线表达「这周什么形状」，不再逐行写「休息」。
+   训练日一根淡绿短线、已练实心、今天加深；被点开的格子铺一层浅底。 */
+.week-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:var(--space-2) 0 var(--space-2)}
+.week-cell{display:grid;grid-template-rows:auto auto 3px;justify-items:center;align-items:center;gap:3px;min-height:54px;padding:6px 0 5px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--ink-soft);font:inherit;transition:background var(--dur-fast),border-color var(--dur-fast)}
+.week-cell:active{background:var(--surface-soft)}
+.week-dow{font-size:var(--text-xs);line-height:1;color:var(--muted)}
+.week-num{font-size:var(--text-md);font-weight:var(--fw-medium);line-height:1.1;font-variant-numeric:tabular-nums}
+.week-bar{display:block;width:14px;height:3px;border-radius:2px;background:transparent}
+/* 计划日：半透明绿线（浅到不抢今天）；已练：实心。 */
+.week-cell.is-plan .week-bar{background:var(--accent);opacity:.42}
+.week-cell.is-done .week-bar{background:var(--accent);opacity:1}
+.week-cell.is-today .week-num{color:var(--accent);font-weight:var(--fw-semibold)}
+.week-cell.is-selected{background:var(--surface-soft);border-color:var(--line)}
+.week-cell.is-today.is-selected{border-color:var(--accent-line)}
+.week-detail{margin:0 0 var(--space-1);font-size:var(--text-sm);color:var(--ink-soft);line-height:1.5;overflow-wrap:anywhere}
+.plan-week li{display:flex;gap:var(--space-2);align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:var(--text-sm)}
+.plan-week li:last-child{border-bottom:0}
+.plan-week li strong{flex:0 0 44px;color:var(--muted);font-weight:var(--fw-medium);font-variant-numeric:tabular-nums}
+/* 连续休息日合成一行后，日期列要放下「11-12 → 15」。 */
+.plan-week li.wk-rest-range strong{flex:0 0 auto;white-space:nowrap}
+.plan-week li.wk-rest-range span{color:var(--muted)}
+.plan-week li span{flex:1 1 auto;color:var(--body-text)}
+.plan-week .wk-done span{color:var(--accent)}
+.plan-week .wk-today span{color:var(--ink);font-weight:var(--fw-semibold)}
+.plan-week .wk-miss span{color:var(--muted)}
+.plan-week .wk-plan span{color:var(--body-text)}
+
+/* 训练偏好：两行两列，与应用表单同一套节奏。 */
+.plan-prefs{margin:var(--space-3) 0 0;padding-top:var(--space-3);border-top:1px solid var(--line)}
+/* 定过的安排收成一行：摘要 + 修改；展开后摘要让位给选项。 */
+.plan-prefs-bar{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:var(--space-1) var(--space-3);margin:var(--space-2) 0 0;min-height:24px}
+.plan-prefs-summary{margin:0;font-size:var(--text-sm);color:var(--muted);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.plan-bar-actions{display:flex;align-items:baseline;gap:var(--space-3);flex:0 0 auto}
+.plan-prefs-bar .text-button{flex:0 0 auto;min-height:32px;padding:0 2px;font-size:var(--text-sm)}
+.plan-prefs .button-row{margin-top:var(--space-2)}
+
+/* 趋势：两张子表之间要断开，表格本身可横向滚动，不再溢出卡片。 */
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.stats-table{min-width:100%;table-layout:auto;white-space:nowrap}
+.stats-table caption{text-align:left;padding:0 0 var(--space-2);color:var(--muted)}
+.section-gap{margin-top:var(--space-4);padding-top:var(--space-3);border-top:1px solid var(--line)}
+
+/* 今日顺序：数字在前，动作名居中，剂量靠右。 */
+.adv-order-list{list-style:none;margin:0 0 var(--space-3);padding:0}
+.adv-order-list li{display:flex;align-items:baseline;gap:var(--space-2);padding:8px 0;border-bottom:1px solid var(--line);font-size:var(--text-md)}
+.adv-order-list li:last-child{border-bottom:0}
+.adv-order{flex:0 0 20px;height:20px;border-radius:50%;background:var(--surface-soft);color:var(--muted);font-size:var(--text-xs);display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.adv-name{flex:1 1 auto;color:var(--ink)}
+.adv-dose{flex:0 0 auto;color:var(--muted);font-size:var(--text-sm);font-variant-numeric:tabular-nums}
+

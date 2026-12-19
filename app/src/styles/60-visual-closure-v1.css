@@ -1,0 +1,603 @@
+   只动视觉层：页眉、页内分区、折叠行、图表与空态；不改信息、不改状态、不改 DOM 语义。
+   值全部取自既有 token；账本差异收在 [data-skin="ledger"]，夜间跟随其暗色 token。 */
+
+/* 1. 页眉：日期退成一行小字，页头不再被横线切成「工具条 + 横幅」两段。 */
+.running-head{padding:12px 0 0;border-bottom:0;font-size:var(--text-xs);letter-spacing:.12em;color:var(--muted)}
+.running-head .date-jump{padding:6px 0;font-size:var(--text-xs);letter-spacing:.06em;color:var(--muted)}
+.running-head .date-jump:hover span,.running-head .date-jump:focus-within span{border-bottom-color:var(--line)}
+.page-heading{margin:var(--space-3) 0 var(--space-5);row-gap:var(--space-2)}
+.page-heading--today,.page-heading--records,.page-heading--trends{margin-top:var(--space-2)}
+.page-heading h1{font-size:24px;line-height:1.18}
+
+/* 诗笺退到副标题明度：同一行里先读到标题，再读到句子。 */
+.epigraph,#view-today .epigraph{font-family:var(--font-display);font-size:var(--text-sm);line-height:1.4;letter-spacing:.14em;color:var(--muted);opacity:.72}
+[data-skin="ledger"] .epigraph{opacity:.55}
+[data-skin="night"] .epigraph,[data-theme="dark"] .epigraph{opacity:.55}
+
+/* 我的页进入副页后，页面标题让位给副页标题：不再「我的 / 外观与偏好」两级并排。 */
+#view-profile:has(#profile-hub[hidden]) .page-heading{display:none}
+#view-profile.is-subpage .page-heading{display:none}
+
+/* 2. 观察范围：从 48px 描边下拉框退回「一行筛选项」，不再截断标题下方。 */
+.page-head-tools{display:flex;align-items:center;gap:var(--space-2);margin-top:var(--space-1)}
+.page-head-tools-label{font-size:var(--text-xs);color:var(--muted);letter-spacing:.06em}
+.page-heading--trends .range-picker{display:flex;align-items:center;width:auto;margin:0}
+.page-heading--trends .range-picker select{width:auto;min-height:36px;padding:4px 24px 4px 10px;border:1px solid transparent;border-radius:var(--radius-sm);background:var(--surface-soft);color:var(--ink-soft);font-size:var(--text-sm);font-weight:var(--fw-medium);font-variant-numeric:tabular-nums}
+
+/* 3. 页内分区：选中态用一道下划线，而不是第二个导航条；三个页面同一套读法。 */
+.segment-bar,#view-records .segment-bar,#view-trends .segment-bar{position:sticky;top:0;display:flex;gap:0;margin:0 0 var(--space-4);padding:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--paper)}
+#view-records .segment,#view-trends .segment,.segment{flex:1 1 0;min-height:44px;padding:var(--space-2) var(--space-3);border:0;border-radius:0;background:transparent;color:var(--muted);font-size:var(--text-sm);font-weight:var(--fw-regular)}
+.segment[aria-selected="true"]{background:transparent;color:var(--ink);font-weight:var(--fw-semibold);box-shadow:inset 0 -2px 0 var(--accent)}
+.segment:active{transform:none;color:var(--ink)}
+[data-skin="ledger"] .segment-bar{border-bottom-color:var(--line-strong)}
+[data-skin="ledger"] .segment{font-size:var(--text-sm)}
+[data-skin="ledger"] .segment[aria-selected="true"]{box-shadow:inset 0 -2px 0 var(--ink)}
+
+/* 4. 今日能量：目标与「复制一餐」退为辅助；折叠提示从大盒子改成一行发丝线。 */
+.energy-card .card-heading .text-button{color:var(--muted);font-weight:var(--fw-regular);padding:var(--space-1)}
+.energy-card .card-heading .text-button:active{color:var(--accent)}
+details.energy-more{margin:var(--space-1) 0 0;padding:0;border:0;border-radius:0;background:transparent}
+details.energy-more[open]{background:transparent}
+details.energy-more>summary{min-height:44px;padding:0;font-size:var(--text-xs);color:var(--muted)}
+
+
+details.energy-more p{margin:var(--space-1) 0 var(--space-1);font-size:var(--text-xs);color:var(--muted)}
+[data-skin="ledger"] details.energy-more>summary{min-height:40px}
+
+/* 5. 问答：删掉与页面标题重复的卡内标题后，让输入与主行动连成一条视线。 */
+#view-chat .card-heading--chat{justify-content:flex-start;margin-bottom:var(--space-2)}
+#view-chat #chat-data-context{margin:0 0 var(--space-2)}
+#view-chat .chat-toolbar{margin-bottom:var(--space-2)}
+#chat-chips .button.subtle{background:var(--surface);border-color:var(--line);color:var(--ink-soft);font-weight:var(--fw-regular)}
+#chat-chips .button.subtle:active{background:var(--surface-soft);border-color:var(--line-strong)}
+#view-chat .capture-card{min-height:44px;padding:6px 10px;font-size:var(--text-xs)}
+#view-chat .capture-card img{width:18px;height:18px;padding:0;background:transparent}
+#view-chat .upload-area.compact{margin:var(--space-1) 0 var(--space-2)}
+#view-chat .chat-send-bar{margin-top:var(--space-1);padding-top:var(--space-1)}
+#chat-question{min-height:96px}
+
+/* 6. 趋势：细一档的折线与网格；轴字退成注释，数字仍等宽。 */
+.chart-note{margin:0 0 var(--space-2);font-size:var(--text-xs);line-height:1.5;color:var(--muted);font-variant-numeric:tabular-nums;opacity:1}
+.chart-text{font-size:var(--text-sm);font-weight:var(--fw-medium);fill:var(--muted)}
+.chart-line{stroke-width:2}
+.chart-point{stroke-width:3}
+.chart-mean{stroke-width:1.5;stroke-dasharray:5 4;opacity:.55}
+.chart-grid{stroke-width:1;stroke-dasharray:2 6}
+.chart-target-band{fill:var(--accent);fill-opacity:.12;stroke:none}
+.chart-value{font-size:var(--text-xs)}
+.trend-stats strong{font-variant-numeric:tabular-nums}
+
+/* 7. 空态：用叶符号 + 一句话，去掉又一层描边盒子；动作仍只在真有空态时出现。 */
+.state-block[data-kind="empty"]{align-items:center;gap:var(--space-2);padding:var(--space-5) var(--space-4);border:0;background:transparent;text-align:center}
+.state-block[data-kind="empty"]::before{content:"";width:40px;height:40px;background-color:var(--muted);opacity:.55;-webkit-mask:url("./icon-glyph-leaf.svg") center/contain no-repeat;mask:url("./icon-glyph-leaf.svg") center/contain no-repeat}
+.state-block[data-kind="empty"] .state-block-title{margin:0;font-size:var(--text-md);color:var(--body-text);font-weight:var(--fw-medium)}
+.state-block[data-kind="empty"] .state-block-body{max-width:26em;font-size:var(--text-sm);color:var(--muted)}
+.state-block[data-kind="empty"] .state-block-action{margin-top:var(--space-1)}
+[data-skin="ledger"] .state-block[data-kind="empty"]::before,[data-theme="dark"] .state-block[data-kind="empty"]::before{opacity:.6}
+
+/* 9. 夜间原生控件与固定绿色 SVG 的可见性；不新增颜色，只提亮现有资产。 */
+[data-theme="dark"] input[type=date]::-webkit-calendar-picker-indicator,
+[data-theme="dark"] input[type=time]::-webkit-calendar-picker-indicator{filter:invert(1)}
+[data-theme="dark"] img[src^="./icon-"]{filter:brightness(1.55)}
+
+/* 10. 320px 的窄屏收口：宏量单位不孤立换行；皮肤选择改成纵向，避免“账/本结构”断行。 */
+@media(max-width:360px){.macro-target{display:block;text-wrap:balance}}
+@media(max-width:340px){.skin-pick{flex-direction:column}.skin-pick button{width:100%;text-align:left}}
+
+/* 11. 问答主行动留在输入卡内；键盘弹起由 installChatFocusReveal 滚动到发送栏。 */
+#view-chat .chat-send-bar{margin-top:var(--space-2);padding-top:var(--space-2);border-top:1px solid var(--line);background:transparent;display:flex;flex-direction:column;align-items:stretch}
+#view-chat .chat-send-bar .button.full-width{width:auto;align-self:flex-end;min-width:132px;padding-left:24px;padding-right:24px}
+#view-chat .capture-card{min-height:36px;padding:4px 0;border:0;background:transparent;color:var(--accent);justify-content:flex-start;font-size:var(--text-xs)}
+#view-chat .capture-card img{width:18px;height:18px}
+#view-chat .card-heading--chat{display:none}
+#view-chat .chat-record-link{display:inline-flex;align-items:center;min-height:32px;margin:-4px 0 var(--space-2);padding:0;font-size:var(--text-xs)}
+#view-chat .chat-toolbar{gap:8px;margin:0 0 var(--space-2)}
+#view-chat .chat-toolbar .chip-toggle{min-height:36px;padding:5px 10px;font-size:var(--text-xs)}
+#view-chat #chat-chips{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;margin:0 0 var(--space-2);padding-bottom:2px}
+#view-chat #chat-chips>*{flex:0 0 auto;white-space:nowrap}
+#view-chat #chat-question{height:78px;min-height:78px;resize:vertical}
+
+/* 8. 折叠区默认是一行发丝线，只有「控件组」.advanced 保留虚线框；
+      来源、说明、更多数据不再各自套一个盒子。 */
+details:where(:not(.advanced)){border:0;border-radius:0;background:transparent;padding:0}
+details:where(:not(.advanced))[open]{background:transparent}
+details:where(:not(.advanced))>summary{padding:0;color:var(--ink-soft)}
+
+
+/* 9. 加载：20px 环、1.2s 匀速；prefers-reduced-motion 下静止（已有规则保留）。 */
+.busy-ring{width:20px;height:20px;border:2px solid var(--accent-soft);border-top-color:var(--accent);border-radius:50%;box-sizing:border-box;transform-origin:50% 50%;animation:busy-spin 1.2s linear infinite;flex:0 0 auto}
+
+/* 12. Gemini-like chat composer: one rounded input surface, send inside. */
+#view-chat .chat-input-label{display:block;margin:0 0 var(--space-2)}
+#view-chat .chat-composer{display:flex;flex-direction:column;border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);border-radius:12px;background:color-mix(in srgb,var(--surface-soft) 55%,var(--paper));padding:12px;box-shadow:none}
+#view-chat .chat-composer:focus-within{border-color:var(--accent)}
+#view-chat #chat-question{height:84px;min-height:84px;padding:2px 2px 10px;border:0;border-radius:0;background:transparent;resize:none;box-shadow:none}
+#view-chat .chat-composer-tools{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#view-chat .chat-attach{display:flex;align-items:center;gap:4px}
+#view-chat .chat-attach-button{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;color:var(--accent);cursor:pointer}
+#view-chat .chat-attach-button:active{background:var(--accent-soft)}
+#view-chat .chat-attach-button img{width:20px;height:20px;display:block}
+#view-chat .chat-send-button{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:20px;line-height:1;cursor:pointer}
+#view-chat .chat-send-button:active{background:var(--accent-press)}
+#view-chat .chat-image-preview{margin:var(--space-2) 0}
+#view-chat .chat-image-preview img{max-width:100%;border-radius:12px}
+#view-chat #chat-feedback{margin:var(--space-1) 0 0}
+
+/* Main is a focus target for tab navigation, not a control; do not paint a page-sized ring. */
+#main:focus-visible{outline:none}
+
+/* 13. Training hierarchy: one decision line, one primary, week details below. */
+#training-advice-order .plan-sub{font-size:20px;line-height:1.35;font-weight:var(--fw-semibold);margin:var(--space-2) 0 var(--space-2);color:var(--ink)}
+#training-advice-order .button-row{align-items:center;gap:var(--space-3)}
+#training-advice-order .button-row .text-button{padding-left:0;padding-right:0}
+#week-plan .plan-sub{font-size:var(--text-xs);letter-spacing:var(--tracking-caps);color:var(--muted);font-weight:var(--fw-semibold)}
+#week-detail{font-size:17px;line-height:1.5;font-weight:var(--fw-semibold);color:var(--ink);margin:var(--space-2) 0}
+
+/* 14. Cross-page interaction finish: one press language, one focus language. */
+#today-meta,#records-meta{font-size:var(--text-md);color:var(--ink-soft);font-weight:var(--fw-medium)}
+.segment{transition:color var(--dur-fast) var(--ease-opus),border-color var(--dur-fast) var(--ease-opus),background var(--dur-fast) var(--ease-opus)}
+.chip-toggle{transition:background var(--dur-fast) var(--ease-opus),border-color var(--dur-fast) var(--ease-opus),color var(--dur-fast) var(--ease-opus)}
+.hub-row{transition:background var(--dur-fast) var(--ease-opus)}
+.button{transition:background var(--dur-fast) var(--ease-opus),border-color var(--dur-fast) var(--ease-opus),color var(--dur-fast) var(--ease-opus),transform var(--dur-fast) var(--ease-opus)}
+.text-button,.icon-button{transition:background var(--dur-fast) var(--ease-opus),color var(--dur-fast) var(--ease-opus),border-color var(--dur-fast) var(--ease-opus)}
+@media(hover:hover){
+  .button.primary:hover{background:var(--accent-press)}
+  .button.subtle:hover{border-color:var(--accent-line);background:var(--accent-soft)}
+  .text-button:hover{background:var(--accent-soft);border-radius:8px}
+  .icon-button:hover{border-color:var(--accent-line);color:var(--accent)}
+  .chip-toggle:hover{border-color:var(--accent-line);color:var(--ink)}
+  .hub-row:hover{background:var(--surface-soft)}
+}
+
+/* Optional second scope: today's list first, whole-week write second. */
+.plan-schedule-more{margin:var(--space-3) 0 0;border-top:1px solid var(--line);padding-top:var(--space-2)}
+.plan-schedule-more>summary{display:flex;align-items:center;min-height:44px;cursor:pointer;color:var(--accent);font-size:var(--text-sm);font-weight:var(--fw-semibold)}
+.plan-schedule-more>summary::-webkit-details-marker{display:none}
+.plan-schedule-more>summary::after{content:"可选";margin-left:auto;font-size:var(--text-xs);color:var(--muted);font-weight:var(--fw-regular)}
+.plan-schedule-more[open]>summary{margin-bottom:var(--space-1)}
+.plan-schedule-more .button{margin-top:var(--space-1)}
+
+/* 15. Press feedback + notice motion. Only transform/opacity/color; no layout. */
+.chat-send-button,.chat-attach-button{transition:background var(--dur-fast) var(--ease-opus),transform var(--dur-fast) var(--ease-opus)}
+.chat-send-button:active,.chat-attach-button:active{transform:scale(.94)}
+.notice{animation:noticeIn var(--dur-2) var(--ease-opus) both}
+@keyframes noticeIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media(hover:none){
+  .chip-toggle:active,.segment:active,.icon-button:active,.text-button:active,.hub-row:active,.week-cell:active{transform:scale(.985);opacity:.92}
+}
+
+/* 16. Paper sheet for Today: ruled grain, margin line, one hero card. */
+[data-skin="paper"] #view-today{position:relative;background-image:repeating-linear-gradient(180deg,transparent 0 31px,color-mix(in srgb,var(--ink) 2%,transparent) 31px 32px);background-size:100% 32px}
+[data-skin="paper"] #view-today::before{display:none}
+.page-heading--today{border-bottom:1px solid var(--line);padding-bottom:var(--space-3)}
+#view-today .energy-card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:none}
+#view-today .energy-card .card-heading{margin-bottom:12px}
+#view-today .energy-card .card-heading h2{font-family:var(--font-display);font-size:17px;letter-spacing:var(--tracking-label)}
+[data-skin="ledger"] #view-today .energy-card{border-radius:0;background:var(--surface);border:1px solid var(--line)}
+
+/* 17. Paper language across the app: one sheet, one margin rule, one hero card per page. */
+[data-skin="paper"] #view-records,[data-skin="paper"] #view-trends,[data-skin="paper"] #view-profile{position:relative;background-image:repeating-linear-gradient(180deg,transparent 0 31px,color-mix(in srgb,var(--ink) 1.8%,transparent) 31px 32px);background-size:100% 32px}
+[data-skin="paper"] #view-records::before,[data-skin="paper"] #view-trends::before,[data-skin="paper"] #view-profile::before{display:none}
+[data-skin="paper"] .page-heading{border-bottom:1px solid var(--line);padding-bottom:var(--space-3)}
+[data-skin="paper"] #view-records .record-panel:not([hidden]) .card:first-of-type,[data-skin="paper"] #view-trends .card:first-of-type{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:none}
+[data-skin="paper"] #view-records .record-panel:not([hidden]) .card:first-of-type .card-heading h2,[data-skin="paper"] #view-trends .card:first-of-type .card-heading h2{font-family:var(--font-display);font-size:17px;letter-spacing:var(--tracking-label)}
+[data-skin="ledger"] .page-heading{border-bottom:1px solid var(--line);padding-bottom:var(--space-3)}
+
+[data-skin="paper"] #view-today::before,[data-skin="paper"] #view-records::before,[data-skin="paper"] #view-trends::before,[data-skin="paper"] #view-profile::before{opacity:.55}
+#today-quick-actions{margin:0 0 var(--space-3)}
+#today-quick-actions .quick-chip.quick-chip-primary{background:var(--surface-soft);color:var(--ink);border-color:var(--line)}
+
+/* Training advice uses the same composer as chat, one input surface. */
+#view-chat #training-advice-input{height:76px;min-height:76px;padding:2px 2px 10px;border:0;border-radius:0;background:transparent;resize:none;box-shadow:none}
+#view-chat #training-advice .chat-composer{margin-top:var(--space-2)}
+
+/* Training advice quick prompts follow the chat strip: one row, no second wall of chips. */
+#training-advice #training-advice-chips{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;margin:0 0 var(--space-2);padding-bottom:2px}
+#training-advice #training-advice-chips>*{flex:0 0 auto;white-space:nowrap}
+#view-today .check-fix-row{margin-top:var(--space-2)}
+
+#view-today .check-fix svg{width:16px;height:16px;display:block;flex:0 0 16px}
+
+/* 2026-11-22 今天页收口：环内「还剩多少」、宏量超出态、今日记录按餐次折叠。 */
+.energy-ring .energy-left{font-size:var(--text-xs);color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.energy-ring .energy-left.is-over{color:var(--warn-ink)}
+#calorie-caption b{font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;color:var(--body-text)}
+.progress-track span.is-over{background:var(--warn)}
+.meal-slot+.meal-slot{border-top:1px solid var(--line)}
+.meal-slot-head{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:8px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.meal-slot-caret{display:block;width:14px;height:14px;min-width:14px;flex:0 0 auto;color:var(--muted);background:currentColor;-webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>") center/contain no-repeat;mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>") center/contain no-repeat;transform:rotate(0deg);transform-origin:center;transition:transform var(--dur-fast) var(--ease-out)}
+.meal-slot.is-open>.meal-slot-head .meal-slot-caret{transform:rotate(180deg)}
+.meal-slot.is-open>.meal-slot-head{border-bottom:1px solid var(--line)}
+.meal-slot-name{font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--ink)}
+.meal-slot-meta{font-size:var(--text-xs);color:var(--muted);font-variant-numeric:tabular-nums;margin-left:auto;white-space:nowrap}
+#today-meals .meal-slot .meal-row:last-child{border-bottom:0}
+@media (prefers-reduced-motion:reduce){.meal-slot-caret{transition:none}}
+/* 组间休息：勾完的那一组下面挂一根走完的线（线=归属，药丸=控制）。 */
+.rest-line{display:flex;align-items:center;gap:8px;margin:4px 0 2px;background:transparent;overflow:visible}
+.rest-line-bar{position:relative;flex:1 1 auto;height:2px;border-radius:1px;background:var(--accent-soft);overflow:hidden}
+.rest-line-bar>span{display:block;height:100%;background:var(--accent);transform-origin:left center;transition:transform 1s linear}
+.rest-line-label{padding:0;border:0;background:transparent;color:var(--accent);font-size:var(--text-xs);font-variant-numeric:tabular-nums;white-space:nowrap;min-height:0;line-height:1.4}
+.rest-line-label:active{opacity:.7}
+@media (prefers-reduced-motion:reduce){.rest-line-bar>span{transition:none}}
+
+/* 2026-11-23 四模块之四：三行账本。名称 + 20px 值 + 单位在左，−/+ 与两枚胶囊在右；
+   刻度轨道退场（任意值改用键盘输入，↑↓ 走键盘），三行各 44px。 */
+.habit-rows{display:flex;flex-direction:column;margin:6px 0 10px}
+.habit-row{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}
+.habit-row:last-child{border-bottom:0}
+.habit-row-main{display:flex;align-items:baseline;gap:7px;min-width:0}
+.habit-row-name{flex:0 0 auto;font-size:var(--text-xs);color:var(--muted)}
+.habit-row-value{display:flex;align-items:baseline;gap:3px;min-width:0}
+/* 大数字本身是输入框：特异性压过 #view-records 的通用输入框规则，否则会被画成灰底盒子。 */
+#view-records .habit-row input.habit-value{width:var(--habit-width,0.9em);min-width:0.9em;max-width:5.6em;min-height:0;height:auto;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--ink);font-size:20px;font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;line-height:1.2;text-align:left}
+/* 支持 field-sizing 的内核直接按内容收缩；老内核由 JS 写 --habit-width 兜底（否则空值时留一条 84px 的空隙）。 */
+@supports (field-sizing: content){
+  #view-records .habit-row input.habit-value{width:auto;field-sizing:content}
+}
+#view-records .habit-row input.habit-value:focus{outline:none}
+#view-records .habit-row input.habit-value:focus-visible{outline:none;box-shadow:inset 0 -2px 0 var(--meter-color,var(--accent))}
+.habit-row.is-empty input.habit-value{color:var(--muted)}
+.habit-row input.habit-value::placeholder{color:var(--muted);opacity:.55}
+.habit-value::-webkit-inner-spin-button,.habit-value::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.habit-row-unit{font-size:var(--text-xs);color:var(--muted)}
+.habit-row-actions{display:flex;gap:4px;flex:0 0 auto}
+.habit-chips{display:flex;gap:6px;flex:0 0 auto}
+.habit-step{display:grid;place-items:center;width:26px;height:26px;border:1px solid var(--line);border-radius:50%;background:var(--paper);color:var(--ink);font-size:13px;line-height:1;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.habit-step:active{transform:scale(.94);background:var(--accent-soft)}
+.habit-step:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.habit-chip{min-height:26px;padding:0 9px;border:0;border-radius:999px;background:color-mix(in srgb,var(--meter-color,var(--accent)) 10%,var(--paper));color:var(--meter-color,var(--accent));font-size:var(--text-xs);font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums}
+.habit-chip:active,.habit-chip.is-used{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.habit-chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.habit-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+@media (prefers-reduced-motion:reduce){.habit-step:active{transform:none}}
+/* 2026-11-22 恢复手表同步：一张数据卡（来源 → 五类计数 → 动作），不再用两颗按钮。 */
+.sync-lede{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.sync-source{display:flex;align-items:center;gap:6px;margin:0;font-size:var(--text-sm);color:var(--body-text)}
+.sync-dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.sync-card.is-off .sync-dot{background:var(--muted)}
+.sync-time{margin:0;font-size:var(--text-xs);color:var(--muted);font-variant-numeric:tabular-nums}
+.sync-types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 18px;padding:12px 0 8px}
+.sync-type{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+.sync-type span{font-size:var(--text-xs);color:var(--muted)}
+.sync-type b{font-size:17px;font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums}
+.sync-note{margin:2px 0 12px;font-size:var(--text-xs);color:var(--muted)}
+.sync-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.sync-actions .button{flex:1 1 auto;min-width:170px}
+#health-sync-tag.is-ok{background:var(--accent-soft);color:var(--accent)}
+#health-sync-tag.is-off{background:var(--surface-soft);color:var(--muted)}
+/* 2026-11-22 身体数据：指标卡片化（围度 / 成分）+ 拍秤面识别。 */
+/* 2026-11-23：识别入口从「描边按钮 + 并排说明」改成账本行——标题即入口，说明在下一行。 */
+.scale-sync{display:flex;flex-direction:column;gap:4px;margin:8px 0 4px;padding:8px 0 10px;border-bottom:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}
+.scale-sync .button{justify-self:start;align-self:flex-start;min-height:36px;padding:0;border:0;background:none;color:var(--ink);font-size:var(--text-sm);font-weight:var(--fw-semibold);text-align:left}
+.scale-sync .button:active{color:var(--accent)}
+.scale-sync-note{margin:0;font-size:var(--text-xs);color:var(--muted);line-height:1.5}
+.metric-group{margin-top:14px}
+.metric-group-title{margin:0 0 8px;font-size:var(--text-xs);color:var(--muted);letter-spacing:var(--tracking-caps);font-weight:var(--fw-semibold)}
+.metric-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:2px;padding:2px 0 10px;border-bottom:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}
+.metric-card{position:relative;display:flex;flex-direction:column;gap:2px;padding:0 10px;border:0;border-radius:0;background:none}
+.metric-card:first-child{padding-left:0}
+.metric-card + .metric-card::before{content:"";position:absolute;left:0;top:3px;bottom:2px;width:1px;background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.metric-card:focus-within{box-shadow:inset 0 -2px 0 var(--accent)}
+.metric-card.is-filled{box-shadow:inset 2px 0 0 var(--accent)}
+.metric-name{font-size:var(--text-xs);color:var(--muted)}
+.metric-name small{margin-left:3px;font-size:var(--text-xs);color:var(--muted);font-weight:var(--fw-regular)}
+.metric-value{display:flex;align-items:baseline;gap:4px}
+#view-records .metric-card .metric-value input{border:0;border-radius:0;background:transparent;box-shadow:none;padding:0;min-height:0;height:auto;width:auto;field-sizing:content;min-width:1.9em;max-width:4.6em;font-size:20px;font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;color:var(--ink)}
+#view-records .metric-card .metric-value input:focus{outline:none}
+#view-records .metric-card .metric-value input::placeholder{color:var(--muted);font-weight:var(--fw-regular)}
+.metric-value small{font-size:var(--text-xs);color:var(--muted);flex:0 0 auto}
+.metric-hint{font-size:var(--text-xs);color:var(--muted);min-height:1.2em}
+/* 2026-11-22：「今天两样」的两格并排样式随卡片一起退场，体重改由 .body-weight 承载。 */
+/* 展开后标签提高对比度；更多指标收进二级折叠，收起时标题只报常用值。 */
+.metric-name{color:var(--ink);font-weight:var(--fw-semibold)}
+.metric-more{margin-top:10px}
+.metric-cards + .metric-more .metric-more-head{border-top:0}
+.metric-more-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--text-xs);color:var(--ink);font-weight:var(--fw-semibold);list-style:none;cursor:pointer}
+.metric-more-head::-webkit-details-marker{display:none}
+.metric-more-head::marker{content:""}
+.metric-more-list{font-weight:var(--fw-regular);color:var(--muted)}
+.metric-more[open] .metric-more-head{border-bottom:1px solid var(--line);margin-bottom:10px}
+/* 2026-11-22 今天页：体检横向胶囊、习惯网格前置、下一步半透明卡、能量更密。 */
+.check-caps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.check-cap{display:flex;flex-direction:column;gap:5px;padding:0;border:0;border-radius:0}
+.check-cap-name{font-size:var(--text-xs);color:var(--ink);font-weight:var(--fw-semibold)}
+.check-cap-track{display:block;height:3px;border-radius:2px;background:var(--line);overflow:hidden}
+.check-cap-fill{display:block;height:100%;background:var(--accent);border-radius:2px}
+.check-cap.near .check-cap-fill{background:var(--macro-fat)}
+.check-cap.off .check-cap-fill{background:var(--warn)}
+.check-cap.idle .check-cap-fill{background:var(--muted);opacity:.4}
+.habit-grid{display:block}
+.habit-cell{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;text-align:left}
+.habit-cell-main{flex:1 1 auto;display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-height:44px;padding:9px 0;border:0;background:none;color:inherit;font:inherit;text-align:left}
+.habit-cell-steps{display:flex;gap:4px;flex:0 0 auto}
+.fold-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.fold-panel-head h2{margin:0;font-size:17px;font-weight:var(--fw-semibold);letter-spacing:var(--tracking-label)}
+.habit-cell:active{opacity:.65}
+.habit-cell-label{font-size:var(--text-xs);color:var(--muted)}
+.habit-cell-value{font-size:20px;font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums}
+.habit-cell-value.is-empty{font-size:var(--text-lg);color:var(--muted);font-weight:var(--fw-regular);letter-spacing:.1em}
+.habit-cell-value small{margin-left:2px;font-size:var(--text-xs);font-weight:var(--fw-regular);color:var(--muted)}
+#view-today .energy-body{padding-bottom:14px}
+#view-today .macro-grid{padding-top:12px;gap:10px}
+#view-today .macro-value{margin:2px 0}
+#view-today .progress-track{height:2px;margin:6px 0 0}
+/* 2026-11-22 第二轮：宏量三列压成一条紧凑带——标签、数值、目标同一行，目标右对齐。 */
+#view-today .macro-grid{padding-top:10px;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#view-today .macro-grid>div{display:flex;flex-direction:column;gap:0;min-width:0}
+#view-today .macro-line{display:flex;align-items:baseline;gap:4px;min-width:0;overflow:hidden}
+#view-today .macro-label{font-size:var(--text-xs);color:var(--muted);flex:0 0 auto}
+#view-today .macro-value{margin:0;font-size:15px;font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;flex:0 0 auto}
+#view-today .macro-unit{font-size:var(--text-xs);color:var(--muted);font-weight:var(--fw-regular);flex:0 0 auto}
+#view-today .macro-target{display:block;margin:2px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:var(--text-xs);color:var(--muted)}
+/* 2026-11-22 第三轮：体检并入能量卡，今天页首屏只剩一张数据卡。 */
+.dashboard-grid{grid-template-columns:1fr;gap:0}
+.energy-check{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.energy-check-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
+.energy-check-head h3{margin:0;font-size:15px;font-weight:var(--fw-semibold);letter-spacing:var(--tracking-label)}
+#view-today .energy-check .check-caps{gap:6px;margin-bottom:8px}
+#view-today .energy-check .check-cap{padding:6px 8px}
+/* 2026-11-22 训练页：概览置顶当仪表盘，动作清单可折叠，长文本不再把保存按钮推远。 */
+.train-overview{margin-bottom:var(--card-gap)}
+.train-overview-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-height:32px;font-size:var(--text-md);font-weight:var(--fw-semibold);color:var(--ink);list-style:none;cursor:pointer}
+.train-overview-head::-webkit-details-marker{display:none}
+.train-overview-head::marker{content:""}
+/* 结束训练弹窗：汇总、耗时输入、疲劳度四档、先补记录。 */
+.app-dialog-body{margin-top:10px}
+.dialog-summary{margin:0 0 10px;font-size:var(--text-sm);color:var(--ink);font-variant-numeric:tabular-nums}
+.dialog-field{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:var(--text-sm);color:var(--muted)}
+.dialog-field span{font-size:var(--text-sm);color:var(--muted);white-space:nowrap}
+.dialog-field input{width:64px;min-height:40px;text-align:center;font-size:var(--text-md);font-variant-numeric:tabular-nums}
+.dialog-field-label{margin:0 0 6px;font-size:var(--text-xs);color:var(--muted)}
+.dialog-effort{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.dialog-body{display:block}
+.today-more{width:40px;height:40px;min-height:0;margin-left:auto;border:1px solid var(--line);background:transparent}
+.page-heading--today .date-picker{position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0;overflow:hidden;clip:rect(0,0,0,0);pointer-events:none}
+
+/* ── 2026-11-22 视觉方针 v2：温润现代（85% 有机质感 + 15% 灵动微光） ────────────────
+   本轮解除旧版「禁阴影 / 禁渐变 / 禁毛玻璃」。控制范围：
+   - 阴影只用于今天页的卡片与浮层，不用在正文段落上；
+   - 渐变只用于「进度类」与「行动罗盘」，不做装饰渐变；
+   - 毛玻璃只允许 Sheet / 浮层，卡片上不用。 */
+:root{
+  --shadow-soft:0 8px 24px -6px color-mix(in srgb,var(--ink) 6%,transparent);
+  --shadow-lift:0 12px 32px -10px color-mix(in srgb,var(--ink) 10%,transparent);
+  --ease-out-soft:cubic-bezier(.22,1,.36,1);
+  --ring-fill-soft:color-mix(in srgb,var(--ring-green) 40%,var(--paper));
+}
+/* 1) 去边框：主卡与内部模块改用自然弥散阴影 + 底色阶梯 */
+#view-today .card{border:0;box-shadow:var(--shadow-soft);background:var(--surface)}
+#view-today .energy-card{background:linear-gradient(180deg,var(--surface),color-mix(in srgb,var(--accent) 3%,var(--surface)))}
+.today-more{border:0;background:var(--surface-soft)}
+
+/* 2) 克制的微渐变：环与宏量条同色系过渡 */
+#view-today .energy-ring{background:
+  conic-gradient(from 300deg,var(--ink-soft) 0 1.1deg,transparent 0),
+  conic-gradient(from 300deg,var(--warn) 0 var(--over),transparent 0),
+  conic-gradient(from 300deg,var(--ring-fill-soft) 0deg,var(--ring-fill) var(--progress),var(--accent-soft) var(--progress))}
+#view-today .progress-track span{background-image:linear-gradient(90deg,color-mix(in srgb,var(--paper) 55%,transparent),transparent)}
+
+/* 4) 高频入口（换一天 / 复制一餐）保持可见、弱化为 13px 文字 */
+html[data-tab="today"] .date-jump{display:inline-flex;align-items:center;min-height:32px;padding:0 4px;border:0;background:transparent;color:var(--muted);font-size:var(--text-xs)}
+html[data-tab="today"] .date-jump:active{color:var(--ink)}
+#quick-record{display:inline-flex;align-items:center;min-height:32px;padding:0 4px;font-size:var(--text-xs);color:var(--muted);background:transparent;border:0}
+#quick-record:active{color:var(--ink)}
+#view-today .energy-card .card-heading{align-items:center;gap:8px}
+
+/* 5) 按压跟手、轮播淡入、数据缓动 */
+#view-today .habit-cell,#view-today .quick-chip,
+#quick-record,html[data-tab="today"] .date-jump{transition:transform var(--dur-fast) var(--ease-out-soft),color var(--dur-fast) var(--ease-out-soft)}
+#view-today .habit-cell:active,#view-today .quick-chip:active{transform:scale(.98)}
+#view-today .progress-track span{transition:width var(--dur-base) var(--ease-out-soft)}
+@keyframes stripSwap{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
+/* 6) 小习惯网格自适应：隐藏某项后剩余格子等分铺满 */
+.habit-grid{display:block}
+@media (prefers-reduced-motion:reduce){
+  #view-today .habit-cell:active,#view-today .quick-chip:active{transform:none}
+  #view-today .progress-track span{transition:none}
+}
+
+/* ── 2026-11-22 第五轮：建议流弱化 + 三个核心入口进卡（取消 ⋯ 菜单） ─────────────── */
+/* 三入口：胶囊，坐在能量环下方 */
+html[data-tab="today"] .energy-card .quick-actions{margin-top:12px;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+html[data-tab="today"] .energy-card .quick-chip{min-height:44px;padding:0 10px;border:0;border-radius:999px;background:var(--surface-soft);box-shadow:0 2px 8px -4px color-mix(in srgb,var(--ink) 10%,transparent);font-size:var(--text-sm);justify-content:center}
+html[data-tab="today"] .energy-card .quick-chip:active{transform:scale(.98)}
+html[data-tab="today"] .energy-card .quick-chip .quick-chip-icon img{width:18px;height:18px}
+.heading-actions{display:inline-flex;align-items:center;gap:12px}
+#habit-metrics{font-size:var(--text-xs);color:var(--muted)}
+
+/* ── 2026-11-22 第六轮：顶部横滑概况、宏量胶囊、要点按钮 ─────────────────────────── */
+/* 顶部横滑：训练 / 身体各一枚，替代页首留白 */
+.today-peek{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:2px 0 12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.peek-card{display:flex;flex-direction:column;gap:1px;min-width:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;text-align:left;min-height:0;transition:opacity var(--dur-fast)}
+.peek-card:active{transform:scale(.98)}
+.peek-label{font-size:var(--text-xs);color:var(--muted)}
+.peek-value{font-size:20px;font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums}
+.peek-sub{font-size:var(--text-xs);color:var(--muted)}
+/* 宏量：三枚胶囊，含数值/余量/目标/进度 */
+#view-today .macro-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+#view-today .macro-grid>div{margin:0;padding:10px;border-radius:12px;background:var(--surface-soft);box-shadow:0 2px 8px -6px color-mix(in srgb,var(--ink) 14%,transparent)}
+#view-today .macro-grid>div.is-over{background:var(--warn-soft)}
+#view-today .macro-grid .macro-remain{display:block;margin-top:1px;font-size:var(--text-xs);color:var(--muted);font-variant-numeric:tabular-nums}
+#view-today .macro-grid>div.is-over .macro-remain{color:var(--warn-ink)}
+#view-today .macro-grid .progress-track{margin-top:6px}
+/* 要点：动作行尾的小按钮，点了才弹长文本 */
+.exercise-help{min-height:32px;margin-left:auto;padding:0 8px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);font-size:var(--text-xs)}
+.exercise-help:active{color:var(--ink);border-color:var(--accent-line)}
+
+/* 名称即入口：展示态是可点的名字，编辑态才露出输入框（2026-11-22 第七轮） */
+.exercise-name-row{position:relative;flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:8px}
+.exercise-name-row input{flex:1 1 auto;min-width:0}
+.exercise-name-row.is-locked input{position:absolute;width:1px;height:1px;padding:0;margin:0;border:0;opacity:0;overflow:hidden;clip:rect(0,0,0,0);pointer-events:none}
+.exercise-name-open{display:none;flex:1 1 auto;min-height:44px;padding:6px 0;border:0;background:transparent;text-align:left;font-size:17px;font-weight:var(--fw-semibold);color:var(--ink);letter-spacing:0}
+.exercise-name-row.is-locked .exercise-name-open{display:block}
+.exercise-name-row.is-locked .exercise-name-open::after{content:"?";margin-left:6px;font-size:11px;font-weight:var(--fw-regular);color:var(--muted);border:1px solid var(--line);border-radius:50%;padding:0 4px}
+.exercise-name-edit{display:none;min-height:32px;padding:0 8px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);font-size:var(--text-xs)}
+.exercise-name-row.is-locked .exercise-name-edit{display:inline-flex;align-items:center}
+.exercise-name-edit:active{color:var(--ink);border-color:var(--accent-line)}
+#view-records .training-row .exercise-name-row input{min-height:44px;padding:6px 0;border-color:transparent;background:transparent;font-size:17px;font-weight:var(--fw-semibold)}
+
+/* ── 2026-11-22 第七轮：三胶囊微渐变、智能状态栏浮起、建议卡片 ──────────────────── */
+/* 三枚核心入口：同色系微渐变 + 纸底高光（渐变范围见 35-today-visual-v2.md 修订） */
+html[data-tab="today"] .energy-card .quick-chip{
+  background-image:linear-gradient(160deg,color-mix(in srgb,var(--accent) 9%,var(--surface)),var(--surface) 72%);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--paper) 70%,transparent),0 4px 12px -6px color-mix(in srgb,var(--ink) 14%,transparent)}
+html[data-tab="today"] .energy-card .quick-chip:active{background-image:linear-gradient(160deg,color-mix(in srgb,var(--accent) 14%,var(--surface)),var(--surface) 72%)}
+/* 身体识读：两个入口并排，说明换行不挤压 */
+.scale-sync{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:flex-start;gap:4px}
+.scale-sync .button{min-height:36px;padding:0}
+.scale-sync-note{flex:0 0 auto;font-size:var(--text-xs);color:var(--muted);line-height:1.5}
+
+/* ── 2026-11-22 第八轮：小习惯/今日记录并卡 + 弹窗磨砂 ────────────────────────────── */
+#today-fold-card{padding-top:10px}
+/* 2026-11-24：今天页下半区不再分段——记录与习惯上下相接，只有一条发丝线分隔。 */
+.fold-panel{display:block}
+.fold-panel + .fold-panel{margin-top:14px;padding-top:14px;border-top:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}
+#today-fold-card .fold-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+#today-fold-card .fold-panel-head h2{margin:0;font-size:17px;font-weight:var(--fw-semibold);letter-spacing:var(--tracking-label)}
+/* 结束训练弹窗：浮层毛玻璃（v2 只允许 Sheet/浮层） */
+.app-dialog-panel.is-glass{background:color-mix(in srgb,var(--paper) 86%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+
+.scale-sync-note.is-recognised{color:var(--accent);background:var(--accent-soft);border-radius:8px;padding:6px 8px}
+
+/* 2026-11-23：分段控制移到卡片外，作为下半区统一控制器 */
+.today-seg{display:flex;gap:8px;margin:2px 0 10px}
+#today-fold-card{padding-top:10px}
+.fold-panel + .fold-panel{margin-top:14px}
+
+
+
+/* 2026-11-22 训练执行区（四模块清单之二）：工具栏 + 计划说明 sheet + 结束训练明细。 */
+.training-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+.training-toolbar .button{min-height:38px;padding:0 12px;font-size:var(--text-sm)}
+.dialog-items{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px}
+.dialog-items li{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--line);font-size:var(--text-sm)}
+.dialog-items li:last-child{border-bottom:0}
+.dialog-items b{font-weight:var(--fw-semibold);color:var(--body-text);font-variant-numeric:tabular-nums}
+.dialog-compare{margin:8px 0 0;font-size:var(--text-xs);color:var(--muted);font-variant-numeric:tabular-nums}
+.sheet-scroll{max-height:46vh;overflow-y:auto;margin-bottom:12px}
+.sheet-scroll .plan-why,.sheet-scroll details{border:0;padding:0;margin:0 0 10px}
+.sheet-scroll summary{font-size:var(--text-sm);color:var(--ink)}
+.sheet-scroll p{font-size:var(--text-sm);color:var(--body-text);line-height:1.7}
+.sheet-field{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.sheet-field span{font-size:var(--text-sm);color:var(--ink)}
+.sheet-field textarea{width:100%;min-height:64px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface-soft);color:var(--ink);font:inherit;font-size:var(--text-sm)}
+
+.today-action{display:flex;align-items:center;gap:8px;min-height:48px;margin-top:14px;padding:0 4px 0 0;border-radius:0;border-bottom:1px solid var(--line);background:none}
+.today-action[hidden]{display:none}
+.today-action.is-warn{color:var(--warn-ink)}
+.today-action-main{display:flex;align-items:center;gap:8px;flex:1 1 auto;min-width:0;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left}
+.today-action-main:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+.today-action-dot{flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.today-action.is-warn .today-action-dot{background:var(--warn)}
+.today-action-text{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:var(--text-sm);color:var(--body-text)}
+.today-action-text.is-swap{animation:stripSwap 180ms var(--ease-out-soft)}
+.today-action-more{flex:0 0 auto;min-width:44px;min-height:44px;padding:0;border:0;border-radius:8px;background:none;color:var(--muted);font:inherit;font-size:var(--text-xs);font-variant-numeric:tabular-nums}
+.today-action-more:active{background:var(--accent-soft);color:var(--accent)}
+.today-action-more:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* 三枚入口胶囊：同宽同高 48px、图标与两字标签同一行、accent 微渐变 + 内高光。 */
+/* 2026-11-22 深夜：三枚入口真正做成「一组连续胶囊」。
+   材质（accent 微渐变 + 顶部内高光）铺在整条上，三格之间只用发丝线分隔，
+   圆角只在外层——不再是三张各自带底、各自带框的小卡。
+   主入口只比另两格重一档：accent 9% 底 + accent 字，不做整块深色。 */
+#view-today #today-quick-actions{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 0;border:0;border-radius:0;overflow:visible;background:none;box-shadow:none}
+#view-today #today-quick-actions .quick-chip{flex-direction:row;gap:6px;min-height:44px;padding:0 10px;border:0;border-radius:999px;background:color-mix(in srgb,var(--ink) 4%,transparent);background-image:none;box-shadow:none;font-size:var(--text-sm);color:var(--ink);transition:transform 140ms var(--ease-out-soft),background-color 140ms var(--ease-out-soft)}
+#view-today #today-quick-actions .quick-chip.quick-chip-primary{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+#view-today #today-quick-actions .quick-chip .quick-chip-icon{width:20px;height:20px;color:var(--accent)}
+#view-today #today-quick-actions .quick-chip .quick-chip-icon :is(svg,img){width:20px;height:20px}
+#view-today #today-quick-actions .quick-chip.quick-chip-primary{background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--accent);font-weight:var(--fw-semibold)}
+#view-today #today-quick-actions .quick-chip.quick-chip-primary .quick-chip-icon{color:var(--accent)}
+#view-today #today-quick-actions .quick-chip.quick-chip-primary .quick-chip-icon img{filter:none}
+#view-today #today-quick-actions .quick-chip:active{background:color-mix(in srgb,var(--accent) 13%,transparent)}
+#view-today #today-quick-actions .quick-chip:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+/* 半屏「今天的状况」：状态轮播（手动翻）+ 还要补的建议。 */
+.brief-strip{display:flex;align-items:baseline;gap:8px;margin:0 0 12px;padding:12px;border-radius:var(--radius-md);background:var(--surface-soft)}
+.brief-strip[role="button"]{cursor:pointer}
+.brief-strip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.brief-strip.is-warn{background:var(--warn-soft);color:var(--warn-ink)}
+.brief-text{flex:1 1 auto;margin:0;font-size:var(--text-sm);line-height:1.6}
+.brief-count{flex:0 0 auto;font-size:var(--text-xs);color:var(--muted);font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){.today-action-text.is-swap{animation:none}.today-action-main:active{transform:none}}
+
+/* 2026-11-22 概况卡：进度条只用 3px，和宏量条同一套读法。 */
+.peek-bar{display:block;height:3px;margin-top:6px;border-radius:2px;background:var(--line)}
+.peek-bar i{display:block;height:3px;border-radius:2px;background:var(--accent)}
+
+/* 计划说明书里那两行归属说明的容器（原在训练卡上）。 */
+.sheet-note{margin:0 0 10px}
+
+/* 训练行上的「约」标记：表示这一行的重量是按体重推算的起步值，不是历史记录。 */
+.exercise-approx{display:inline-grid;place-items:center;flex:0 0 auto;min-width:16px;height:16px;margin-right:4px;padding:0 4px;border-radius:4px;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-size:var(--text-xs);font-weight:var(--fw-semibold);line-height:1}
+
+/* 训练行的「自重」标记：只有编辑态（未锁定）才出现，避免每行都挂一个按钮。 */
+.exercise-bodyweight{display:none;flex:0 0 auto;margin-left:6px;padding:0 8px;min-height:28px;border:1px solid color-mix(in srgb,var(--ink) 14%,transparent);border-radius:6px;background:none;color:var(--muted);font:inherit;font-size:var(--text-xs)}
+.exercise-name-row:not(.is-locked) .exercise-bodyweight{display:inline-flex;align-items:center}
+.exercise-bodyweight[aria-pressed="true"]{border-color:transparent;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-weight:var(--fw-semibold)}
+.exercise-bodyweight:active{transform:scale(.98)}
+
+/* 训练要求：跟着偏好一起填，textarea 压矮一点，别把偏好面板撑出一条长河。 */
+.plan-prefs textarea{min-height:72px;margin:0}
+.plan-prefs input[type="text"]{margin:0;min-height:40px;width:100%}
+.plan-prefs .fine-print{margin:6px 0 0;color:var(--muted)}
+
+/* 2026-11-23 训练日志：练完收起 / 撤销条 / 暂存状态 */
+/* 练完的动作收成一行：只藏 DOM，不删节点，保存与草稿照常读得到。 */
+.exercise-done-line{display:none;align-items:baseline;gap:6px;padding:4px 0 2px;font-size:var(--text-sm);color:var(--muted)}
+.exercise-done-line .exercise-done-mark{color:var(--accent);font-weight:var(--fw-semibold)}
+.exercise-done-line [data-done-expand]{margin-left:auto;min-height:0;padding:0;font-size:var(--text-sm)}
+.training-row.is-complete .exercise-row-head,.training-row.is-complete .set-list,.training-row.is-complete .set-foot{display:none}
+.training-row.is-complete .exercise-done-line{display:flex}
+.training-row.is-complete{padding-bottom:var(--space-2)}
+.draft-state{font-size:var(--text-xs);color:color-mix(in srgb,var(--accent) 45%,var(--muted));white-space:nowrap}
+.draft-state:empty{display:none}
+/* 清空后的 4 秒撤销条：底部轻提示，不挡底栏与休息药丸。 */
+.training-undo{position:fixed;left:50%;bottom:calc(var(--tabbar-safe) + 16px);transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:10px 14px;border-radius:var(--radius-sm);background:var(--surface);border:1px solid color-mix(in srgb,var(--ink) 10%,transparent);box-shadow:var(--shadow-soft);z-index:60}
+.training-undo[hidden]{display:none}
+.training-undo #training-undo-go{color:var(--accent);font-weight:var(--fw-semibold)}
+#training-log .log-date{padding-top:2px}
+
+/* 2026-11-24：生成后的「重算完成」动效与「为什么这样排」徽记（纸面：只有字与线）。 */
+@keyframes planHeadIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.plan-sub.is-fresh,#week-detail.is-fresh{animation:planHeadIn 220ms var(--ease-out-soft) both}
+.plan-why-badge{margin:8px 0 0;font-size:var(--text-xs);color:var(--muted)}
+.plan-why-badge>summary{cursor:pointer;color:var(--accent);list-style:none;min-height:32px;display:inline-flex;align-items:center;gap:4px}
+.plan-why-badge>summary::-webkit-details-marker{display:none}
+
+
+.plan-why-badge p{margin:4px 0 0;line-height:1.6;color:var(--ink-soft)}
+.coach-summary li{display:block;border-bottom:1px solid var(--line);padding:6px 0;font-size:var(--text-xs);color:var(--ink-soft);line-height:1.55}
+.coach-summary li:last-child{border-bottom:0}
+@media (prefers-reduced-motion: reduce){.plan-sub.is-fresh,#week-detail.is-fresh{animation:none}}
+
+/* 2026-11-29 数据与关于：三张可收纳卡片 + 紧凑按钮（用户要求按钮不要过高、文本更短） */
+.card-collapse > summary{display:flex;align-items:center;gap:var(--gap-sm);cursor:pointer;list-style:none;padding:2px 0}
+.card-collapse > summary::-webkit-details-marker{display:none}
+.card-collapse > summary h2{margin:0;font-size:var(--text-lg);letter-spacing:var(--tracking-title)}
+.card-collapse > summary .tag{margin-left:auto}
+
+
+
+
+
+.card-collapse > .collapse-body{padding-top:var(--space-2)}
+.button-row.compact{gap:var(--gap-sm)}
+.button-row.compact .button,.button-row.compact label.button{min-height:34px;padding:5px 11px;font-size:var(--text-sm);letter-spacing:0}
+@media (prefers-reduced-motion: reduce){.card-collapse > summary::after{transition:none}}
+
+/* 2026-11-29：收纳态的卡片不要撑出 48px 的空档；本页按钮再压一档 */
+.card-collapse:not([open]){padding-block:10px}
+.card-collapse[open]{padding:14px 16px}
+.card-collapse > .collapse-body > p:first-child{margin-top:2px}
+.button-row.compact .button,.button-row.compact label.button{min-height:32px;padding:4px 10px;font-size:var(--text-xs)}
+
+/* 2026-11-29：本页要真的矮下来——选择器提到 .subpage 之下并加 !important */
+.subpage .button-row.compact .button,.subpage .button-row.compact label.button{min-height:32px!important;padding:4px 10px!important;font-size:var(--text-xs)!important;letter-spacing:0!important}
+.subpage .card-collapse:not([open]){padding-block:8px!important}
+
+
+.subpage .button-row.compact .button,.subpage .button-row.compact label.button{line-height:1.2!important;height:auto!important}
+
+.subpage .check-row .row-side .button{min-height:32px!important;padding:4px 10px!important;font-size:var(--text-xs)!important;line-height:1.2!important}
+
+/* 2026-11-29：三个备份动作必须是同一高度（以导入按钮为基准） */
+.subpage .button-row.compact > .button{height:34px!important;min-height:34px!important;max-height:34px!important;padding:0 12px!important;line-height:1!important;box-sizing:border-box}
+

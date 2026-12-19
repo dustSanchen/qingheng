@@ -36,3 +36,21 @@ if ($existing -ne $text) {
 } elseif (-not $Quiet) {
     Write-Host ("app.js already up to date ({0} fragments, {1} bytes)" -f $fragments.Count, $text.Length)
 }
+
+# ---- CSS 源文件：app/src/styles/*.css 按文件名顺序拼成 assets/styles.css（2026-12-19 阶段3）----
+$styleDir = Join-Path $root 'app\src\styles'
+$styleTarget = Join-Path $root 'app\src\main\assets\styles.css'
+if (Test-Path $styleDir) {
+    $styleFiles = Get-ChildItem $styleDir -Filter *.css | Sort-Object Name
+    if ($styleFiles.Count -lt 2) { throw "expected modular CSS sources in $styleDir" }
+    $cssBuilder = New-Object System.Text.StringBuilder
+    foreach ($styleFile in $styleFiles) { [void]$cssBuilder.Append([System.IO.File]::ReadAllText($styleFile.FullName)) }
+    $cssText = $cssBuilder.ToString()
+    $existingCss = if (Test-Path $styleTarget) { [System.IO.File]::ReadAllText($styleTarget) } else { '' }
+    if ($existingCss -ne $cssText) {
+        [System.IO.File]::WriteAllText($styleTarget, $cssText, (New-Object System.Text.UTF8Encoding($false)))
+        if (-not $Quiet) { Write-Host ("assembled styles.css from {0} sources ({1} bytes)" -f $styleFiles.Count, $cssText.Length) }
+    } elseif (-not $Quiet) {
+        Write-Host ("styles.css already up to date ({0} sources, {1} bytes)" -f $styleFiles.Count, $cssText.Length)
+    }
+}

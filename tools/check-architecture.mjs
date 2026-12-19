@@ -164,6 +164,16 @@ export function checkArchitecture(options = {}) {
     if (assembled === concat) pass('app.js equals the concatenated fragments');
     else fail('app.js equals the concatenated fragments', assembled.length + ' vs ' + concat.length + ' bytes; run tools/assemble-app.ps1');
   }
+  // 样式也已源文件化：app/src/styles/*.css（按文件名顺序）→ assets/styles.css。
+  const stylesDir = path.join(root, 'app', 'src', 'styles');
+  if (fs.existsSync(stylesDir)) {
+    const styleNames = fs.readdirSync(stylesDir).filter(name => name.endsWith('.css')).sort();
+    const styleConcat = styleNames.map(name => fs.readFileSync(path.join(stylesDir, name), 'utf8')).join('');
+    const styleOut = path.join(root, 'app', 'src', 'main', 'assets', 'styles.css');
+    if (!fs.existsSync(styleOut)) fail('the assembled styles.css exists', styleOut);
+    else if (fs.readFileSync(styleOut, 'utf8') === styleConcat) pass('styles.css equals the concatenated style layers');
+    else fail('styles.css equals the concatenated style layers', 'run tools/assemble-app.ps1 after editing app/src/styles/*.css');
+  }
 
   // ---- 2. 领域层纯净度：零 DOM 铁律 -------------------------------------------------------------
   const domainFiles = names.filter(name => /-domain\.fragment\.js$/.test(name));

@@ -1,0 +1,630 @@
+/* 2026-12-15 记录页显式清空：字段有内容时出现的小按钮，清掉输入后仍走原 Save（空值=未记）。 */
+.metric-head{display:flex;align-items:flex-start;justify-content:space-between;gap:4px}
+.metric-clear,.habit-clear{flex:0 0 auto;min-height:26px;min-width:28px;padding:0 3px;border:0;border-radius:0;background:none;color:var(--muted);font-size:var(--text-xs);line-height:1.4;letter-spacing:0;white-space:nowrap}
+.metric-clear:active,.habit-clear:active,.metric-clear[data-cleared="1"],.habit-clear[data-cleared="1"]{color:var(--accent)}
+.metric-clear:focus-visible,.habit-clear:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.habit-clear{align-self:center;margin-left:4px}
+
+/* ── 2026-12-15 · doc 42 Paper × Neural Expressive ──────────────────────────────────────────
+   Static records stay paper: hairline + spacing only. The new surfaces below are reserved for
+   input/action/AI feedback. Ledger and night override the tokens inside their own scopes. */
+:root{
+  --radius-chip:999px;--radius-field:16px;--radius-ai:24px;--radius-sheet:28px;
+  --mint-1:#eef7ee;--sand-1:#f8f3e8;--mint-2:#e9f2ef;
+  --surface-ai:linear-gradient(135deg,var(--mint-1) 0%,var(--sand-1) 55%,var(--mint-2) 100%);
+  --glow-ai:radial-gradient(closest-side,rgba(63,107,74,.18),transparent 70%);
+  --ai-border:color-mix(in srgb,var(--ink) 9%,transparent);
+  --sand-soft:color-mix(in srgb,var(--sand-1) 72%,var(--paper));
+  --dur-expressive:.32s;--ease-spring:cubic-bezier(.22,1,.36,1);
+  --chart-area-top:var(--diet-in);--chart-area-bottom:var(--diet-in);
+  --text-page:32px;--text-ai:15px;
+}
+[data-skin="ledger"]{
+  --radius-chip:8px;--radius-field:10px;--radius-ai:12px;--radius-sheet:14px;
+  --surface-ai:var(--surface-soft);--glow-ai:none;--ai-border:var(--line);
+  --sand-soft:var(--warn-soft);
+}
+[data-theme="dark"][data-skin="ledger"]{
+  --surface-ai:var(--surface-soft);--glow-ai:none;--ai-border:var(--line);
+  --mint-1:#1f2a24;--sand-1:#2a251d;--mint-2:#1c2928;--sand-soft:var(--warn-soft);
+}
+body{font-size:var(--text-md);font-variant-numeric:tabular-nums;font-feature-settings:"tnum","lnum"}
+.page-title,.hero-title,h1{font-size:var(--text-page);line-height:1.24}
+input[type=number]{font-variant-numeric:tabular-nums}
+.fine-print{font-size:var(--text-sm)}
+.insight-conclusion{font-size:var(--text-ai);font-weight:600;line-height:1.55;letter-spacing:0;margin:0;color:var(--ink)}
+.ui-icon{display:inline-block;width:1.25em;height:1.25em;flex:0 0 auto;vertical-align:-.2em}
+@media(max-width:699px){:root{--text-page:28px;--text-md:13px;--text-lg:15px;--text-heading:17px}}
+
+/* Static data in paper: no card frame, no shadow. Ledger keeps its ruled panels. */
+[data-skin="paper"] #view-today .card,
+[data-skin="paper"] #view-trends .card,
+[data-skin="paper"] #view-trends .card:first-of-type,
+[data-skin="paper"] #view-records .card,
+[data-skin="paper"] #view-records .card:first-of-type{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+[data-skin="paper"] #view-today .macro-grid>div{background:transparent;box-shadow:none;border-radius:0;padding:4px 0}
+[data-skin="paper"] #view-today #today-fold-card{padding-top:12px}
+
+/* V1–V3 Today focus + capsule actions */
+.today-focus{margin:0 0 22px;padding:2px 0 0}
+.today-focus-kicker{margin:0 0 6px;font-size:var(--text-xs);font-weight:600;letter-spacing:.12em;color:var(--muted)}
+.today-focus-conclusion{margin:0 0 14px;font-size:20px;font-weight:600;line-height:1.4;letter-spacing:-.01em;color:var(--ink);font-variant-numeric:tabular-nums}
+.today-focus-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+#view-today #today-quick-actions .quick-chip{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:7px;min-height:48px;padding:0 10px;border:0;border-radius:var(--radius-chip);background:var(--accent-soft);background-image:none;box-shadow:none;color:var(--accent-deep);font-size:var(--text-sm);font-weight:600;transition:transform var(--dur-fast) var(--ease-spring),background-color var(--dur-fast) var(--ease-out)}
+#view-today #today-quick-actions .quick-chip .quick-chip-icon{width:20px;height:20px;color:currentColor}
+#view-today #today-quick-actions .quick-chip .quick-chip-icon .ui-icon{width:20px;height:20px}
+#view-today #today-quick-actions .quick-chip.quick-chip-primary,#view-today #today-quick-actions .quick-chip.is-primary{background:var(--accent);background-image:linear-gradient(180deg,color-mix(in srgb,var(--on-accent) 12%,transparent),transparent 46%);color:var(--on-accent);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--on-accent) 24%,transparent)}
+#view-today #today-quick-actions .quick-chip:active{transform:scale(.98);background-color:color-mix(in srgb,var(--accent) 18%,var(--accent-soft))}
+#view-today #today-quick-actions .quick-chip.quick-chip-primary:active{background-color:var(--accent-press)}
+#view-today #today-quick-actions .quick-chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.today-focus-why{margin:10px 0 0;padding:0;border:0;border-radius:0;background:transparent}
+.today-focus-why>summary{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 2px;font-size:var(--text-xs);letter-spacing:.04em;color:var(--muted);cursor:pointer}
+.today-focus-why>summary::after{margin-left:2px}
+.today-focus-basis{padding:8px 0 2px;border-top:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}
+.today-focus-basis p{margin:4px 0;font-size:var(--text-sm);line-height:1.65;color:var(--ink-soft)}
+.today-focus-more-row{display:flex;justify-content:flex-start}
+.today-focus-more{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 2px;font-size:var(--text-sm)}
+
+/* V2 energy stage: token-driven ring, text first, motion only when a value settles */
+#view-today .energy-card{padding:0}
+#view-today .energy-detail p{margin:0 0 6px;font-size:var(--text-sm);color:var(--muted)}
+#view-today .energy-detail p strong{font-size:24px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+#view-today #calorie-caption{display:none}
+#view-today .energy-ring{background:conic-gradient(from 300deg,var(--ink-soft) 0 1.1deg,transparent 0),conic-gradient(from 300deg,var(--warn) 0 var(--over),transparent 0),conic-gradient(from 300deg,var(--ring-fill-soft) 0deg,var(--ring-fill) var(--progress),var(--accent-soft) var(--progress))}
+#view-today .energy-ring>div{background:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 7%,var(--paper)),var(--paper) 78%)}
+#view-today .energy-ring strong{font-size:32px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#view-today .energy-ring.is-settling{animation:ringSettle .8s var(--ease-spring) 1 both}
+@keyframes ringSettle{from{opacity:.62;transform:rotate(-10deg) scale(.96)}to{opacity:1;transform:none}}
+
+/* V4 shared intelligent composer */
+#view-chat .chat-composer{border:1px solid var(--ai-border);border-radius:var(--radius-ai);background:var(--surface-ai);padding:12px 12px 10px;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--paper) 72%,transparent);transition:border-color var(--dur-base) var(--ease-out),box-shadow var(--dur-base) var(--ease-out)}
+#view-chat .chat-composer:focus-within{border-color:transparent;box-shadow:0 0 0 1.5px var(--accent),inset 0 1px 0 color-mix(in srgb,var(--paper) 72%,transparent)}
+#view-chat .chat-composer textarea{width:100%;min-height:58px;padding:2px 2px 8px;border:0;border-radius:0;background:transparent;box-shadow:none;resize:none;font-size:var(--text-md);line-height:1.6;color:var(--ink)}
+#view-chat .chat-composer textarea:focus{outline:none;box-shadow:none}
+#view-chat .chat-composer-tools{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#view-chat .chat-attach{display:flex;align-items:center;gap:6px}
+#view-chat .chat-attach-button{display:grid;place-items:center;width:44px;height:44px;min-width:44px;padding:0;border:1px solid color-mix(in srgb,var(--ink) 8%,transparent);border-radius:var(--radius-chip);background:color-mix(in srgb,var(--paper) 58%,transparent);color:var(--ink-soft);cursor:pointer;transition:transform var(--dur-fast) var(--ease-out),background-color var(--dur-fast)}
+#view-chat .chat-attach-button .ui-icon{width:20px;height:20px}
+#view-chat .chat-send-button{display:grid;place-items:center;width:44px;height:44px;min-width:44px;border:0;border-radius:50%;background:var(--accent);color:var(--on-accent);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--on-accent) 22%,transparent);transition:transform var(--dur-fast) var(--ease-out),background-color var(--dur-fast)}
+#view-chat .chat-send-button .ui-icon{width:21px;height:21px}
+#view-chat .chat-send-button:active,#view-chat .chat-attach-button:active{transform:scale(.98)}
+#view-chat .chat-send-button:disabled{background:var(--surface-soft);color:var(--muted);box-shadow:none}
+#view-chat #chat-chips{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
+#view-chat #chat-chips::-webkit-scrollbar{display:none}
+#view-chat #chat-chips .button.subtle{flex:0 0 auto;min-height:40px;padding:0 14px;border:0;border-radius:var(--radius-chip);background:var(--surface-soft);color:var(--ink-soft);white-space:nowrap}
+#view-chat #training-advice-chips{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+#view-chat #training-advice-chips .button.subtle{flex:0 0 auto;min-height:40px;padding:0 14px;border:0;border-radius:var(--radius-chip);background:var(--surface-soft);color:var(--ink-soft);white-space:nowrap}
+.chat-image-preview{margin:8px 0 0;padding:10px 12px;border:1px solid var(--ai-border);border-radius:var(--radius-field);background:color-mix(in srgb,var(--paper) 58%,transparent)}
+
+/* V5 insight cards + active-only AI breathing */
+.insight-card{display:grid;gap:8px;margin:6px 0 4px;padding:14px 15px;border:1px solid var(--ai-border);border-radius:var(--radius-ai);background:var(--surface-ai);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--paper) 70%,transparent);overflow:hidden}
+.insight-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.insight-label{display:inline-flex;align-items:center;gap:5px;font-size:var(--text-xs);font-weight:600;letter-spacing:.08em;color:var(--accent-deep)}
+.insight-label .ui-icon{width:17px;height:17px}
+.insight-snapshot{font-size:var(--text-xs);color:var(--muted);font-variant-numeric:tabular-nums}
+.insight-evidence{display:flex;flex-wrap:wrap;gap:6px}
+.insight-evidence-tag{display:inline-flex;align-items:center;min-height:26px;padding:2px 10px;border:1px solid color-mix(in srgb,var(--ink) 9%,transparent);border-radius:var(--radius-chip);background:color-mix(in srgb,var(--paper) 64%,transparent);font-size:var(--text-xs);font-weight:500;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.insight-card .answer{font-size:var(--text-md);line-height:1.7}
+.insight-card .row-toggle-inline,.insight-more>summary{min-height:40px;display:inline-flex;align-items:center;padding:0 2px;font-size:var(--text-sm);color:var(--accent)}
+.insight-more{margin:0;padding:0;border:0;background:transparent}
+.insight-more>summary::after{margin-left:4px}
+.insight-foot{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding-top:2px}
+.insight-action{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border:0;border-radius:var(--radius-chip);background:var(--accent);color:var(--on-accent);font-size:var(--text-sm);font-weight:600;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--on-accent) 22%,transparent);transition:transform var(--dur-fast) var(--ease-out),background-color var(--dur-fast)}
+.insight-action .ui-icon{width:18px;height:18px}
+.insight-action:active{transform:scale(.98);background:var(--accent-press)}
+.insight-action:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.insight-source{display:inline-flex;align-items:center;gap:4px;font-size:var(--text-xs);color:var(--muted)}
+.insight-source .ui-icon{width:15px;height:15px}
+.insight-gap{flex:1 1 100%;font-size:11px;line-height:1.5;color:var(--muted);font-variant-numeric:tabular-nums}
+.insight-card .button-row{margin-top:0}
+.stream-row.is-streaming .stream-answer{position:relative}
+.stream-row.is-streaming .stream-answer::before{content:"";position:absolute;inset:-12px -14px;border-radius:var(--radius-ai);background:var(--glow-ai);opacity:.55;pointer-events:none;animation:aiBreath 2.4s ease-in-out infinite;z-index:-1}
+.stream-row.is-complete .stream-answer::before{display:none}
+@keyframes aiBreath{0%,100%{opacity:.32;transform:scale(.985)}50%{opacity:.75;transform:scale(1)}}
+
+/* V6 draft / confirmation cards */
+.card.training-draft.draft-surface,#estimate-preview.draft-surface{display:block;padding:16px;border:1px solid var(--ai-border);border-radius:22px;background:var(--surface-ai);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--paper) 72%,transparent)}
+.draft-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.draft-head h2{margin:0;font-size:var(--text-heading)}
+.draft-signature{display:grid;place-items:center;width:40px;height:40px;flex:0 0 auto;border-radius:14px;background:color-mix(in srgb,var(--accent) 12%,var(--paper));color:var(--accent)}
+.draft-signature .ui-icon{width:21px;height:21px}
+.draft-status{margin-left:auto;border-radius:var(--radius-chip);background:color-mix(in srgb,var(--accent) 10%,var(--paper));color:var(--accent-deep)}
+.draft-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.draft-actions .button{min-height:44px;border-radius:var(--radius-chip);padding:0 18px}
+.draft-surface.is-saved .draft-signature{background:var(--accent);color:var(--on-accent)}
+
+/* V8–V9 trends */
+.chart-wrap{position:relative}
+.trend-headline{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 10px;padding:6px 0 12px}
+.trend-latest{display:inline-flex;align-items:baseline;gap:5px;color:var(--ink)}
+.trend-latest strong{font-size:38px;font-weight:600;line-height:1.05;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.trend-latest small{font-size:var(--text-md);font-weight:500;color:var(--muted)}
+.trend-latest-meta{font-size:var(--text-sm);color:var(--muted);font-variant-numeric:tabular-nums}
+.trend-delta-pill{display:inline-flex;align-items:center;min-height:28px;padding:2px 10px;border-radius:var(--radius-chip);background:var(--accent-soft);color:var(--accent-deep);font-size:var(--text-sm);font-weight:600;font-variant-numeric:tabular-nums}
+.trend-delta-pill.is-neutral{background:var(--surface-soft);color:var(--ink-soft)}
+.chart-area{fill:url(#weight-fill)}
+.trend-point-tip{position:absolute;top:auto;left:auto;right:auto;bottom:auto;z-index:4;max-width:min(260px,82%);margin:0;padding:8px 11px;border:1px solid var(--ai-border);border-left:2px solid var(--accent);border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:var(--elev-2);font-size:var(--text-sm);line-height:1.5;font-variant-numeric:tabular-nums;pointer-events:none}
+.trend-point-tip[hidden]{display:none}
+.capsule-segments{position:relative;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:0;padding:3px;border:1px solid var(--line);border-radius:var(--radius-chip);background:var(--surface-soft)}
+.capsule-segments::before{content:"";position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/var(--seg-count,4));border-radius:var(--radius-chip);background:var(--paper);box-shadow:0 1px 3px color-mix(in srgb,var(--ink) 10%,transparent);transform:translateX(calc(var(--seg-index,0)*100%));transition:transform var(--dur-base) var(--ease-spring)}
+.capsule-segment{position:relative;z-index:1;min-height:44px;min-width:52px;padding:0 12px;border:0;border-radius:var(--radius-chip);background:transparent;color:var(--muted);font-size:var(--text-sm);font-weight:500;font-variant-numeric:tabular-nums;transition:color var(--dur-fast)}
+.capsule-segment.is-active{color:var(--ink);font-weight:600}
+.capsule-segment:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.page-heading--trends .page-head-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.page-heading--trends .page-head-tools-label{display:none}
+.page-heading--trends .page-head-tools [data-go]{flex:0 0 auto;min-height:44px;padding:0 4px;font-size:var(--text-sm);white-space:nowrap}
+.range-picker.has-capsule{display:flex;align-items:center;flex:1 1 250px;min-width:0;margin:0}
+.range-picker.has-capsule #trend-range{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;pointer-events:none}
+.range-picker.has-capsule .capsule-segments{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%}
+.range-picker.has-capsule .capsule-segment{min-width:0;padding:0 6px}
+#view-trends .segment-bar--capsule{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;padding:4px;margin-bottom:16px;border:1px solid var(--line);border-radius:var(--radius-chip);background:var(--surface-soft)}
+#view-trends .segment-bar--capsule::before{content:"";position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/var(--seg-count,3));border-radius:var(--radius-chip);background:var(--paper);box-shadow:0 1px 3px color-mix(in srgb,var(--ink) 9%,transparent);transform:translateX(calc(var(--seg-index,0)*100%));transition:transform var(--dur-base) var(--ease-spring)}
+#view-trends .segment-bar--capsule .segment{position:relative;z-index:1;min-height:44px;border-radius:var(--radius-chip);background:transparent;box-shadow:none!important;color:var(--muted)}
+#view-trends .segment-bar--capsule .segment[aria-selected="true"]{background:transparent;box-shadow:none!important;color:var(--ink);font-weight:600}
+.state-block[data-symbol="ring"][data-kind="empty"]::before{background-color:var(--accent);-webkit-mask:url("./icon-glyph-ring.svg") center/contain no-repeat;mask:url("./icon-glyph-ring.svg") center/contain no-repeat}
+.state-block[data-symbol="balance"][data-kind="empty"]::before{-webkit-mask:url("./icon-glyph-balance.svg") center/contain no-repeat;mask:url("./icon-glyph-balance.svg") center/contain no-repeat}
+.state-block[data-symbol="leaf"][data-kind="empty"]::before{-webkit-mask:url("./icon-glyph-leaf.svg") center/contain no-repeat;mask:url("./icon-glyph-leaf.svg") center/contain no-repeat}
+.state-block[data-kind="empty"]::before,.onboarding-step::before{animation:symbolIn .6s var(--ease-out) 1 both}
+@keyframes symbolIn{from{opacity:0;transform:translateY(4px) scale(.96)}to{opacity:.65;transform:none}}
+.state-block[data-kind="loading"]{align-items:flex-start;gap:10px}
+.state-block[data-kind="loading"]::before{content:"";width:20px;height:20px;flex:0 0 auto;border:2px solid var(--accent-soft);border-top-color:var(--accent);border-radius:50%;animation:busy-spin 1.2s linear infinite}
+.state-block-skeleton{display:grid;gap:6px;width:100%}
+.state-block-skeleton i{display:block;height:7px;border-radius:999px;background:linear-gradient(90deg,var(--surface-soft) 0%,var(--accent-soft) 50%,var(--surface-soft) 100%);background-size:200% 100%;animation:aiBreath 1.6s ease-in-out infinite}
+.state-block-skeleton i:nth-child(2){width:78%}
+.state-block-skeleton i:nth-child(3){width:56%}
+
+/* V10–V11 record islands + pointer targets */
+[data-skin="paper"] #view-records .metric-cards{gap:8px;padding:0 0 8px;border-bottom:0}
+[data-skin="paper"] #view-records .metric-card{padding:12px;border:1px solid transparent;border-radius:var(--radius-field);background:var(--surface-soft);gap:3px}
+[data-skin="paper"] #view-records .metric-card+.metric-card::before{display:none}
+[data-skin="paper"] #view-records .metric-card:first-child{padding-left:12px}
+#view-records .metric-card{border-radius:var(--radius-field);transition:border-color var(--dur-base),box-shadow var(--dur-base)}
+#view-records .metric-card:focus-within{border-color:color-mix(in srgb,var(--accent) 36%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 14%,transparent)}
+#view-records .metric-card.is-filled{box-shadow:none}
+#view-records .metric-card .metric-value input{font-size:28px;letter-spacing:-.02em}
+#view-records .metric-head{align-items:center;margin-bottom:2px}
+.metric-name{font-size:var(--text-sm);color:var(--ink-soft);font-weight:500}
+.metric-name small{font-size:var(--text-xs);color:var(--muted);font-weight:400;margin-left:3px}
+.metric-clear,.habit-clear{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 6px;margin:-8px -6px -8px 0;border-radius:var(--radius-chip);font-size:var(--text-xs)}
+.metric-clear:hover,.habit-clear:hover{color:var(--ink-soft)}
+[data-skin="paper"] #view-records .habit-row{margin:6px 0;padding:8px 12px;border:1px solid transparent;border-radius:var(--radius-field);background:var(--surface-soft)}
+[data-skin="paper"] #view-records .habit-row:focus-within{border-color:color-mix(in srgb,var(--accent) 36%,transparent)}
+#view-records .habit-row:hover{border-color:color-mix(in srgb,var(--accent) 20%,transparent)}
+#view-records .habit-row-value input.habit-value{font-size:28px;letter-spacing:-.01em}
+.habit-step{width:32px;height:32px;min-width:32px;min-height:32px;position:relative;border-radius:50%;font-size:15px}
+.habit-step::after{content:"";position:absolute;inset:-6px}
+.habit-chip{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 11px;border-radius:var(--radius-chip);font-size:var(--text-xs)}
+.habit-chips{gap:6px}
+.button{transition:background var(--dur-base) var(--ease-out),border-color var(--dur-base) var(--ease-out),color var(--dur-fast),transform 220ms var(--ease-spring)}
+.button.primary{background-image:linear-gradient(180deg,color-mix(in srgb,var(--on-accent) 10%,transparent),transparent 42%);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--on-accent) 18%,transparent)}
+.button:active,.segment:active,.pref-chip:active,.chip-toggle:active,.quick-chip:active,.chat-attach-button:active,.chat-send-button:active,.insight-action:active{transform:scale(.98)}
+
+/* V12 rest timer：只保留动作卡内的进度线与倒计时，不再有悬浮药丸。 */
+.rest-line-label{min-height:44px;display:inline-flex;align-items:center;padding:0 6px}
+
+/* V13 tonal settings icons */
+.hub-icon{border-radius:14px;transition:background-color var(--dur-base)}
+.hub-row:nth-child(even) .hub-icon{background:var(--sand-soft);color:var(--tone-tip)}
+.hub-row:nth-child(odd) .hub-icon{background:var(--accent-soft);color:var(--accent)}
+
+/* V14 onboarding signature symbols */
+.onboarding-step::before{content:"";display:block;width:40px;height:40px;margin:0 0 8px;background-color:var(--accent);opacity:.65;-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat}
+.onboarding-step[data-step="1"]::before{-webkit-mask-image:url("./icon-glyph-balance.svg");mask-image:url("./icon-glyph-balance.svg")}
+.onboarding-step[data-step="2"]::before{-webkit-mask-image:url("./icon-glyph-leaf.svg");mask-image:url("./icon-glyph-leaf.svg")}
+.onboarding-step[data-step="3"]::before,.onboarding-step[data-step="4"]::before{-webkit-mask-image:url("./icon-glyph-ring.svg");mask-image:url("./icon-glyph-ring.svg")}
+
+/* V21 suggestion cards (system shade stays OS-owned text) */
+.suggestion-card{display:block;padding:12px 14px;margin:8px 0;border:1px solid var(--ai-border);border-radius:20px;background:var(--surface-ai)}
+.suggestion-card .row-body{display:block}
+.suggestion-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+.suggestion-verdict{margin:2px 0 8px;font-size:15px;font-weight:600;line-height:1.55;color:var(--ink);white-space:pre-line}
+.suggestion-actions{display:flex;flex-wrap:wrap;gap:6px}
+.suggestion-action{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:2px 11px;border:1px solid color-mix(in srgb,var(--ink) 8%,transparent);border-radius:var(--radius-chip);background:color-mix(in srgb,var(--paper) 62%,transparent);font-size:var(--text-sm);color:var(--ink-soft)}
+.suggestion-action .ui-icon{width:15px;height:15px;color:var(--accent)}
+.suggestion-full{margin:6px 0 0;padding:0;border:0;background:transparent}
+.suggestion-full>summary{min-height:40px;display:inline-flex;align-items:center;font-size:var(--text-sm);color:var(--accent)}
+.suggestion-full .answer{margin-top:4px;font-size:var(--text-sm);line-height:1.7}
+.suggestion-full .answer p{margin:4px 0}
+#global-notice.is-insight{border-color:var(--ai-border);border-radius:var(--radius-ai);background:var(--surface-ai);color:var(--ink);box-shadow:var(--elev-2)}
+
+/* V17 / V19 ledger + night scoped adaptation (new surfaces only) */
+[data-skin="ledger"] .insight-card,
+[data-skin="ledger"] .suggestion-card,
+[data-skin="ledger"] .card.training-draft.draft-surface,
+[data-skin="ledger"] #estimate-preview.draft-surface,
+[data-skin="ledger"] #view-chat .chat-composer{background:var(--surface-soft);border-color:var(--line);box-shadow:none}
+[data-skin="ledger"] .today-focus-conclusion{font-size:17px}
+[data-skin="ledger"] .today-focus-actions{gap:8px}
+[data-skin="ledger"] #view-today #today-quick-actions .quick-chip{border-radius:var(--radius-chip);background:var(--surface);color:var(--ink-soft);border:1px solid var(--line)}
+[data-skin="ledger"] #view-today #today-quick-actions .quick-chip.quick-chip-primary{background:var(--accent);color:var(--on-accent);border-color:transparent}
+[data-skin="ledger"] .trend-latest strong{font-size:32px}
+[data-skin="ledger"] .capsule-segments,[data-skin="ledger"] #view-trends .segment-bar--capsule{border-radius:var(--radius-ai);background:var(--surface-soft)}
+[data-skin="ledger"] .capsule-segments::before,[data-skin="ledger"] #view-trends .segment-bar--capsule::before,[data-skin="ledger"] .draft-actions .button,[data-skin="ledger"] .insight-action{border-radius:var(--radius-ai)}
+[data-skin="ledger"] #view-records .metric-card,[data-skin="ledger"] #view-records .habit-row{background:transparent;border-radius:0}
+[data-theme="dark"] .trend-point-tip{background:var(--surface);border-color:var(--line);color:var(--ink)}
+[data-theme="dark"][data-skin="ledger"] .trend-delta-pill{background:var(--accent-soft);color:var(--ink)}
+[data-theme="dark"][data-skin="ledger"] .draft-signature{background:var(--accent-soft);color:var(--accent)}
+
+@media(prefers-reduced-motion:reduce){
+  .button:active,.segment:active,.pref-chip:active,.chip-toggle:active,.quick-chip:active,.chat-attach-button:active,.chat-send-button:active,.insight-action:active{transform:none}
+  .capsule-segments::before,#view-trends .segment-bar--capsule::before{transition:none}
+  .stream-row.is-streaming .stream-answer::before,.state-block[data-kind="loading"]::before,.state-block-skeleton i,#view-today .energy-ring.is-settling,.state-block[data-kind="empty"]::before,.onboarding-step::before{animation:none}
+}
+
+/* ── 2026-12-15 · 1.5.48 真机反馈修正 ──────────────────────────────────────────────────────── */
+/* 首页主行动：旧规则把图标固定成 accent，实心主按钮上同色不可见；按按钮前景色覆盖。 */
+#view-today #today-quick-actions .quick-chip.quick-chip-primary .quick-chip-icon,
+#view-today #today-quick-actions .quick-chip.is-primary .quick-chip-icon,
+[data-skin="ledger"] #view-today #today-quick-actions .quick-chip.quick-chip-primary .quick-chip-icon,
+[data-skin="ledger"] #view-today #today-quick-actions .quick-chip.is-primary .quick-chip-icon{color:var(--on-accent)}
+
+/* 问答输入岛：相机/相册（label）与语音（button）统一 44dp 盒、基线与内边距。 */
+#view-chat .chat-attach{align-items:center;min-height:44px}
+#view-chat .chat-attach-button,
+#view-chat button.chat-attach-button{display:grid!important;place-items:center;flex:0 0 44px!important;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;max-height:44px!important;padding:0!important;margin:0!important;border:1px solid color-mix(in srgb,var(--ink) 8%,transparent)!important;border-radius:var(--radius-chip)!important;background:color-mix(in srgb,var(--paper) 58%,transparent);color:var(--ink-soft);line-height:1!important;align-self:center;appearance:none;-webkit-appearance:none;box-sizing:border-box}
+#view-chat .chat-attach-button .ui-icon{display:block;width:20px!important;height:20px!important}
+#view-chat .chat-attach-button svg{flex:0 0 auto}
+
+/* 饮食「轻松记一餐」：日期 / 餐次 / 时间都改成同高、同圆角、同字重的字段盒，统一下拉指示。 */
+#view-records #estimate-form > .form-grid,
+#view-records #estimate-preview > .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 14px!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;overflow:visible!important}
+#view-records #estimate-preview > .form-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+#view-records #estimate-form > .form-grid > label,
+#view-records #estimate-preview > .form-grid > label{position:relative;display:flex!important;flex-direction:column;justify-content:center;align-items:stretch;gap:2px;min-width:0;min-height:72px;margin:0!important;padding:9px 12px!important;border:1px solid var(--line)!important;border-radius:var(--radius-field)!important;background:var(--surface-soft)!important;color:var(--muted);font-size:var(--text-xs);font-weight:500;letter-spacing:.04em;line-height:1.3}
+#view-records #estimate-form > .form-grid > label:focus-within,
+#view-records #estimate-preview > .form-grid > label:focus-within{border-color:var(--accent)!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 12%,transparent)}
+#view-records #estimate-form > .form-grid > label > input,
+#view-records #estimate-form > .form-grid > label > select,
+#view-records #estimate-preview > .form-grid > label > input,
+#view-records #estimate-preview > .form-grid > label > select{display:block;width:100%!important;height:34px!important;min-height:34px!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background-color:transparent!important;box-shadow:none!important;color:var(--ink)!important;font-size:15px!important;font-weight:600!important;line-height:34px!important;letter-spacing:0;appearance:none;-webkit-appearance:none}
+#view-records #estimate-preview > .form-grid > label > input,
+#view-records #estimate-preview > .form-grid > label > select{font-size:15px!important}
+#view-records #estimate-preview > .form-grid > label{padding-left:10px!important;padding-right:8px!important}
+#view-records #estimate-form > .form-grid > label:has(select)::after,
+#view-records #estimate-preview > .form-grid > label:has(select)::after{content:"";position:absolute;right:14px;bottom:18px;width:6px;height:6px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg);pointer-events:none}
+#view-records #estimate-preview > .form-grid > label:has(select)::after{right:11px;bottom:17px;width:5px;height:5px}
+#view-records #estimate-form > .form-grid select,
+#view-records #estimate-preview > .form-grid select{padding-right:22px!important;background-image:none!important}
+#view-records #estimate-form > .form-grid input[type=date],
+#view-records #estimate-form > .form-grid input[type=time],
+#view-records #estimate-preview > .form-grid input[type=date],
+#view-records #estimate-preview > .form-grid input[type=time]{padding-right:0!important}
+#view-records #estimate-form > .form-grid input::-webkit-calendar-picker-indicator,
+#view-records #estimate-preview > .form-grid input::-webkit-calendar-picker-indicator{opacity:.5;margin:0;padding:0}
+
+/* 餐食记录：标题/热量一行，元信息退成细字一行，营养数值与图标动作并列，去掉标签与方框堆叠。 */
+.meal-entry{display:block!important;padding:14px 0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;gap:0!important}
+.meal-entry:last-child{border-bottom:0!important}
+.meal-entry .meal-entry-body{display:block!important;width:100%;min-width:0}
+.meal-entry-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.meal-entry-main{flex:1 1 auto;min-width:0}
+.meal-entry .meal-entry-title{display:flex;align-items:flex-start;gap:5px;margin:0 0 4px;min-width:0}
+.meal-entry .meal-entry-title strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-width:0;font-size:15px;font-weight:600;line-height:1.5;letter-spacing:0;color:var(--ink);overflow-wrap:anywhere}
+.meal-entry .fav-badge{flex:0 0 auto;margin-top:2px}
+.meal-entry-meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 0;font-size:var(--text-xs);line-height:1.5;color:var(--muted);font-variant-numeric:tabular-nums}
+.meal-entry-meta span{display:inline-flex;align-items:center;white-space:nowrap}
+.meal-entry-meta span+span::before{content:"·";margin:0 6px;opacity:.5}
+.meal-entry .row-kcal{flex:0 0 auto;display:inline-flex;align-items:baseline;gap:3px;margin:1px 0 0;color:var(--ink);font-size:20px;font-weight:600;line-height:1.2;letter-spacing:-.01em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.meal-entry .row-kcal small{font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0}
+.meal-entry-facts{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}
+.meal-entry .meal-numbers{display:flex!important;align-items:center;flex:1 1 auto;gap:16px;margin:0!important;padding:0!important;border:0!important;background:transparent!important;min-width:0}
+.meal-entry .meal-numbers>span{display:flex;flex-direction:column;align-items:flex-start;gap:0;min-width:0;padding:0!important;border:0!important;text-align:left!important}
+.meal-entry .meal-numbers small{font-size:11px;line-height:1.35;color:var(--muted);font-weight:400}
+.meal-entry .meal-numbers b{font-size:13px;line-height:1.4;font-weight:600;color:var(--ink-soft);white-space:nowrap;font-variant-numeric:tabular-nums}
+.meal-entry .row-actions{display:inline-flex;align-items:center;flex:0 0 auto;gap:0;margin-left:auto}
+.meal-entry .row-actions .icon-button{display:inline-grid!important;place-items:center;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;padding:0!important;margin:0!important;border:0!important;border-radius:50%!important;background:transparent!important;box-shadow:none!important;color:var(--muted)!important;font-size:13px;line-height:1}
+.meal-entry .row-actions .icon-button:active{background:var(--accent-soft)!important}
+.meal-entry .row-actions .row-delete{color:var(--danger)!important}
+.meal-entry .row-actions .row-delete:active{background:var(--danger-soft)!important}
+.meal-entry .row-actions .ui-icon,.meal-entry .row-actions .inline-icon svg{display:block;width:18px;height:18px;color:currentColor}
+.meal-entry .meal-items-wrap{margin-top:3px}
+.meal-entry .meal-items-toggle{display:inline-flex!important;align-items:center;gap:5px;min-height:38px;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:var(--accent)!important;font-size:var(--text-sm);font-weight:500;line-height:1.4}
+.meal-entry .meal-items-toggle::after{content:"";display:block;width:14px;height:14px;min-width:14px;flex:0 0 auto;background:currentColor;color:var(--muted);-webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>") center/contain no-repeat;mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>") center/contain no-repeat;transform:rotate(0deg);transform-origin:center;transition:transform var(--dur-fast) var(--ease-out)}
+.meal-entry .meal-items-toggle[aria-expanded="true"]::after{transform:rotate(180deg)}
+.meal-entry .meal-items{margin:2px 0 4px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft)}
+.meal-entry .meal-item{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 7%,transparent);font-size:var(--text-sm);line-height:1.55;color:var(--ink-soft)}
+.meal-entry .meal-item:last-child{border-bottom:0}
+.meal-entry .meal-item span{min-width:0;overflow-wrap:anywhere}
+.meal-entry .meal-item b{flex:0 0 auto;font-weight:500;color:var(--muted);font-size:var(--text-xs);white-space:nowrap;font-variant-numeric:tabular-nums}
+.meal-entry .row-meta{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:4px;font-size:var(--text-xs);line-height:1.5;color:var(--muted)}
+.meal-entry .row-meta b{font-weight:600;color:var(--ink-soft)}
+[data-skin="ledger"] .meal-entry .row-actions .icon-button{border:0!important;background:transparent!important}
+[data-skin="ledger"] .meal-entry .meal-items-toggle{border:0!important;background:transparent!important}
+@media(prefers-reduced-motion:reduce){.meal-entry .meal-items-toggle::after{transition:none}}
+
+/* ── 2026-12-15 · doc 43 训练可视化（T1–T12 首轮） ─────────────────────────────────────────── */
+/* T1 今日训练封面：今天练什么先回答，周条/说明退为上下文。 */
+.today-train-cover{margin:0 0 16px;padding:16px 16px 15px;border:1px solid var(--ai-border);border-radius:var(--radius-ai);background:var(--surface-ai);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--paper) 70%,transparent)}
+.today-train-cover.is-rest{background:var(--surface-soft);border-color:var(--line);box-shadow:none}
+.train-cover-kicker{margin:0 0 4px;font-size:var(--text-xs);font-weight:600;letter-spacing:.08em;color:var(--muted);font-variant-numeric:tabular-nums}
+.train-cover-title{margin:0 0 5px;font-family:var(--font-ui);font-size:24px;font-weight:600;line-height:1.3;letter-spacing:-.015em;color:var(--ink)}
+.train-cover-meta{margin:0 0 10px;font-size:var(--text-sm);line-height:1.6;color:var(--muted);font-variant-numeric:tabular-nums}
+.train-cover-moves{list-style:none;display:flex;flex-direction:column;gap:2px;margin:0 0 12px;padding:0}
+.train-cover-moves li{display:flex;align-items:center;gap:8px;min-width:0;padding:4px 0;font-size:var(--text-md);font-weight:500;line-height:1.5;color:var(--ink-soft);overflow-wrap:anywhere}
+.train-cover-moves li>span:first-child{display:inline-grid;place-items:center;flex:0 0 20px;width:20px;height:20px;border:1px solid var(--line);border-radius:50%;font-size:11px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.train-cover-moves li small{flex:0 0 auto;padding:0 5px;border-radius:4px;background:color-mix(in srgb,var(--accent) 10%,var(--paper));color:var(--accent-deep);font-size:11px;line-height:1.5;font-weight:500}
+.train-cover-moves li.is-more{color:var(--muted);font-size:var(--text-sm)}
+.train-cover-moves li.is-more>span:first-child{border-style:dashed}
+.train-cover-cta{width:auto;min-width:164px;min-height:44px;padding:0 20px;border-radius:var(--radius-chip)}
+.today-train-cover.is-logged .train-cover-title{font-size:20px}
+.today-train-cover.is-logged .train-cover-moves{margin-bottom:8px;color:var(--ink-soft);font-size:var(--text-sm)}
+[data-skin="ledger"] .today-train-cover{background:var(--surface-soft);border-color:var(--line);box-shadow:none}
+[data-skin="ledger"] .train-cover-title{font-size:20px}
+[data-skin="ledger"] .train-cover-cta,[data-skin="ledger"] .pref-chip{border-radius:var(--radius-ai)}
+
+/* T2 一周节奏条：日期 + 部位简称 + 状态点，今天只轻描，休息日不催促。 */
+.week-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:2px 0 4px}
+.week-cell{display:grid!important;grid-template-rows:auto auto auto 3px!important;align-content:center;justify-items:center;gap:1px;min-height:70px;padding:6px 0 5px!important;border:1px solid transparent;border-radius:12px;background:transparent}
+.week-cell .week-kind{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;line-height:1.3;color:var(--muted);letter-spacing:0}
+.week-cell.is-plan .week-kind{color:var(--ink-soft);font-weight:500}
+.week-cell.is-done .week-kind{color:var(--accent-deep);font-weight:600}
+.week-cell.is-today{border-color:var(--accent-line);background:color-mix(in srgb,var(--accent) 5%,transparent)}
+.week-cell.is-selected{border-color:var(--accent);background:var(--accent-soft)}
+.week-cell .week-bar{width:14px;height:3px;border-radius:999px;background:transparent}
+.week-cell.is-plan .week-bar,.week-cell.is-done .week-bar{background:var(--accent)}
+.week-cell.is-done .week-bar{width:18px;opacity:1}
+.week-detail{min-height:1.6em;margin:8px 0 0;font-size:var(--text-md);line-height:1.65;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+#week-detail{font-size:var(--text-md);line-height:1.65;color:var(--muted)}
+[data-skin="ledger"] .week-cell{border-radius:6px}
+[data-skin="ledger"] .week-cell.is-today{background:var(--surface)}
+
+/* T3 生成说明收进一个折叠，卡面只留当下要看的。 */
+.plan-generated-more{margin:10px 0 0;padding:0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent}
+.plan-generated-more>summary{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 2px;font-size:var(--text-sm);color:var(--muted);cursor:pointer}
+.plan-generated-body{padding:2px 0 6px}
+.plan-generated-body .fine-print,.plan-generated-body .plan-quality{margin:4px 0;font-size:var(--text-sm);line-height:1.65;color:var(--muted)}
+.plan-generated-body p{font-size:var(--text-sm);line-height:1.7;color:var(--ink-soft)}
+.plan-why-lead{font-weight:500;color:var(--ink)!important}
+.plan-coach-why{margin:0 0 10px;padding:0 0 8px;border-bottom:1px solid var(--line)}
+.plan-coach-why p{margin:5px 0;font-size:var(--text-sm);line-height:1.7;color:var(--ink-soft)}
+.plan-coach-why strong{font-weight:600;color:var(--ink)}
+.plan-coach-why .plan-benefit{color:var(--ink)}
+
+/* T12 偏好面板：纵向分组胶囊，一组只做一类选择。 */
+.plan-prefs{padding:2px 0 6px}
+.plan-prefs .pref-group{padding:11px 0;border-top:1px solid var(--line)}
+.plan-prefs .pref-group:first-of-type{border-top:0;padding-top:4px}
+.plan-prefs .pref-label{display:block;margin:0 0 7px;font-size:var(--text-xs);font-weight:600;letter-spacing:.04em;color:var(--muted)}
+.plan-prefs .pref-chips{display:flex;flex-wrap:wrap;gap:6px}
+.plan-prefs .pref-chip{min-height:40px;padding:0 13px;border:1px solid var(--line);border-radius:var(--radius-chip);background:var(--surface-soft);color:var(--ink-soft);font-size:var(--text-sm);line-height:1;transition:background-color var(--dur-fast),border-color var(--dur-fast),color var(--dur-fast),transform var(--dur-fast)}
+.plan-prefs .pref-chip[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-deep);font-weight:600;box-shadow:none}
+.plan-prefs .pref-chip:active{transform:scale(.98)}
+.plan-prefs .pref-chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.plan-prefs textarea{margin-top:2px;border-radius:12px;background:var(--surface-soft);border-color:var(--line)}
+
+/* T4–T6 训练日志：列对齐的组次记分牌、无外框动作块、仅正在编辑的动作有强调线。 */
+#training-exercises .training-row{padding:15px 0 12px;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;transition:background-color var(--dur-base),box-shadow var(--dur-base),padding-left var(--dur-base)}
+#training-exercises .training-row:first-child{border-top:0;padding-top:8px}
+#training-exercises .training-row:focus-within{padding-left:12px;margin-left:-12px;margin-right:-6px;padding-right:6px;border-radius:0 12px 12px 0;background:color-mix(in srgb,var(--accent) 3%,transparent);box-shadow:inset 2px 0 0 var(--accent)}
+#training-exercises .training-row.is-current-brief{box-shadow:inset 2px 0 0 var(--accent);padding-left:12px;margin-left:-12px}
+#training-exercises .exercise-row-head{gap:8px;margin-bottom:4px}
+#training-exercises .exercise-no{width:20px;font-weight:500}
+#training-exercises .exercise-name-row{gap:6px}
+#view-records #training-exercises .exercise-name-row .exercise-name-open{font-size:17px;font-weight:600;line-height:1.45}
+#training-exercises .exercise-bodyweight{min-height:32px;border-color:var(--line);border-radius:8px;color:var(--muted)}
+#training-exercises .exercise-remove{min-height:36px;color:var(--muted);font-size:var(--text-xs)}
+.set-list{margin-left:20px!important}
+.set-table-head{display:grid;grid-template-columns:30px 20px minmax(0,1fr) 34px;align-items:center;gap:8px;margin:0 0 2px 20px;font-size:11px;font-weight:500;letter-spacing:.06em;color:var(--muted);line-height:1.4}
+.set-table-head span:nth-child(3){padding-left:6px}
+.set-row{display:grid;grid-template-columns:30px 20px minmax(0,1fr) 34px;gap:8px;align-items:center;min-height:44px;padding:1px 0}
+.set-check{display:grid!important;place-items:center;width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;padding:0!important;border-radius:50%!important;font-size:13px!important;line-height:1!important}
+.set-row .set-values{gap:2px}
+.set-row .set-value input{font-size:20px!important;font-weight:600;letter-spacing:-.01em}
+.set-row .set-no{font-weight:500;color:var(--muted)}
+.set-row.is-done{background:transparent}
+.set-row.is-done .set-no::after{content:" ✓";color:var(--accent);font-size:11px}
+.set-row.is-done .set-check{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
+.set-remove{display:grid;place-items:center;width:34px;height:40px;min-height:40px;padding:0;font-size:17px;border-radius:50%}
+#training-exercises .exercise-name-edit{border:0;min-height:36px;padding:0 6px;background:transparent;color:var(--muted);font-size:var(--text-xs)}
+.set-foot{margin-left:20px;margin-top:2px}
+.set-foot .text-button{min-height:40px;font-weight:500;color:var(--accent)}
+.set-foot .row-meta b{font-weight:600;color:var(--ink-soft)}
+#training-exercises .training-row::before{display:none}
+[data-skin="ledger"] #view-records .training-row:focus-within{background:var(--accent-soft);border-radius:0}
+
+/* T8 结束训练：底部唯一深绿主行动，其他低频工具退为文字。 */
+#training-log .log-actions{margin-top:16px}
+#training-log .log-actions .button.primary{min-height:48px;border-radius:var(--radius-chip);padding:0 24px}
+[data-skin="ledger"] #training-log .log-actions .button.primary{border-radius:var(--radius-ai)}
+#training-log .log-tools{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:2px}
+#training-log .log-tools .text-button{min-height:40px;padding:0 2px;color:var(--muted);font-size:var(--text-xs)}
+#training-log .training-toolbar{gap:8px;margin-bottom:8px}
+#training-log .training-toolbar .button{min-height:40px;border-radius:var(--radius-chip);padding:0 14px;font-size:var(--text-sm)}
+
+/* T9 概览保持三数字先行，数字更稳；说明退后。 */
+#training-overview .overview-stat strong{font-variant-numeric:tabular-nums}
+#training-overview .overview-stat small{letter-spacing:.04em}
+#training-overview-note{font-size:var(--text-sm);line-height:1.7;color:var(--muted)}
+
+/* T11 训练建议卡沿用洞察卡：问题胶囊与回答 footer 对齐。 */
+#view-chat #training-advice .insight-card{margin-bottom:8px}
+#view-chat #training-advice-answer .insight-foot{gap:10px}
+#view-chat #training-advice-addrow{flex:1 1 100%;margin:0}
+#view-chat #training-advice-add{min-height:44px;border-radius:var(--radius-chip);padding:0 16px;font-size:var(--text-sm);color:var(--accent);border:1px solid var(--accent-line);background:color-mix(in srgb,var(--paper) 58%,transparent)}
+[data-skin="ledger"] #view-chat #training-advice-add{border-radius:var(--radius-ai)}
+
+@media(prefers-reduced-motion:reduce){
+  #training-exercises .training-row,.plan-prefs .pref-chip{transition:none}
+  .plan-prefs .pref-chip:active{transform:none}
+}
+
+/* ── 2026-12-15 · 1.5.51 今日体检退场 + 问答/训练建议模式合并（doc 44 阶段一） ─────────────── */
+/* 今日体检：dailyCheck 仍作为判断来源驱动焦点与「今天的状况」，但不再在能量区下重复画第二套进度条与分数。 */
+#view-today #energy-check{display:none!important}
+
+/* 问答页：原来顶部的「问答 / 训练建议」下划线分段改成 composer 上方的模式胶囊；一次只显示一个 composer。 */
+#view-chat #chat-tabs{display:flex;gap:6px;padding:4px;margin:2px 0 8px;border:1px solid var(--line);border-radius:var(--radius-chip);background:var(--surface-soft)}
+#view-chat #chat-tabs .segment{flex:1 1 0;min-height:40px;padding:0 12px;border-radius:var(--radius-chip);color:var(--muted);font-size:var(--text-sm);font-weight:500}
+#view-chat #chat-tabs .segment[aria-selected="true"]{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:0 1px 3px color-mix(in srgb,var(--ink) 10%,transparent)}
+[data-skin="ledger"] #view-chat #chat-tabs{border-radius:var(--radius-ai)}
+[data-skin="ledger"] #view-chat #chat-tabs .segment,[data-skin="ledger"] #view-chat #chat-tabs .segment[aria-selected="true"]{border-radius:var(--radius-ai);box-shadow:none}
+.chat-mode-hint{margin:0 0 12px;padding:0 2px;font-size:var(--text-sm);line-height:1.6;color:var(--muted)}
+#view-chat .record-panel[data-chat-panel="training"] .card-heading h2{font-size:var(--text-heading)}
+#view-chat .record-panel[data-chat-panel="training"] .chat-composer{margin-top:4px}
+
+/* 1.5.52：问答页去解释化 + 训练上下文折叠，让 composer 与回答回到第一视线。 */
+#view-chat .card-heading--chat{display:none}
+#view-chat #chat-data-context{margin:0 0 8px;font-size:11px;line-height:1.5;color:var(--muted);letter-spacing:.02em;font-variant-numeric:tabular-nums}
+#view-chat .chat-disclaimer{margin:12px 0 0;font-size:11px;color:var(--muted);text-align:left}
+#view-chat .chat-mode-hint{margin:-2px 0 12px;font-size:var(--text-xs);color:var(--muted)}
+#view-chat .chat-toolbar{gap:6px;margin-bottom:10px;flex-wrap:wrap}
+#view-chat #chat-record-link{min-height:36px;padding:0 2px;font-size:var(--text-xs);color:var(--muted)}
+#view-chat #chat-log .meal-row{padding-top:14px;padding-bottom:14px}
+#view-chat .chat-day{margin:14px 0 4px;font-size:var(--text-xs);color:var(--muted);letter-spacing:.04em}
+#view-chat .chat-day span{font-variant-numeric:tabular-nums}
+
+#view-chat #training-advice{padding-top:2px}
+#view-chat #training-advice > .card-heading,
+#view-chat #training-advice > p.muted{display:none}
+.training-context-fold{margin:0 0 10px;padding:0;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0;background:transparent}
+.training-context-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:46px;padding:0 2px;font-size:var(--text-sm);font-weight:500;color:var(--ink-soft);cursor:pointer;list-style:none}
+.training-context-fold>summary::-webkit-details-marker{display:none}
+.training-context-fold>summary small{font-size:11px;font-weight:400;color:var(--muted)}
+.training-context-fold[open]>summary{border-bottom:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}
+.training-context-body{padding:8px 0 4px}
+.training-context-body #training-advice-order{margin:0 0 6px}
+.training-context-body #training-advice-order .plan-sub{margin:0 0 4px;font-size:17px;line-height:1.4;letter-spacing:0}
+.training-context-body #training-advice-order .adv-order-list{margin:4px 0 8px;gap:2px}
+.training-context-body #training-advice-insights .adv-insight{padding:7px 0}
+.training-context-body #training-advice-insights .adv-insight:first-child{border-top:0}
+#view-chat #training-advice-chips{margin:2px 0 6px}
+#view-chat #last-chat-open{margin-top:8px;min-height:52px}
+[data-skin="ledger"] .training-context-fold{border-radius:0;background:transparent}
+
+@media(prefers-reduced-motion:reduce){
+  .training-context-fold>summary{transition:none}
+}
+
+/* 1.5.53 · doc 44 阶段三：训练建议进入同一问答时间线，用可选 focus 标记区分模式。 */
+.chat-mode-tag{flex:0 0 auto;padding:1px 7px;border:1px solid var(--line);border-radius:var(--radius-chip);background:transparent;color:var(--muted);font-size:11px;font-weight:500;line-height:1.6;white-space:nowrap}
+.chat-mode-tag.is-training{border-color:transparent;background:var(--accent-soft);color:var(--accent-deep)}
+[data-skin="ledger"] .chat-mode-tag{border-radius:var(--radius-ai)}
+#view-chat .row-head{align-items:center}
+#view-chat #last-chat-open{background:var(--surface-soft);border:0;border-radius:var(--radius-field);padding:10px 12px}
+[data-skin="ledger"] #view-chat #last-chat-open{border-radius:var(--radius-ai)}
+
+/* 1.5.55：训练建议重点与「今日排班」确认卡。 */
+.insight-full-answer strong{font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--accent) 7%,transparent);padding:0 2px;border-radius:3px}
+.training-apply-schedule{margin:0}
+.training-apply-kicker{margin:0 0 8px;font-size:var(--text-xs);font-weight:600;letter-spacing:.06em;color:var(--muted)}
+.training-apply-list{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:2px}
+.training-apply-list li{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}
+.training-apply-list li:last-child{border-bottom:0}
+.training-apply-no{display:grid;place-items:center;flex:0 0 22px;width:22px;height:22px;border:1px solid var(--line);border-radius:50%;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.training-apply-list li>div{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;min-width:0;flex:1 1 auto}
+.training-apply-list strong{font-size:var(--text-md);font-weight:600;color:var(--ink)}
+.training-apply-dose{font-size:var(--text-sm);font-weight:600;color:var(--accent-deep);font-variant-numeric:tabular-nums;white-space:nowrap}
+.training-apply-list small{font-size:11px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.training-apply-current{margin:8px 0 4px;padding:7px 9px;border-radius:8px;background:var(--warn-soft,var(--surface-soft));font-size:var(--text-xs);line-height:1.55;color:var(--ink-soft)}
+.training-apply-note{margin:4px 0 0;font-size:11px;line-height:1.5;color:var(--muted)}
+
+/* 1.5.58 · 个人餐食记忆：只展示重复/收藏过的餐，点一下带出份量再确认保存。 */
+.meal-memory-wrap{margin:8px 0 12px;padding:12px 0 10px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.copy-meal-panel{margin:6px 0 10px;padding:8px 0 2px;border-top:1px solid var(--line)}
+.copy-meal-panel .button-row{margin-top:6px;gap:6px}
+.copy-meal-panel .button{min-height:34px;padding:5px 10px;font-size:var(--text-sm)}
+#copy-meal-buttons .button{justify-content:flex-start}
+#meal-memory-restore{min-height:28px;padding:0 2px;font-size:var(--text-xs);flex:0 0 auto}
+.meal-memory-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 8px}
+.meal-memory-head span{font-size:var(--text-xs);font-weight:600;letter-spacing:.06em;color:var(--muted)}
+.meal-memory-head small{font-size:11px;color:var(--muted);text-align:right}
+.meal-memory-row{display:flex;gap:8px;overflow-x:auto;padding:0 0 2px;scrollbar-width:none}
+.meal-memory-row::-webkit-scrollbar{display:none}
+.meal-memory-card{flex:0 0 min(230px,76vw);display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:76px;padding:9px 12px;border:1px solid var(--ai-border);border-radius:var(--radius-field);background:var(--surface-soft);color:var(--ink);text-align:left;box-shadow:none}
+.meal-memory-card:active{background:var(--accent-soft);border-color:var(--accent-line)}
+.meal-memory-card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.meal-memory-name{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-md);font-weight:600;line-height:1.45}
+.meal-memory-meta{font-size:11px;line-height:1.4;color:var(--muted);font-variant-numeric:tabular-nums}
+.meal-memory-count{font-size:11px;line-height:1.4;color:var(--accent-deep);font-weight:500;font-variant-numeric:tabular-nums}
+[data-skin="ledger"] .meal-memory-card{border-radius:var(--radius-ai);background:var(--surface)}
+
+/* 1.5.59 · 训练自调节建议（阶段 4）：只用实际组次/体感/缺席事实，显示即将怎么调。 */
+.training-autoreg{margin:0 0 14px;padding:11px 13px 12px;border:1px solid var(--ai-border);border-radius:var(--radius-field);background:var(--surface-soft)}
+.autoreg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 4px}
+.autoreg-kicker{font-size:var(--text-xs);font-weight:600;letter-spacing:.05em;color:var(--muted)}
+.autoreg-tag{display:inline-flex;align-items:center;min-height:24px;padding:0 8px;border-radius:var(--radius-chip);background:color-mix(in srgb,var(--accent) 10%,var(--paper));color:var(--accent-deep);font-size:11px;font-weight:600;white-space:nowrap}
+.training-autoreg.is-deload .autoreg-tag{background:var(--warn-soft);color:var(--warn-ink)}
+.training-autoreg.is-resume .autoreg-tag,.training-autoreg.is-keep .autoreg-tag{background:var(--surface);color:var(--muted)}
+.autoreg-title{margin:0 0 3px;font-size:var(--text-lg);font-weight:600;line-height:1.4;color:var(--ink);letter-spacing:0}
+.autoreg-detail{margin:0 0 5px;font-size:var(--text-sm);line-height:1.6;color:var(--ink-soft)}
+.autoreg-evidence{margin:0;font-size:11px;line-height:1.55;color:var(--muted);font-variant-numeric:tabular-nums}
+.autoreg-apply{display:inline-flex;align-items:center;min-height:44px;margin-top:2px;padding:0 2px;color:var(--accent);font-size:var(--text-sm);font-weight:600}
+.autoreg-apply:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[data-skin="ledger"] .training-autoreg{border-radius:var(--radius-field);background:var(--surface)}
+
+/* 1.5.61 · N-of-1 每周小实验：一个动作、一个指标、四周克制。 */
+.experiment-kicker{margin:0 0 4px;font-size:var(--text-xs);font-weight:600;letter-spacing:.05em;color:var(--muted)}
+.experiment-title{margin:0 0 5px;font-size:var(--text-lg);font-weight:600;line-height:1.4;color:var(--ink)}
+.experiment-why,.experiment-action,.experiment-observation{margin:0 0 5px;font-size:var(--text-sm);line-height:1.65;color:var(--ink-soft)}
+.experiment-action{color:var(--ink)}
+.experiment-baseline{margin:0 0 7px;font-size:11px;line-height:1.6;color:var(--muted);font-variant-numeric:tabular-nums}
+.experiment-next{margin:0 0 8px;padding:8px 10px;border-radius:var(--radius-field);background:var(--surface-soft);font-size:var(--text-sm);line-height:1.65;color:var(--ink-soft)}
+.experiment-empty{margin:0;font-size:var(--text-sm);line-height:1.65;color:var(--ink-soft)}
+
+/* 1.5.62 · 隐私中心：本机数据概览、AI 外发说明、只记类别/时间的外发账本。 */
+#privacy-center-body{display:flex;flex-direction:column;gap:13px}
+.privacy-block{padding-top:12px;border-top:1px solid var(--line)}
+.privacy-block:first-child{padding-top:0;border-top:0}
+.privacy-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.privacy-head strong{font-size:var(--text-md);font-weight:600;color:var(--ink)}
+.privacy-head small{font-size:11px;line-height:1.45;color:var(--muted);text-align:right}
+.privacy-pill{display:inline-flex;align-items:center;min-height:24px;padding:0 8px;border-radius:var(--radius-chip);background:var(--surface-soft);color:var(--muted);font-size:11px;font-weight:600;white-space:nowrap}
+.privacy-pill.is-on{background:var(--warn-soft);color:var(--warn-ink)}
+.privacy-stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:9px}
+.privacy-stat-row span{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:7px 8px;border:1px solid var(--line);border-radius:var(--radius-field);background:var(--surface-soft);font-size:11px;line-height:1.45;color:var(--muted)}
+.privacy-stat-row b{font-size:var(--text-lg);font-weight:600;line-height:1.3;color:var(--ink);font-variant-numeric:tabular-nums}
+.privacy-model{margin:7px 0 4px;font-size:11px;line-height:1.55;color:var(--muted);word-break:break-word}
+.privacy-note{margin:7px 0;font-size:var(--text-sm);line-height:1.65;color:var(--ink-soft)}
+.privacy-list{margin:4px 0 0;padding-left:17px;display:flex;flex-direction:column;gap:4px;font-size:11px;line-height:1.65;color:var(--ink-soft)}
+.privacy-list b{font-weight:600;color:var(--ink)}
+.privacy-log{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
+.privacy-log li{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:baseline}
+.privacy-log-kind{font-size:var(--text-sm);font-weight:600;color:var(--ink)}
+.privacy-log-time{justify-self:end;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.privacy-log small{grid-column:1 / -1;font-size:11px;line-height:1.55;color:var(--muted)}
+.privacy-empty,.privacy-foot{margin:0;font-size:11px;line-height:1.6;color:var(--muted)}
+.privacy-foot{margin-top:6px}
+
+/* 1.5.64 · T10 容量趋势：近 8 个自然周对齐柱状图 + 所选周对比 + 推/拉/腿三条语义细条。 */
+.capacity-chart{margin:0 0 14px}
+.capacity-bars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;align-items:end;height:130px}
+.capacity-col{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;min-width:0;min-height:44px;padding:0;border:0;background:transparent;color:var(--muted);font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.capacity-col:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:6px}
+.capacity-value{height:15px;font-size:11px;line-height:15px;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.capacity-track{display:flex;align-items:flex-end;width:100%;height:80px;border-bottom:1px solid var(--line)}
+.capacity-bar{display:block;width:70%;max-width:24px;margin:0 auto;border-radius:4px 4px 0 0;background:color-mix(in srgb,var(--accent) 24%,transparent);transition:height .2s ease,background .2s ease}
+.capacity-col.is-selected .capacity-bar{background:var(--accent-deep)}
+.capacity-col.is-empty .capacity-track{border-bottom-style:dashed}
+.capacity-col small{font-size:11px;line-height:1.3;color:var(--muted);font-variant-numeric:tabular-nums}
+.capacity-col.is-selected small{color:var(--ink);font-weight:600}
+.capacity-detail{padding-top:10px;border-top:1px solid var(--line)}
+.capacity-kicker{margin:0 0 3px;font-size:11px;line-height:1.5;letter-spacing:.03em;color:var(--muted)}
+.capacity-total{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 8px;margin:0 0 9px}
+.capacity-total strong{font-size:var(--text-lg);font-weight:600;line-height:1.35;color:var(--ink);font-variant-numeric:tabular-nums}
+.capacity-total span{font-size:11px;line-height:1.55;color:var(--muted);font-variant-numeric:tabular-nums}
+.capacity-parts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.capacity-part{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:5px;font-size:11px;line-height:1.4;color:var(--muted);font-variant-numeric:tabular-nums}
+.capacity-part b{font-weight:600;color:var(--ink)}
+.capacity-part-track{height:5px;border-radius:99px;background:var(--surface-soft);overflow:hidden}
+.capacity-part-fill{display:block;height:100%;min-width:0;border-radius:inherit}
+.capacity-part-fill.part-push{background:var(--part-push)}
+.capacity-part-fill.part-pull{background:var(--accent-deep)}
+.capacity-part-fill.part-legs{background:var(--part-legs)}
+
+/* 1.5.67 · 布局校准：记录页宽表单项不撑破视口；问答上下文与链接并排；去除重复说明占位。 */
+.record-grid{grid-template-columns:minmax(0,1fr);min-width:0}
+.record-panel{width:100%;min-width:0}
+#view-records .record-panel .card{min-width:0;max-width:100%}
+#view-records #estimate-form,
+#view-records #estimate-form > label,
+#view-records #estimate-form .field-with-action,
+#view-records #estimate-form .form-grid,
+#view-records #estimate-form .form-grid > label{min-width:0;max-width:100%}
+#view-records #estimate-form > label{display:block}
+#view-records #estimate-form .field-with-action{display:flex;width:100%}
+#view-records #estimate-form .field-with-action textarea{width:100%;max-width:100%}
+#view-chat .chat-context-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;min-width:0}
+#view-chat .chat-context-row #chat-data-context{margin:0;min-width:0;flex:1 1 auto}
+#view-chat .chat-context-row #chat-record-link{flex:0 0 auto;display:inline-flex;align-items:center;min-height:36px;margin:0;padding:0 2px;font-size:var(--text-xs);color:var(--accent);white-space:nowrap}
+#view-chat .training-context-fold>summary{justify-content:flex-start}
+#view-chat .training-context-fold>summary span{flex:1 1 auto}

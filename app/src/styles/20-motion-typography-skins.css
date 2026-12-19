@@ -1,0 +1,204 @@
+/* ---- 2026-10-19: inline SVG icons inherit the text colour; <img> keeps the baked mint ---- */
+.hub-icon svg{width:21px;height:21px;display:block}
+.sheet-option-icon svg{width:19px;height:19px;display:block}
+.fav-badge svg{width:14px;height:14px;display:block}
+.bottom-nav button:not([aria-current=page]) .nav-icon img{opacity:.55;transition:opacity var(--dur-fast)}
+/* ---- 2026-10-19: motion — tab switch is direction-aware; dialogs, collapsibles and result lists enter smoothly.
+   Transform/opacity only, so everything runs on the compositor at full frame rate.
+   位移只有三档（--rise-1/2/3），页面内不再出现第四种距离。 ---- */
+@keyframes viewIn{from{opacity:0;transform:translateY(var(--rise-2))}to{opacity:1;transform:none}}
+@keyframes viewInRight{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+@keyframes viewInLeft{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+.app-dialog{animation:scrimIn var(--dur-base) ease-out}
+.app-dialog-panel{animation:dialogRise var(--dur-slow) cubic-bezier(.22,.8,.3,1)}
+@keyframes scrimIn{from{opacity:0}to{opacity:1}}
+@keyframes dialogRise{from{opacity:0;transform:translateY(var(--rise-3)) scale(.98)}to{opacity:1;transform:none}}
+.collapsible-body{animation:unfoldIn var(--dur-base) ease-out}
+@keyframes unfoldIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.food-result{animation:rowIn var(--dur-base) ease-out both}
+#food-search-results .food-result:nth-child(2),#off-results .food-result:nth-child(2){animation-delay:.03s}
+#food-search-results .food-result:nth-child(3),#off-results .food-result:nth-child(3){animation-delay:.06s}
+#food-search-results .food-result:nth-child(4),#off-results .food-result:nth-child(4){animation-delay:.09s}
+#food-search-results .food-result:nth-child(5),#off-results .food-result:nth-child(5){animation-delay:.12s}
+#food-search-results .food-result:nth-child(6),#off-results .food-result:nth-child(6){animation-delay:.15s}
+#food-search-results .food-result:nth-child(7),#off-results .food-result:nth-child(7){animation-delay:.18s}
+#food-search-results .food-result:nth-child(8),#off-results .food-result:nth-child(8){animation-delay:.21s}
+@keyframes rowIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ---- 2026-10-19b: quick-action chips use the inline line-icon family, not emoji glyphs ---- */
+.quick-chip .quick-chip-icon{display:grid;place-items:center;width:22px;height:22px;color:var(--accent)}
+.quick-chip .quick-chip-icon svg,.quick-chip .quick-chip-icon img{width:22px;height:22px;display:block}
+/* 光学补偿：按 getBBox 实测的墨迹高度（几何 + 0.9u 描边半径）统一到 ≈14px——
+   meal 16.8u→20px、training 13.8u→24px、weight 19.8u→17px、camera 15.8u→21px，
+   避免「体重秤撑满、哑铃偏小」的大小不一。 */
+.quick-chip .quick-chip-icon :is(svg,img){width:22px;height:22px}
+
+/* Per-food breakdown: every meal can show which food supplied the calories. */
+.meal-items-wrap{margin:6px 0 2px}
+.meal-items-toggle{padding:4px 10px;border:1px dashed var(--line);border-radius:8px;background:transparent;color:var(--muted);font-size:var(--text-sm)}
+.meal-items-toggle[aria-expanded="true"]{color:var(--ink);border-style:solid}
+.meal-items{margin-top:6px;padding:6px 10px;border-radius:8px;background:var(--surface-soft)}
+.meal-items[hidden]{display:none}
+.meal-item{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:13px;color:var(--muted)}
+.meal-item b{color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;flex:0 0 auto}
+.meal-item span{flex:1 1 auto;min-width:0;word-break:break-word}
+
+/* Close button inside the notice; hiding it returns the space to the page. */
+.notice{display:flex;align-items:flex-start;gap:10px}
+.notice[hidden]{display:none}
+.notice>span{flex:1 1 auto}
+.notice-action{margin-left:auto;min-height:40px;padding:0 12px;font-size:var(--text-xs)}
+.notice-close{flex:0 0 auto;width:40px;height:40px;padding:0;border:0;border-radius:8px;background:transparent;color:inherit;font-size:15px;line-height:1;opacity:.7}
+.notice-close:active{opacity:1;background:color-mix(in srgb,var(--ink) 6%,transparent)}
+
+/* The draft card: obviously a proposal, not a record, until the user confirms. */
+.training-draft{border:1px dashed var(--accent-line);border-radius:var(--shape-card-radius);background:var(--accent-soft);margin:10px 0 14px}
+.training-draft h2{font-size:13px}
+.training-draft p{margin:6px 0;font-size:13px}
+.metric-glyph{display:inline-flex;align-items:center;justify-content:center;line-height:0}.metric-glyph svg{display:block;width:16px;height:16px}
+.check-item.ok{border-color:var(--ok-line);background:var(--ok-soft)}
+/* 三档判定：区间内绿、接近青、差得多淡红。青色是新令牌 --near，纸感/账本/夜间三处同名。 */
+.check-item.near{border-color:var(--near-line);background:var(--near-soft)}
+.check-item.near strong,.check-item.near em{color:var(--near)}
+.check-item.off{border-color:var(--danger-line);background:var(--danger-soft)}
+.check-item.bad{border-color:var(--danger-line);background:var(--danger-soft)}
+.check-item.ok .check-dot{background:var(--ok)}
+.check-item.bad .check-dot{background:var(--danger)}
+.check-verdict{margin:0;font-size:var(--text-sm);color:var(--body-text);line-height:1.6}
+/* Week plan */
+.plan-days{display:flex;flex-direction:column;gap:10px;margin:10px 0}
+.plan-item{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:2px 0}
+.plan-item b{font-variant-numeric:tabular-nums;white-space:nowrap}
+/* Warnings */
+.trend-warnings{margin:0 0 10px}
+.trend-warnings[hidden]{display:none}
+.weekly-review-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:8px 0 12px}
+.weekly-review-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.weekly-review-metric{min-width:0}
+.weekly-review-metric small{display:block;font-size:var(--text-xs);color:var(--muted);margin-bottom:4px}
+.weekly-review-metric strong{display:block;font-size:20px;font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums}
+.weekly-review-metric strong span{font-size:var(--text-xs);font-weight:var(--fw-regular);color:var(--muted)}
+.weekly-review-metric>span{display:block;margin-top:3px;font-size:var(--text-xs);color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.weekly-review-action{margin:8px 0 0;font-size:var(--text-sm);color:var(--body-text);line-height:1.6}
+@media(max-width:360px){.weekly-review-grid{gap:8px}.weekly-review-metric strong{font-size:17px}}
+.warn-line{margin:0 0 var(--space-1);padding:10px 12px;border-radius:var(--radius-sm);background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--danger);font-size:var(--text-sm);line-height:1.6;color:var(--body-text)}
+
+/* density pass: same information, less vertical space */
+/* 1.4.07：说明文本只在这里定位一次；字号/行高/行宽见下面 .card p.fine-print 那条（卡片内正文会抢字号）。 */
+.fine-print{margin:var(--space-1) 0}
+.fine-print + .fine-print{margin-top:2px}
+.muted{margin:6px 0}
+/* 边界句：读起来要像「这是提醒，不是数据」——左侧一道发丝线，不改字号。 */
+.note-safe{border-left:2px solid var(--line-strong);padding-left:8px}
+
+.card-heading{margin-bottom:12px}
+.card h2{font-size:var(--text-lg);letter-spacing:var(--tracking-label)}
+.form-grid{gap:0 var(--space-3)}
+label{font-size:var(--text-sm)}
+.button-row{gap:8px}
+.list-stack{gap:10px}
+
+/* A brief outline tells the eye where the form is, without opening the keyboard. */
+.quick-target{animation:quickFlash var(--dur-pulse) ease-out 1}
+@keyframes quickFlash{0%{box-shadow:0 0 0 3px var(--flash-ring)}70%{box-shadow:0 0 0 3px var(--flash-ring)}100%{box-shadow:var(--elev-1)}}
+/* 状态：三行，一行一件事。标签定宽，值自己换行。 */
+/* 负荷：标签 + 数值 + 判定，不写成一句话。 */
+.plan-load{display:flex;flex-direction:row;align-items:baseline;gap:var(--space-2);margin:0 0 var(--space-2);padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:var(--text-sm)}
+.plan-load-label{flex:0 0 auto;font-size:var(--text-xs);color:var(--ink-soft)}
+.plan-load-value{flex:0 0 auto;font-weight:var(--fw-semibold);color:var(--ink);font-variant-numeric:tabular-nums}
+.plan-load-verdict{flex:0 1 auto;margin-left:auto;font-size:var(--text-xs);color:var(--muted);text-align:right}
+.plan-load.is-high{border-color:var(--warn-line);background:var(--warn-soft)}
+.plan-load.is-high .plan-load-value,.plan-load.is-high .plan-load-verdict{color:var(--warn)}
+/* 中文正文行宽 18–24 字：22em 约 22 字。 */
+#week-plan p{max-width:22em}
+
+/* Diet audit: two or three plain lines above the bars, no extra card. */
+.diet-audit{margin:0 0 10px;padding:8px 10px;border-radius:8px;background:var(--accent-soft)}
+.diet-audit p{margin:2px 0;font-size:var(--text-sm);color:var(--muted)}
+.diet-audit p:first-child{color:var(--ink)}
+
+/* Reference prescriptions from the community digest: collapsed, never overrides real history. */
+.plan-sub{margin:var(--space-2) 0 var(--space-1);font-size:var(--text-sm);color:var(--muted);font-weight:var(--fw-medium)}
+/* 训练计划里的分区小标题：让「本周安排 / 今天的状态 / 训练负荷 / 要点」各成一节。 */
+.plan-label{margin:var(--space-3) 0 2px;font-size:var(--text-xs);letter-spacing:var(--tracking-label);color:var(--muted);font-weight:var(--fw-medium)}
+.plan-label:first-child{margin-top:0}
+
+/* Anatomy hints by body part: collapsed by default in the about card. */
+.body-parts{margin:10px 0 0;flex-basis:100%;border-top:1px dashed var(--line);padding-top:8px}
+.body-parts summary{cursor:pointer;font-size:13px;color:var(--muted)}
+.body-parts .part-title{margin:8px 0 2px;font-size:13px;font-weight:var(--fw-semibold);color:var(--ink)}
+.body-parts p{margin:3px 0;font-size:var(--text-sm);line-height:1.55;color:var(--ink)}
+.body-parts small{color:var(--muted)}
+
+/* Title hierarchy: one weight for card titles, one tighter tracking for page titles. */
+.card h2{font-weight:var(--fw-semibold);letter-spacing:var(--tracking-label)}
+.page-title,.hero-title,h1{letter-spacing:var(--tracking-label)}
+
+/* data typography — metrics use tabular figures so values do not jitter as they change. */
+.macro-value,.ring-value,.stat b,#calorie-target,#intake-total,.plan-item b,.check-item b{font-variant-numeric:tabular-nums;letter-spacing:var(--tracking-label)}
+
+/* one chip shape — chips and tags share a radius and a height. */
+.tag,.quick-chip,.plan-suggest,.check-tag,.chip{border-radius:var(--radius-sm);padding:2px 8px;line-height:1.6}
+
+/* visible keyboard focus — never remove the ring, only restyle it. */
+:focus-visible{outline:2px solid var(--ring-focus-color);outline-offset:2px}
+
+/* section rhythm — headings sit one step above body, never flush against the edge. */
+.card-heading{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-2);margin-bottom:var(--space-3)}
+.card-heading h2{margin:0}
+.card > .fine-print:last-child{margin-bottom:0}
+
+/* Claude-like typographic voice: serif for titles, sans for data and body. */
+body{font-family:var(--font-ui)}
+.page-title,.hero-title,h1,h2,.card h2,.section-title,.screen-title{font-family:var(--font-display);font-weight:var(--fw-semibold);letter-spacing:var(--tracking-label)}
+.macro-value,.plan-item b,.check-item b,#calorie-target,.ring-value,.stat b{font-family:var(--font-ui)}
+
+/* Warm hairline instead of a grey border; the card lifts with light, not with shadow contrast. */
+
+.card-heading h2{color:var(--ink)}
+.fine-print,.muted{color:var(--muted)}
+
+/* warm paper surfaces — page sits on paper, cards sit on paper with a lighter tone. */
+body,.app-shell{background:var(--paper)}
+
+/* editorial body colour — running text is body, not headline ink. */
+body,p,li,td,.muted{color:var(--body-text)}
+h1,h2,h3,.card h2,.page-title,.hero-title{color:var(--ink)}
+
+/* color-block cards — depth from surface tone and a hairline, not from shadow. */
+
+.diet-audit{background:var(--surface-soft)}
+
+/* display weight: regular, never bold — bold serif reads as shouting. */
+.page-title,.hero-title,h1{font-weight:var(--fw-regular);letter-spacing:var(--tracking-display);line-height:1.25}
+.card h2{font-weight:var(--fw-regular);letter-spacing:0;color:var(--ink)}
+
+/* 控件高度回到 --btn-h（48px）；原 40px 统一覆盖已删除（阶段 3 第 3 批）。 */
+
+/* reading measure — prose stops at ~34 Chinese characters per line; data and grids stay full width. */
+.card p,.muted,details p{max-width:var(--measure);line-height:1.65}
+.card p + p{margin-top:var(--space-2)}
+/* 说明文本的唯一口径：选择器比 .card p 更具体，否则卡片里的说明会跟正文一样大（11px→13.5px 的漂移）。 */
+.card p.fine-print,p.fine-print,details p.fine-print{font-family:var(--font-ui);font-size:var(--text-xs);line-height:1.6;color:var(--muted);max-width:var(--measure);text-wrap:pretty}
+
+/* one empty state — icon slot, one sentence, optional action; never a bare sentence in a corner. */
+.empty-state{display:flex;flex-direction:column;align-items:center;gap:var(--space-2);padding:var(--space-5) var(--space-4);text-align:center;color:var(--muted)}
+.empty-state .empty-title{font-size:var(--text-md);color:var(--body-text)}
+.empty-state .empty-hint{font-size:var(--text-sm);line-height:1.6;max-width:26em}
+.empty-state svg,.empty-state .empty-icon{width:28px;height:28px;opacity:.45}
+
+/* type hierarchy — four levels only; new card text must pick one of these. */
+.t-page{font-family:var(--font-display);font-size:var(--text-xl);line-height:1.25;letter-spacing:var(--tracking-display);color:var(--ink);font-weight:var(--fw-regular)}
+.t-card{font-family:var(--font-display);font-size:var(--text-lg);line-height:1.35;color:var(--ink);font-weight:var(--fw-regular)}
+.t-body{font-family:var(--font-ui);font-size:var(--text-md);line-height:1.65;color:var(--body-text)}
+.t-note{font-family:var(--font-ui);font-size:var(--text-xs);line-height:1.6;color:var(--muted)}
+
+/* bind the existing structure to those levels so nothing drifts by accident. */
+.page-title,.hero-title,h1{font-family:var(--font-display);font-size:var(--text-xl);line-height:1.25;font-weight:var(--fw-regular);letter-spacing:var(--tracking-display)}
+.card h2,.section-title,.screen-title{font-family:var(--font-display);font-size:var(--text-lg);line-height:1.35;font-weight:var(--fw-regular)}
+.card p,.muted,li,td{font-family:var(--font-ui);font-size:var(--text-md);line-height:1.65}
+details summary,caption,small{font-family:var(--font-ui);font-size:var(--text-xs);line-height:1.6}
+
+/* form controls must inherit the same voice as body text, not the system default. */
+button,input,select,textarea{font-family:var(--font-ui);font-size:var(--text-md);line-height:1.4}
+
