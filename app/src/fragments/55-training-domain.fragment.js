@@ -199,6 +199,7 @@
       if (item && item.fromPlan === true) out.fromPlan = true;
       if (item && item.cardio === true) out.cardio = true;
       if (item && item.weightApprox === true) out.weightApprox = true;
+      if (item && number(item.rir) !== null) out.rir = number(item.rir);
       if (item && item.planIndex !== undefined && item.planIndex !== null) out.planIndex = item.planIndex;
       if (item && Array.isArray(item.setDetails)) out.setDetails = item.setDetails.map(set => set && typeof set === 'object' ? {...set} : set);
       return out;
@@ -670,7 +671,7 @@
         if (number(item.durationMin) !== null || number(item.distanceKm) !== null) continue; // runs and timed work are not scheduled
         const top = topSetSummary(item);
         if (!(top.sets > 0) || top.reps === null) continue;
-        lastByExercise[name] = {sets: top.sets, reps: top.reps, weight: top.weight, date: day};
+        lastByExercise[name] = {sets: top.sets, reps: top.reps, weight: top.weight, rir: number(item.rir), date: day};
       }
     }
     return lastByExercise;

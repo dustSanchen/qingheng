@@ -2,7 +2,7 @@
 
 **每一天，轻一点。** 一本只存在你手机里的健康账：饮食、训练、身体三栏记在一处，断网也能用，不上传任何记录。
 
-![Version](https://img.shields.io/badge/version-1.5.86-informational) ![Tests](https://img.shields.io/badge/tests-13%20suites%20%2F%202814-green) ![MinSdk](https://img.shields.io/badge/minSdk-26-blue) ![TargetSdk](https://img.shields.io/badge/targetSdk-35-blue) ![APK](https://img.shields.io/badge/APK-803%20KB-lightgrey) ![License](https://img.shields.io/badge/license-%E7%A6%81%E6%AD%A2%E8%BD%AC%E5%94%AE-critical)
+![Version](https://img.shields.io/badge/version-1.5.87-informational) ![Tests](https://img.shields.io/badge/tests-13%20suites%20%2F%202820-green) ![MinSdk](https://img.shields.io/badge/minSdk-26-blue) ![TargetSdk](https://img.shields.io/badge/targetSdk-35-blue) ![APK](https://img.shields.io/badge/APK-803%20KB-lightgrey) ![License](https://img.shields.io/badge/license-%E7%A6%81%E6%AD%A2%E8%BD%AC%E5%94%AE-critical)
 
 [**展示页**](https://dustsanchen.github.io/qingheng/) · [**下载最新安装包**](https://github.com/dustSanchen/qingheng/releases/latest) · [**更新记录**](https://github.com/dustSanchen/qingheng/releases)
 
@@ -29,7 +29,7 @@
 | 页面 | 能做什么 |
 |---|---|
 | **今天** | 今日焦点与「为什么·看依据」、三枚快捷入口、今日能量环与三大宏量、今日记录按餐次折叠、小习惯、给今天的一点建议（标注手动获取/推送与来源） |
-| **记录** | 饮食：拍照 / 相册 / 一句话估算，预览确认后入档，本地食品库、常吃的一餐（长按可隐藏，仅不展示）、复制一餐、只看收藏；训练：训练计划（频率/分化/器械/时长/常练与不想练动作/训练要求）、关节不适避让与替代动作、4–6 周中周期自动减载、本周安排与教练口吻说明、处方重量（双进阶/可装档位/推算值标「约」）、可选跑步日、逐组记录与组间休息、自调节、训练教练结构化建议替换未完成排班；身体：体重等身体数据、日常习惯（步数/饮水/睡眠） |
+| **记录** | 饮食：拍照 / 相册 / 一句话估算，预览确认后入档，本地食品库、常吃的一餐（长按可隐藏，仅不展示）、复制一餐、只看收藏；训练：训练计划（频率/分化/器械/时长/常练与不想练动作/训练要求）、关节不适避让与替代动作、4–6 周中周期自动减载、本周安排与教练口吻说明、顶组余力 RIR（可不填，用于判断下次该加档还是守住，见文档说明）、处方重量（双进阶/可装档位/推算值标「约」）、可选跑步日、逐组记录与组间休息、自调节、训练教练结构化建议替换未完成排班；身体：体重等身体数据、日常习惯（步数/饮水/睡眠） |
 | **问答** | 流式回答、联网检索开关、按天回看、收藏与搜索、拍照提问；训练教练可输出结构化处方并替换今天训练；发送前可展开核对将发送的数据 |
 | **趋势** | 体重按真实测量日期绘制、不插值；上周回看；饮食、训练与体重三块面板 |
 | **我的** | 身体档案与目标、AI 与提醒（模型/密钥、用量与余额、每日推送与今天的建议）、外观与偏好（含偏好与记忆、餐次时间）、数据与关于（导出/导入、自动备份、隐私中心） |
@@ -68,7 +68,7 @@ Windows 下双击仓库根目录的 `轻衡电脑版.cmd`（或在终端运行 `
 
 ## 版本与测试
 
-当前 1.5.86（versionCode 586），13 个测试套件 / 2,814 条断言全绿。版本号由 `tools/sync-version.mjs` 一处同步到源码、构建脚本与测试，禁止手改。
+当前 1.5.87（versionCode 587），13 个测试套件 / 2,820 条断言全绿。版本号由 `tools/sync-version.mjs` 一处同步到源码、构建脚本与测试，禁止手改。
 
 ## 许可
 

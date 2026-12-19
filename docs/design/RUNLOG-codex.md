@@ -2768,3 +2768,13 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 测试适配：suite-training head拼07；suite-chat goal相关块读MainActivity+MarkdownExporter；suite-food草稿上限/保存清单/原子清草稿/创建幂等断言指向DraftStore或MarkdownExporter新位置；suite-training/records此前已拼66/67/68。全量 **13套件 / 2,814 PASS**；架构 **57 checks / 2 warnings**（仅99-boot例外+软水位清单，00/68均退出软水位）；check-docs12/12 PASS；aesthetic OK；verify-web-apk PASSED；dev-loop六步全过。README/AGENTS/tools README同步35片段、1.5.86/586、2,814断言、原生模块清单。
 - 版本/发布：**1.5.86 / 586**；`dist/qingheng-1.5.86.apk` 822,496 B，SHA-256 `CBC6548325B5CE64604FAB37E6383E501A2309329FB0BC67AE207DF02EF881F6`；3cba2bdc覆盖安装成功 lastUpdateTime 2026-12-19 10:58:20，smoke installed1.5.86/js errors none；真机截图 build/release-1.5.86-today.png（63.7kg/18.4%/本周1/4次1,810kg）、build/release-1.5.86-profile.png（DeepSeek已配置含图片）。dist旧1.5.85 APK清掉只留1.5.86；本地提交未push/发Release。
 - Antigravity 阶段2清单至此全部完成（拆68、拆00、抽MarkdownExporter/DraftStore、测试文档、验证构建日志）。**下一轮用户指定任务仍为逐动作实际RIR的UI采集与计划基线传入**；更后阶段3视觉资产收敛按需。
+
+## 2026-12-19 1.5.87 / 587：下一轮落地——逐动作实际 RIR 的 UI 采集与传入计划基线
+
+- 动机：此前 RIR-aware 双进阶只对历史行自带 `rir` 时生效，手机只记整体 effort，未形成日常记录闭环。本轮把实际顶组余力做成每次训练可选字段，贯通「界面→草稿→保存记录→深拷贝读取→近期基线→计划生成」。
+- UI（66-training-render）：每个力量动作行新增 `顶组余力 RIR` radiogroup（`data-rir-row`），四档 `0 / 1 / 2 / 3+`，默认不选、可不填；有氧行不显示。每档 `data-rir="0..3"`、`role="radio" aria-checked`，44×44最小热区，沿用 tokens（不新增字号/色值）；选中使用 accent-soft 轻强调。完成全部组自动收起时 `.rir-row` 随 set-foot 隐藏，点「展开」仍可补选/修改。
+- 交互（68-training-log）：点 RIR 档位单选写入 `row.dataset.rir`；再次点击已选档清除为「未记」；草稿点击监听加入 `[data-rir]`。`draftRowsFromForm` 将 dataset.rir 写入草稿行 `rir` 字段；`readTrainingExercises` 读取力量行 RIR 并写入保存动作对象；`exerciseRowHtml` 对已存/草稿行回显 `data-rir` 和选中档。
+- 数据/领域（55-training-domain）：`exercisesFor` 深拷贝保留数值 RIR；`recentExerciseBaselines` 将最新记录的 `item.rir` 放入 lastByExercise 行；原 `progressiveWeightKg` / `generateWeekPlan` 的 RIR 规则正式接收日常记录：明确 RIR 0（力竭）时保守持平/不盲目加档，RIR 1-3 或未填时保持双进阶。缺省不写 rir，不破坏旧记录/旧双进阶。
+- 测试：suite-training 新增 `rir-ui-capture` 6 条断言（四档可选、肌力/有氧差异与回显、单选/再点清除与草稿监听、草稿与保存读取省略未填、exercisesFor深拷贝与基线透传、44px热区/收起），并同步现有草稿监听选择器断言。全量 **13套件 / 2,820 PASS**；架构57 checks / 2warnings；aesthetic OK（字号23种/强调11处等存量WARN均≤基线）；check-docs 12/12；verify-web-apk PASS；dev-loop六步全过。README 功能地图补充顶组余力 RIR 用户可感知说明，测试计数同步。
+- 发布：版本 **1.5.87 / 586→587**（versionCode 587）；`dist/qingheng-1.5.87.apk` 822,496 B，SHA-256 `8ABCD9B1213B533C380AADEEEC1969107F09420CEFE072DD2EFAD1F373E36832`；3cba2bdc覆盖安装 lastUpdateTime 2026-12-19 11:03:51，smoke installed1.5.87/js errors none。真机只读验证：培训页列出「顶组余力 RIR」及0/1/2/3+档位（build/release-1.5.87-rir4.png，界面有系统键盘遮挡但档位可见；uiautomator文本确认）；未保存任何训练记录/未改用户数据，用「照上次练」填充的只是内存草稿，随后强停重启丢弃；今日页仍为63.7kg/18.4%/本周1/4次1,810kg（build/release-1.5.87-today.png）。dist 旧1.5.86已清只留1.5.87；本地提交，未push/未发Release。
+- 后续：RIR 日常闭环已完成；未做的是 RIR 历史趋势可视化/基于RIR变化自动调整减载强度，以及阶段3视觉资产收敛（字号阶梯、profile卡片数）按需排期。

@@ -351,6 +351,16 @@
         }
         return;
       }
+      const rirChip = event.target.closest?.('[data-rir]');
+      if (rirChip) {
+        const row = rirChip.closest('[data-exercise-row]');
+        if (!row) return;
+        const wasOn = rirChip.getAttribute('aria-checked') === 'true';
+        row.querySelectorAll('[data-rir]').forEach(btn => btn.setAttribute('aria-checked', 'false'));
+        if (wasOn) delete row.dataset.rir;
+        else { row.dataset.rir = rirChip.dataset.rir; rirChip.setAttribute('aria-checked', 'true'); }
+        return;
+      }
       const addSet = event.target.closest?.('[data-set-add]');
       if (addSet) {
         const row = addSet.closest('[data-exercise-row]');

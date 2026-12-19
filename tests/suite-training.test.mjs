@@ -1063,7 +1063,7 @@ check('the JS side already allows it for bodyweight moves', onboarding.includes(
 // ② 草稿不丢
 check('a per-day draft store exists', onboarding.includes('const trainingDrafts = new Map()') && onboarding.includes('function rememberTrainingDraft()'));
 check('the draft is captured on input and on set toggles', onboarding.includes("box.addEventListener('input', remember)") &&
-  onboarding.includes("event.target.closest('[data-set-done], [data-set-add], [data-exercise-remove]')"));
+  onboarding.includes("event.target.closest('[data-set-done], [data-set-add], [data-exercise-remove], [data-rir]')"));
 check('a rebuild prefers the draft over saved rows', onboarding.includes('draft && draft.length ? draft :'));
 check('the draft is dropped after saving and after clearing', onboarding.includes('forgetTrainingDraft();') &&
   (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')).includes('forgetTrainingDraft()'));
@@ -2439,5 +2439,22 @@ for (const cfg of goldenConfigs) {
   check(`golden scenario [${cfg.name}] respects weekly cap (${cap}), avoid list, and stays non-empty`, !!plan && hasStrength && withinCap && noAvoid, JSON.stringify({push: weeklySetsByPart(plan, 'push'), pull: weeklySetsByPart(plan, 'pull'), legs: weeklySetsByPart(plan, 'legs')}));
 }
 
+return fail;
+});
+
+await __run("rir-ui-capture", async () => {
+/** 2026-12-19 下一轮：逐动作实际 RIR 采集。只记顶组/最后一组余力，可选；保存为训练记录字段并进入下次计划基线。 */
+let fail = 0;
+const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
+const render = fs.readFileSync('app/src/fragments/66-training-render.fragment.js', 'utf8');
+const log = fs.readFileSync('app/src/fragments/68-training-log.fragment.js', 'utf8');
+const domain = fs.readFileSync('app/src/fragments/55-training-domain.fragment.js', 'utf8');
+const css = fs.readFileSync('app/src/main/assets/styles.css', 'utf8');
+check('each strength exercise renders an optional top-set RIR radiogroup with 0/1/2/3+ choices', render.includes('const rirValue = [0, 1, 2, 3].includes(number(item && item.rir))') && render.includes("const rirButtons = [[0, '0'], [1, '1'], [2, '2'], [3, '3+']]") && render.includes('class="rir-row" data-rir-row role="radiogroup"') && render.includes('顶组余力 RIR') && render.includes('aria-checked="${rirValue === value}"'));
+check('cardio rows carry no RIR control and strength rows round-trip saved RIR in data-rir', render.includes("const rirRow = cardio ? '' :") && render.includes('rirValue === null ?') && render.includes(' data-rir="${rirValue}"'));
+check('clicking an optional RIR chip selects one value and clicking the selected chip clears it; draft capture listens to RIR clicks', log.includes("const rirChip = event.target.closest?.('[data-rir]')") && log.includes("row.querySelectorAll('[data-rir]').forEach(btn => btn.setAttribute('aria-checked', 'false'))") && log.includes("if (wasOn) delete row.dataset.rir;") && log.includes("else { row.dataset.rir = rirChip.dataset.rir;") && render.includes('[data-exercise-remove], [data-rir]'));
+check('draft and saved exercise readers persist actual RIR, while cleared/unset rows omit it', render.includes('const rir = number(row.dataset.rir);') && render.includes('...(rir === null ? {} : {rir})') && render.includes('return {...fromPlan, id, name, setDetails, sets: setDetails.length,'));
+check('exercisesFor deep-copies RIR and recentExerciseBaselines forwards it into the progression input', domain.includes('if (item && number(item.rir) !== null) out.rir = number(item.rir);') && domain.includes('lastByExercise[name] = {sets: top.sets, reps: top.reps, weight: top.weight, rir: number(item.rir), date: day};'));
+check('RIR selector is readable, keeps 44px touch targets, and collapses with the completed row', css.includes('.rir-chip{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;') && css.includes('.rir-chip[aria-checked="true"]') && css.includes('.training-row.is-complete .rir-row{display:none}'));
 return fail;
 });

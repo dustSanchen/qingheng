@@ -3426,3 +3426,10 @@ input[type=number]{font-variant-numeric:tabular-nums}
   .preview-detail-head .oil-level button{padding:0 9px}
   .estimate-item-summary{gap:6px}
 }
+
+/* 训练顶组余力 RIR：可选、轻量四档；再次点击已选档可清除为未记。 */
+.rir-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0 0 24px}
+.rir-label{font-size:var(--text-sm);color:var(--muted);margin-right:2px}
+.rir-chip{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink-soft);font:inherit;font-size:var(--text-sm);font-variant-numeric:tabular-nums}
+.rir-chip[aria-checked="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:var(--fw-semibold)}
+.training-row.is-complete .rir-row{display:none}

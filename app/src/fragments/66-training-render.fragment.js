@@ -80,6 +80,10 @@
   function exerciseRowHtml(item, index) {
     const n = index + 1;
     const cardio = isCardioItem(item);
+    const rirValue = [0, 1, 2, 3].includes(number(item && item.rir)) ? number(item.rir) : null;
+    const rirButtons = [[0, '0'], [1, '1'], [2, '2'], [3, '3+']].map(([value, label]) =>
+      `<button type="button" class="rir-chip" data-rir="${value}" role="radio" aria-checked="${rirValue === value}" aria-label="顶组还能做 ${label} 次">${label}</button>`).join('');
+    const rirRow = cardio ? '' : `<div class="rir-row" data-rir-row role="radiogroup" aria-label="顶组余力 RIR（还能标准做几次，可不填）"><span class="rir-label">顶组余力 RIR</span>${rirButtons}</div>`;
     const body = cardio ? cardioRowHtml(item) : '<div class="set-table-head" aria-hidden="true"><span></span><span>组</span><span>次数 × 负重</span><span></span></div>' + trainingSetDetails(item).map(setRowHtml).join('');
     const foot = cardio
       ? '<span class="row-meta">有氧记录</span>'
@@ -88,12 +92,13 @@
     // 缺了这两个属性，表单一旦重建（切日期 / 切页）就再也认不出这行，清单完成度永远停在原地。
     const planAttr = item.planIndex === null || item.planIndex === undefined ? '' : ` data-plan-index="${Number(item.planIndex)}"`;
     const fromAttr = item.fromPlan ? ' data-from-plan="1"' : '';
-    return `<div class="training-row" data-exercise-row="${index}" data-exercise-id="${esc(item.id || '')}" data-cardio="${cardio ? 1 : 0}"${planAttr}${fromAttr}>`
+    return `<div class="training-row" data-exercise-row="${index}" data-exercise-id="${esc(item.id || '')}" data-cardio="${cardio ? 1 : 0}"${rirValue === null ? '' : ` data-rir="${rirValue}"`}${planAttr}${fromAttr}>`
       + `<div class="exercise-row-head"><span class="exercise-no" aria-hidden="true">${n}</span>`
       + `<div class="exercise-name-row${item.name ? ' is-locked' : ''}">${item.weightApprox ? '<span class="exercise-approx" title="重量是按体重推算的起步值，练完一次按实际校准">约</span>' : ''}<input data-exercise="name" value="${esc(item.name || '')}" maxlength="60" placeholder="动作名，例如卧推" aria-label="第 ${n} 个动作名称"${item.name ? ' readonly' : ''}><button type="button" class="exercise-name-open" data-exercise-open aria-haspopup="dialog" aria-label="查看动作说明：${esc(item.name || '')}">${esc(item.name || '')}</button><button type="button" class="exercise-name-edit" data-exercise-edit aria-label="修改动作名称">改</button><button type="button" class="exercise-bodyweight" data-exercise-bodyweight aria-pressed="${isBodyweightMove(item.name) ? 'true' : 'false'}" title="标为自重动作：不填负重也算完整">${isBodyweightMove(item.name) ? '自重 ✓' : '自重'}</button></div>`
       + `<button type="button" class="text-button exercise-remove" data-exercise-remove="${index}" aria-label="移除这个动作">移除</button></div>`
       + `<div class="set-list" data-set-list>${body}</div>`
       + `<div class="set-foot">${foot}</div>`
+      + rirRow
       // 练完的动作收成一行成就摘要（2026-11-23）：只在全部组勾完且不止一个动作时显示。
       + `<div class="exercise-done-line" data-done-line><span class="exercise-done-mark" aria-hidden="true">✓</span><span data-done-text></span>`
       + `<button type="button" class="text-button" data-done-expand aria-label="展开这个动作的组次">展开</button></div></div>`;
@@ -290,7 +295,8 @@
         weight: number($('[data-set="weight"]', set)?.value),
         done: $('[data-set-done]', set)?.getAttribute('aria-pressed') === 'true'
       }));
-      return {...meta, name, setDetails};
+      const rir = number(row.dataset.rir);
+      return {...meta, name, setDetails, ...(rir === null ? {} : {rir})};
     }).filter(Boolean);
     return rows.length ? rows : null;
   }
@@ -344,7 +350,7 @@
       box.addEventListener('focusout', remember);
       // 勾组 / 加组 / 删组走 click，等 DOM 更新完再记一份。
       box.addEventListener('click', event => {
-        if (event.target.closest('[data-set-done], [data-set-add], [data-exercise-remove]')) setTimeout(remember, 0);
+        if (event.target.closest('[data-set-done], [data-set-add], [data-exercise-remove], [data-rir]')) setTimeout(remember, 0);
       });
     }
     $$('[data-exercise-row]', box).forEach(refreshSetRow);
@@ -412,8 +418,9 @@
         const better = kg > bestKg || (kg === bestKg && (set.reps || 0) > (best.reps || 0));
         return better ? set : best;
       }, null);
+      const rir = number(row.dataset.rir);
       return {...fromPlan, id, name, setDetails, sets: setDetails.length,
-        reps: topSet ? topSet.reps : null, weight: topSet ? topSet.weight : null};
+        reps: topSet ? topSet.reps : null, weight: topSet ? topSet.weight : null, ...(rir === null ? {} : {rir})};
     }).filter(item => item.name || item.distanceKm !== null || item.durationMin !== null || item.setDetails.some(set => set.reps !== null || set.weight !== null));
   }
 
