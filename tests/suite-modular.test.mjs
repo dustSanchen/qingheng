@@ -13,7 +13,7 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 
 const read = path => fs.readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 const core = read('app/src/fragments/05-core-runtime.fragment.js');
-const domain = read('app/src/fragments/55-training-domain.fragment.js');
+const domain = (read('app/src/fragments/55-training-domain.fragment.js') + read('app/src/fragments/56-training-plan.fragment.js'));
 const log = read('app/src/fragments/68-training-log.fragment.js');
 const overview = read('app/src/fragments/69-training-overview.fragment.js');
 const copy = read('app/src/fragments/60-training-copy.fragment.js');

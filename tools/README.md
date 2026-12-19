@@ -6,8 +6,8 @@
 
 | 入口 | 用途 |
 | --- | --- |
-| `tools/assemble-app.ps1` | 把 `app/src/fragments/` 35 个片段按文件名顺序拼成 `app/src/main/assets/app.js`；改片段后必须运行 |
-| `build.ps1`（仓库根） | 自带 JDK/Android build-tools 直接 `javac + d8 + aapt2 + apksigner` 打包 APK，版本默认 1.5.88 / 588 |
+| `tools/assemble-app.ps1` | 把 `app/src/fragments/` 37 个片段按文件名顺序拼成 `app/src/main/assets/app.js`；改片段后必须运行 |
+| `build.ps1`（仓库根） | 自带 JDK/Android build-tools 直接 `javac + d8 + aapt2 + apksigner` 打包 APK，版本默认 1.5.89 / 589 |
 | `tools/sync-version.mjs` | 唯一版本同步入口，对齐源码、`build.ps1` 与测试字面量；禁止手改版本号 |
 | `tools/dev-loop.ps1` | 同步版本 → 构建 → 测试 → 装机 → smoke 的开发循环 |
 | `tools/build-anchors.mjs` | 从估算锚点源生成 `app/src/main/assets/anchors.js` |

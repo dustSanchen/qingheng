@@ -284,7 +284,7 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const read = path => fs.readFileSync(path, 'utf8');
 
 const app = read('app/src/main/assets/app.js');
-const rest = read('app/src/fragments/70-rest.fragment.js') + read('app/src/fragments/80-ai-chat.fragment.js');
+const rest = read('app/src/fragments/70-rest.fragment.js') + (read('app/src/fragments/80-ai-chat.fragment.js') + read('app/src/fragments/84-ai-training-coach.fragment.js'));
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
 
 // --- client: one dedicated request -------------------------------------------------------------------
@@ -437,7 +437,7 @@ function grab(startMarker, endMarkers) {
 }
 // 2026-11-23 Phase 2：纯函数按名取（55 领域层 + 60 文案层），不再按相邻函数切标记。
 const chat60 = fs.readFileSync('app/src/fragments/60-training-copy.fragment.js', 'utf8').replace(/\r\n/g, '\n');
-const domain = fs.readFileSync('app/src/fragments/55-training-domain.fragment.js', 'utf8').replace(/\r\n/g, '\n');
+const domain = (fs.readFileSync('app/src/fragments/55-training-domain.fragment.js', 'utf8') + fs.readFileSync('app/src/fragments/56-training-plan.fragment.js', 'utf8')).replace(/\r\n/g, '\n');
 const targets = fs.readFileSync('app/src/fragments/92-targets.fragment.js', 'utf8').replace(/\r\n/g, '\n');
 const dietDomain = fs.readFileSync('app/src/fragments/42-diet-domain.fragment.js', 'utf8').replace(/\r\n/g, '\n');
 const pureSource = [
@@ -1061,7 +1061,7 @@ assert(fragDir.includes('81-ai-training-contract.fragment.js'), 'the extracted A
 assert(!fragDir.includes('72-chat-panels.fragment.js'), 'the old chat panels fragment is merged into 80-ai-chat');
 assert(app.includes("QH.define('chat'"), 'the chat module publishes a QH contract');
 assert(app.includes("QH.define('aiTraining'") && app.includes('parseStructuredReply: parseTrainingStructuredReply') && app.includes('saveLastAdvice: saveLastTrainingAdvice'), 'the extracted training contract publishes its explicit QH module');
-assert(fs.readFileSync('app/src/fragments/80-ai-chat.fragment.js', 'utf8').split(/\r?\n/).length <= 1500, 'the chat fragment drops below the 1500-line size ceiling');
+assert((fs.readFileSync('app/src/fragments/80-ai-chat.fragment.js', 'utf8') + fs.readFileSync('app/src/fragments/84-ai-training-coach.fragment.js', 'utf8')).split(/\r?\n/).length <= 1500, 'the chat fragment drops below the 1500-line size ceiling');
 assert(app.includes('claimAiChatStream("plan")') && app.includes("claimAiChatStream('chat')") && app.includes("claimAiChatStream('advice')"), 'one AI stream at a time is enforced at all three entry points');
 assert(app.includes('installAiChatModule();'), 'boot initialises the chat module once');
 console.log('PASS Brave removal, targeted chat delete, one-time consent, and push advice history.');
