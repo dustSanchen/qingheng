@@ -423,7 +423,7 @@ const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 const head = fs.readFileSync('app/src/fragments/00-head.fragment.js', 'utf8');
 const rich = fs.readFileSync('app/src/fragments/10-rich-answer.fragment.js', 'utf8');
 const content = fs.readFileSync('app/src/fragments/60-training-copy.fragment.js', 'utf8');
-const targets = fs.readFileSync('app/src/fragments/40-targets.fragment.js', 'utf8');
+const targets = fs.readFileSync('app/src/fragments/92-targets.fragment.js', 'utf8');
 const domain = fs.readFileSync('app/src/fragments/42-diet-domain.fragment.js', 'utf8');
 const ui = fs.readFileSync('app/src/fragments/45-diet-ui.fragment.js', 'utf8');
 
@@ -1105,7 +1105,11 @@ check('the database version was raised for the mirror', sync.includes('private s
 check('an upgrade creates the mirror without dropping data', /if \(oldVersion < 1\) onCreate\(db\);\s*else if \(oldVersion < 2\) createMirror\(db\);/.test(sync));
 check('the mirror keeps one row per record', sync.includes('PRIMARY KEY(collection, record_id)'));
 check('the mirror stores the whole record as payload', sync.includes('String payload = record.toString();') && sync.includes('values.put("payload", payload);'));
-check('the mirror rewrites inside one transaction', /db\.beginTransaction\(\);[\s\S]{0,2500}db\.setTransactionSuccessful\(\);/.test(sync));
+const txBegin = sync.indexOf('db.beginTransaction();');
+const txSuccess = sync.indexOf('db.setTransactionSuccessful();');
+const txEnd = sync.indexOf('db.endTransaction();');
+const metaInsert = sync.indexOf('db.insertWithOnConflict(MIRROR_META');
+check('the mirror rewrites inside one transaction', txBegin >= 0 && metaInsert > txBegin && txSuccess > metaInsert && txEnd > txSuccess);
 check('the mirror records when it last ran', sync.includes('"lastMirroredAt"') && sync.includes('public long lastMirroredAt()'));
 check('per-collection counts come from the mirror table', sync.includes('public org.json.JSONObject mirrorCounts()'));
 check('every write mirrors after the JSON save', /persist\(\); \} catch \(Exception e\) \{ state = previous; throw e; \}\s*mirrorToDatabase\(\);/.test(main));
@@ -1129,7 +1133,7 @@ check('entering a sub-page pushes history for the system back button', app.inclu
 check('restoring the tab ignores the sub-page', /function restoreTab\(\) \{\s*const fromHash = parseHash\(\)\.tab;/.test(app));
 check('hub summaries are refreshed from state', app.includes('function renderHub()') && app.includes('renderHub();'));
 check('the storage panel is driven by the new route', app.includes("api(remirror ? '/api/storage-remirror' : '/api/storage-status'"));
-check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.83'"));
+check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.84'"));
 check('the shown version matches the build script', (() => {
   const shown = /const APP_VERSION = '([0-9.]+)'/.exec(app);
   const built = /\$Version='([0-9.]+)'/.exec(fs.readFileSync('build.ps1', 'utf8'));
@@ -1696,7 +1700,7 @@ check('a legacy meal without items scales its top-level totals and oil', legacyC
 check('portion bounds still reject values outside 0.1 to 10', calc.buildPortionedMeal(sourceMeal, 0.05) === null && calc.buildPortionedMeal(sourceMeal, 11) === null);
 check('quick record and copy-to-day both use the shared portion helper', app.includes('const payload=buildPortionedMeal(source,factor,') && app.includes('const copy=buildPortionedMeal(source,1,'));
 
-const voice = fs.readFileSync('app/src/fragments/30-voice.fragment.js', 'utf8');
+const voice = fs.readFileSync('app/src/fragments/82-voice.fragment.js', 'utf8');
 check('voice insert notifies form listeners through an input event', voice.includes("input.dispatchEvent(new Event('input', {bubbles: true}));"));
 check('meal writes share one refresh path that emits DIET_SAVED after load', ui.includes('async function syncAfterMealSaved(savedDate)') && ui.includes('await loadState({quiet:true});') && ui.includes('QH.bus.emit(QH.EVENTS.DIET_SAVED, {date: savedDate});') && ui.includes('await syncAfterMealSaved(savedDate);'));
 check('new drafts restore effective oil instead of applying the current global level', ui.includes('const effectiveSnapshot = !!view.editingId || view.snapshotVersion === 2;') && ui.includes('snapshotVersion:2') && ui.includes('if (row.dataset.oilManaged !== \'1\') return;'));

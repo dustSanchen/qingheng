@@ -2664,3 +2664,85 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - 测试：suite-training 新增 `training-integrity`（真实函数 VM：exercisesFor 逐组/来源保留与深拷贝、照上次练逐组与 done 重置、取消勾选未动/已改两分支、减载写入与撤销恢复逐组）；suite-chat 新增偏好透传/流式估算偏好/聊天日期/流超时/上下文预览一致性 5 断言；suite-food 新增原生创建幂等门、草稿失效仍拒绝、编辑/收藏/补日期剔除幂等键、演示按 id 更新 6 断言；suite-infra 新增演示更新已估算餐食行为与适配器偏好/日期行为断言；suite-visual 新增结构回答无正文、时长字段不误判有氧、有氧零组仍为有氧、自调节组数不虚增 4 断言。全量 `test-all`：13 套件 / **2,763 PASS**；架构 53 checks / 6 warnings；binding-audit 3 存量；entry 8 PASS/1 WARN；aesthetic OK（无阻塞，存量 WARN）；git diff --check 通过；片段行数 00=1483、45=1211、55=1393、68=1499、80=1421、81=132，均 <1500；app.js 990,960 字节（UTF-8 落盘，assemble 报 866,593 字符）。
 - 构建与真机：`build.ps1` 产出 `dist/qingheng-1.5.83.apk` 818,397 B，SHA-256 `248D5A088E0CD86FA3E898E3233346B5DDF5DF107E522F036A3C36470CC0C056`；`adb install -r` 到 3cba2bdc 成功（lastUpdateTime 2026-12-16 22:36:05，versionName 1.5.83 / versionCode 583）；`node tools/device.mjs smoke` installed 1.5.83 / js errors none；应用进程 logcat 382 行无 ReferenceError/TypeError/Uncaught/AndroidRuntime。只读走查记录页、训练日志/周计划/概览、趋势训练容量表、我的首页，截图 build/qh-audit-records/trainlog1/trainlog2/trends/profile.png；走查时设备今日训练已是「未记录」（上一轮遗留的 7 条已不在今日，未由本轮任何写入路径删除），趋势页 12 组与概览一致，确认自调节组数虚高问题。
 - 边界：未改版本号（1.5.83 / 583），未改库结构/训练知识库/接口路径；只改片段 00/18/45/55/68/80/81、native-adapter.js、MainActivity.java 的 collections 幂等门与 contextPreview；新增测试仅在既有 4 个套件；未提交/未推送/未打 tag/未发布；`docs/design/48-gemini-project-review-brief-20261216.md` 保持未跟踪原样（SHA-256 34B157CF…64CC8B）。
+## 2026-12-18 首次运行预览：修复空态首启两处空值崩溃（版本仍 1.5.83，未提交）
+
+- 触发：用户让运行 VSCode 里打开的项目（`build.ps1 - health-android`）。`adb devices -l` 无在线设备，改用真实 `app/src/main/assets` 在 headless Chrome 以 390×844@3x 移动视口走浏览器演示模式；先跑 `preflight.mjs --fast` 通过。首次加载白屏停在「正在看今天的记录…」，捕获 `TypeError: Cannot read properties of null (reading 'some')`。
+- 根因1（首启/换天空 AI 清单）：`80-ai-chat.fragment.js` 的 `syncAiPlanControls()` 里 `aiPlanStore(activeDate)` 在当天没有 AI 计划时返回 `null`（不是 `[]`），随后顺延按钮分支直接 `plan.some(...)`。启动时 `installAiPlan() → renderAiPlan() → syncAiPlanControls()` 命中，整页渲染中断；已有 AI 计划的设备不会遇到，所以此前真机未暴露。修复：统一 `const planItems = Array.isArray(plan) ? plan : []`，`hasPlan`/`hasPendingAI`/`hasDoneAI` 都只读 `planItems`；数据存储格式与正常计划的顺延显隐不变。
+- 根因2（首屏本周概况）：修复1后页面又报「这一屏没能画出来：Cannot read properties of null (reading 'days')」。堆栈指向 `10-rich-answer.fragment.js` 的 `renderTodayPeek`：`planPrefs().days`，而 `planPrefs()` 在未保存 `qingheng.planPrefs` 时返回 `null`（首次安装、跳过引导、清数据后均如此）。`loadState()` 与 `refreshSettings()` 都会触发，错误条盖住首屏。修复：`(planPrefs() || {}).days`，无偏好时 `planDays=null`，本周概况照常画「本周训练 / 身体」空态。
+- 测试：`tests/suite-training.test.mjs` 新增 `empty-plan-boot` 块 3 条断言，用 `tests/lib/extract.mjs` 的 `functionSource` 抽真实函数在 Node VM 跑：`renderTodayPeek` 在 `planPrefs()===null` 时无异常且输出含「本周训练 / 还没练 / 还没有体重记录」；`syncAiPlanControls` 在 `aiPlanStore()===null` 时文案回到「AI 排今天」且顺延按钮隐藏；有待练 AI 计划时仍显示「重排今天」与顺延按钮。全量 `node tools/test-all.mjs`：13 套件 / **2,766 PASS** / 0 failed；架构 53 checks / 6 warnings；`app.js` 991,283 字节，由 `assemble-app.ps1` 从 32 片段生成。README/AGENTS 断言计数同步为 2,766。
+- 浏览器运行验证：修复后 `欢迎使用轻衡` 四步引导第一步正常呈现；浏览器演示的 `healthOnly()` 不持久化顶层 `onboardingDone`，预览脚本仅在 localStorage 写入演示档案身高让门禁放行（产品源码未动）。逐页点开 今天 / 记录 / 问答 / 趋势 / 我的，全部渲染成功且 console errors 0；截图在 `.tmp/run-preview/shots/01-welcome.png` 至 `06-profile.png`。未连接模型、未写入真实健康数据；截图顶部带「浏览器本地演示」标识，不等同真机 APK 验证。
+- 构建：`build.ps1` 成功，产出 `dist/qingheng-1.5.83.apk` 818,397 B，SHA-256 `DEB9DF0FDDFB8CF5F8F5691578E87826C6E77C5FE127F7EC55527521DCE2939C`（覆盖了同日 22:36 的旧 1.5.83 构建产物）；**未安装真机**（无在线设备），真机当前的旧 1.5.83 不含本次修复。
+- 边界：只改片段 10/80、重新生成的 app.js、suite-training 测试与 README/AGENTS 计数；未改版本号（1.5.83 / 583）、Java、API、样式、数据格式、知识库；未提交/未推送/未发布；`docs/design/48-gemini-project-review-brief-20261216.md` 仍未跟踪未动。
+
+## 2026-12-18 新增「轻衡电脑版」本机入口与演示持久化修复（版本仍 1.5.83，未提交）
+
+- 需求：用户说「我想在电脑上使用」。交付零依赖电脑本地版：新增 `tools/desktop-app.mjs` 与根目录 `轻衡电脑版.cmd`，Node 只读托管 `app/src/main/assets` 到 `http://127.0.0.1:17888/index.html`，优先用 Chrome（回退 Edge）的 `--app` 独立窗口 + 独立 `.browser-profile/`（本就在 .gitignore）打开；同一 profile 的 localStorage 充当本机数据库，记录只在本机、不发送外部请求、不新增 npm 依赖。端口固定 17888 以保持同源数据；`--no-open` 只起服务；`QINGHENG_DESKTOP_PORT` / `QINGHENG_DESKTOP_PROFILE` / `QINGHENG_BROWSER` 供隔离测试或换端口。返回 index.html 时仅注入 `window.__QINGHENG_DESKTOP__=true`，`00-head` 的连接状态徽标在非 APK 且带此标记时显示「电脑本地版」，普通浏览器预览仍显示「浏览器本地演示」。
+- 根因/修复1（电脑版真用起来的前提）：浏览器演示的 `healthOnly()` 白名单漏了顶层 `onboardingDone`，且 demo 的 `/api/profile` 把 `onboardingDone` 当普通字段塞进 `state.profile`；导致点「跳过引导」或走完向导后 `api('/api/profile',{onboardingDone:true})` 落盘丢失，`loadState()` 重新把欢迎页顶出来。修 `native-adapter.js`：`healthOnly` 保留 boolean `onboardingDone`；`/api/profile` 像原生 MainActivity 一样把 boolean `onboardingDone` 写到 state 顶层、其余字段照旧合并进 profile。原生 APK 路径未改。
+- 附带修复：电脑版 E2E 写入一条 70.5 kg 实测后，今天页 peek 显示「70.5 kg」却配文「还没有体重记录」。根因 `10-rich-answer` 的 `renderTodayPeek` 用 `bodySub || '还没有体重记录'`，而单条实测且无目标区间/七日差值时 `bodySub` 为空。改为有当前体重但无对比时显示「已记录体重」，无记录仍显示「还没有体重记录」。
+- 测试：`suite-training` 的 `empty-plan-boot` 新增 1 条「单条实测体重不再显示还没有体重记录」（现共 4 条）；`suite-chat` 的 `advice-targets` 追加 4 条原生 assert：demo `/api/profile` 保存 onboardingDone 到顶层、不复制进 profile、普通档案字段仍合并、重建 environment 后 `/api/state` 能读回 true。全量 `test-all`：13 套件 / **2,767 PASS** / 0 failed；架构 53 checks / 6 warnings；`app.js` 991,533 字节（32 片段重新生成）。README 增加「在电脑上使用（电脑本地版）」、测试计数 2,767，AGENTS/tools README 同步；README 明示电脑版暂不支持 AI 问答与拍照识读、提醒推送、Health Connect、手机自动同步，手机记录需导出后导入。
+- 电脑版 E2E（真实 `desktop-app.mjs` 进程 + headless Chrome 独立持久 profile，测试端口 17899、`.tmp` 测试数据隔离）：ping 通过；index 注入标记 true；首次加载 onboarding 显示、徽标「电脑本地版」、native=false、错误条隐藏；点 `#ob-skip` 后 onboarding 隐藏、`/api/state.onboardingDone===true`、profile 无 onboardingDone、无错误；再写档案 height=175 与 70.5 kg 实测，reload 后仍在且 peek 显示「身体 70.5 kg 已记录体重」；**完全关闭 Chrome 再用同一 user-data-dir 启动**，onboarding 仍隐藏、onboardingDone=true、height=175、measurements=1/weight=70.5、徽标仍「电脑本地版」、错误条隐藏、console errors=[]；切到记录页正常。截图 `.tmp/run-preview/shots/desktop-01-welcome.png`、`desktop-02-today.png`。
+- 本机落地：创建桌面快捷方式 `C:\Users\admin\Desktop\轻衡.lnk` → `D:\AI\health-android\轻衡电脑版.cmd`（工作目录仓库根、最小化），已启动真实窗口：Chrome 主窗口标题「轻衡 · 每一天，轻一点」，`127.0.0.1:17888` 由 node 进程监听，数据目录 `.browser-profile/` 新建。未向生产 profile 写入任何测试健康记录（E2E 用 `.tmp` 独立 profile）；首次打开仍需用户自己走引导。
+- 构建：`build.ps1` 成功，`dist/qingheng-1.5.83.apk` 818,397 B，SHA-256 `82F2320FDC3A4F3114B9127C9A66F997525AA57FEAB21717FFCE9EC477DED100`；APK 含 native-adapter 的演示持久化修复、00-head/10-rich 改动与重新生成的 app.js；仍未装真机，真机旧 1.5.83 不含本次及上一轮修复。
+- 边界：版本未改（1.5.83 / 583）、未新增依赖/未改原生 Java/API 路径/数据格式；电脑版目前是离线核心功能（记录、本地估算、趋势、本地规则建议、导出/导入），不提供 AI/照片识读/推送/Health Connect/手机同步；工作区仍未提交、未推送、未发 Release。
+
+
+## 2026-12-19 真机修复“历史数据与已保存 API Key 读取不到”（版本仍 1.5.83，未提交）
+
+- 现象：3cba2bdc 已装构建（lastUpdateTime 2026-12-16 22:36:05，version 1.5.83）启动后停在「正在看今天的记录…」骨架屏，今日能量/记录均空，设置未加载所以看不到已保存 API Key；查询首装时间仍为 2026-10-10 23:57:33，数据未被卸载清除。
+- 根因：旧安装包缺少 2026-12-18 工作区已有的两处空值防护：`80-ai-chat.syncAiPlanControls` 在当天无 AI 清单（aiPlanStore 返回 null）时直接 `plan.some` 抛错，阻断首屏 render；`10-rich-answer.renderTodayPeek` 在未保存训练偏好（planPrefs() 返回 null）时直接 `.days` 抛错。表现为启动停在骨架，不是状态丢失；settings 同样没机会填充，故 API Key 看似丢失。当前工作区源码已有 `planItems = Array.isArray(plan) ? plan : []` 与 `(planPrefs() || {}).days` 修复，并新增 suite-training `empty-plan-boot` 回归（renderTodayPeek/syncAiPlanControls 空值不抛错，pending 清单仍显示顺延）。
+- 修复动作：未清数据、未卸载、未改 version/Java/API/库；用当前工作区源码重新 `build.ps1` → `adb install -r dist\qingheng-1.5.83.apk`（增量覆盖，保留 data 与 Keystore），新包 818,397 B，SHA-256 `4B7AF2EEEBFCE3F58D28F796B2B6191F661039D674CDB286994CEF1E1608E551`，lastUpdateTime 2026-12-19 09:45:20，device smoke `installed 1.5.83 / js errors none`。
+- 真机恢复证据：重开 App 不再卡骨架；今日页恢复历史体测 63.7 kg / 体脂 18.4%、本周训练 1/4 次 / 容量 1,810 kg、身体档案（166cm/24岁/薄肌/每周4练/目标热量区间）；「我的」页显示「DeepSeek · 已配置（含图片）」，确认原 Android Keystore 密钥仍在并已重新读出。今日（12-19）餐食 0 条是当天未记录，不是历史丢失；未写入/修改任何健康记录。截图 build/qh-data2.png（修复前卡骨架）、build/qh-datafixed-today.png（恢复历史体测/训练统计）、build/qh-datafixed-profile.png（AI 已配置）。
+- 测试：当前工作区 `node tools/test-all.mjs` 13 套件 / 2,767 PASS 全绿；源码/测试/文档改动仍为此前工作区未提交状态（含电脑版本机入口等），本轮仅构建安装验证，无新增源码改动。
+
+
+## 2026-12-19 审查修复落地（版本仍 1.5.83 / 583，未提交、未装机）
+
+- **测试去外路径耦合 & 增补真实 VM 行为测试**：
+  - `tests/suite-infra.test.mjs` 移除对仓库外绝对路径 `D:/AI/codex/qingheng-1.0.16-progress-20261017.md` 的硬依赖，改用仓内 `AGENTS.md` / `bridge/*` 校验（本机旧文档存在时仍顺带核对）。
+  - `tests/suite-training.test.mjs` 新增 `ai-training-contract-vm` 行为测试：在真实 VM 中加载 `05-core-runtime` + `81-ai-training-contract`，验证标记 JSON / 仅 JSON 无正文不泄标记 / 畸形 JSON 回退文本解析 / 力量带 `durationMin` 不误判有氧 / 越界夹取 / 去重上限 12 项 / 自重去负重 / HTML XSS 转义 / 本机存取 round-trip。
+  - `tests/suite-food.test.mjs` 把易碎的 `{0,2500}` 字符距离正则改为结构顺序校验（`beginTransaction` → `MIRROR_META` → `setTransactionSuccessful` → `endTransaction`）。
+  - `tests/suite-infra.test.mjs` 新增 `review-fixes-guard`，回归保护以下全部修复。
+- **原生 Bug 与导入合并修复**：
+  - `SyncDatabase.java` 修复 `queryRecent()` 列名错误（`startTime`/`endTime` → `start_time`/`end_time`），并把 `mirror_meta`（`lastMirroredAt`）写入移入 `mirrorAll()` 事务内。
+  - `MainActivity.java` `/api/import` 将 `prefs` 由整包覆盖改为按字段合并（`null` 删除该键），避免导入旧备份冲掉本机新增偏好。
+- **WebView CSP 与 Health Connect Android 14+ 合规**：
+  - `app/src/main/assets/index.html` 新增严格 `<meta http-equiv="Content-Security-Policy">`（`script-src 'self'` 无 `'unsafe-inline'`/`'unsafe-eval'`，`object-src 'none'`，`base-uri 'none'`，`form-action 'self'`）。
+  - `tools/desktop-app.mjs` 配合 CSP 改为提供外链虚拟脚本 `/__qingheng_desktop.js` 并注入 `<script src="/__qingheng_desktop.js"></script>`，不再注入内联 `<script>`。
+  - `AndroidManifest.xml` 新增受 `android.permission.START_VIEW_PERMISSION_USAGE` 保护的 `ViewPermissionUsageActivity` 别名（`VIEW_PERMISSION_USAGE` + `HEALTH_PERMISSIONS`）；`MainActivity.maybeShowHealthRationale()` 同步兼容旧版与 Android 14+ 两种 intent。
+- **仓库卫生**：将 `app/src/fragments/`（15 个）与 `tests/`（1 个）共 16 个未入库 `.bak-r*` 残留文件归档至 `backups/bak-archive-20261219/`（未删数据，可回滚）。
+- **验证**：`node tools/test-all.mjs` 13 run / 0 failed / 0 timeout；`node tools/verify-training-library.mjs` PASS；`build.ps1` 构建成功，`dist/qingheng-1.5.83.apk` 818,397 B，SHA-256 `2A5CAA4A9D9C495486B618A527BA9BB6227E11A199F1CA62B83A15A7A607DF89`；未自动装真机、未提交、未推远端。
+
+
+## 2026-12-19 方案内核第一步落地（动作替代链 + 关节约束 + 中周期/减载 + RIR 感知双进阶，版本仍 1.5.83 / 583）
+
+- **训练库闭环图谱（`app/src/main/assets/training-principles.js` v2026-12-19.1，schema 2）**：
+  - `exerciseCatalog` 由 17 个扩至 33 个规范动作，全部补齐 `jointStress`（`shoulder/elbow/wrist/lower-back/knee/hip`）与闭环 `substitutes` 替代链（每个替代名均在 `exerciseCatalog` 内可解析且不自引用）；新增 `jointStressTags` 与 `mesocycleDefaults`（`cycleWeeks: 5, overloadWeeks: 2, deloadVolumeScale: 0.65, deloadWeightScale: 0.9, tooMuchStreakForDeload: 2`）。
+  - `tools/verify-training-library.mjs` 新增对 `jointStress` 枚举、`substitutes` 闭环引用与 `mesocycleDefaults` 边界的强校验。
+- **领域引擎升级（`app/src/fragments/55-training-domain.fragment.js` + `60-training-copy.fragment.js`）**：
+  - 新增 `exerciseCatalogMeta(name)` 与 `substituteForMove(name, opts)`；`generateWeekPlan` 解析 `request` 中的关节不适/避让短语（`stressedJoints`），遇器械不匹配或关节高压力动作时确定性从闭环替代链补位，并剔除高压力动作（保底不排空当天）；顺手修复 `BODY_PART_RULES`/`PLAN_PART_PATTERNS` 漏掉 `俯卧撑` 导致周容量误记为 `other` 的存量问题。
+  - 新增 `computeMesocycleState(habits, refDate, acwrFlag)`（纯本地、无 Readiness 总分）：综合连续训练周数、近期连续 `tooMuch` 体感与 `acwrFlag`，输出 `build/overload/deload` 阶段与 `deloadReason`（`acwr`/`fatigue`/`cycle`）；`60-training-copy` 两处 `generateWeekPlan` 调用接入 `mesocycle` 参数。
+  - `progressiveWeightKg` 与 `generateWeekPlan` 历史推进支持可选 `rir`：明确 `rir <= 0`（零余量力竭）时保守持平不猛加档；未填 `rir` 完全保持原有双进阶行为。
+  - `generateWeekPlan` 内部对新增辅助函数保持 `typeof ... === 'function'` 守卫，兼容旧 VM 单独提取函数体执行。
+- **黄金场景 VM 测试（`tests/suite-training.test.mjs` + `suite-visual-refresh.test.mjs`）**：
+  - 新增 `golden-plan-scenarios-vm`：在真实 VM 中执行 `training-principles.js` + `55-training-domain.fragment.js`，覆盖替代链（哑铃/避肩/护腰/自重护膝/全阻塞返回 null）、训练要求关节解析与避让、中周期阶段与减载触发（build/overload/cycle/fatigue/acwr）、疲劳减载降容量降重、RIR 0 保守持平 vs RIR 3/缺省进阶，以及 4 套多分化/多器械/偏好/周容量黄金场景。
+  - `suite-training.test.mjs` 放宽 `renderWeekPlan` 调用片段读取窗口（700→900）；`suite-visual-refresh.test.mjs` 将写死的 `2026-12-16` 版本/日期改为格式断言。
+- **验证**：`assemble-app.ps1` OK（873,832 B）；`node tools/verify-training-library.mjs` PASS（version `2026-12-19.1`, schema 2, 18 sources, 105 rules, 6 templates, 33 catalog actions）；`node tools/test-all.mjs` **13 run / 0 failed / 0 timeout / 8.2s**（architecture 53 checks, 6 warnings）；`build.ps1` 成功，`dist/qingheng-1.5.83.apk` 822,493 B（SHA-256 `109C64794D4F53F5DAD9D645B3E55804525637EFC2F111A3650CD34BDD471C17`）。未自动装机、未提交、未推远端。
+
+
+## 2026-12-19 阶段 1：止血与清噪（棘轮基线 + check-docs + 文档校准 + 5 片段编号归位 + 双水位，版本仍 1.5.83 / 583）
+
+- **审美棘轮基线**：`tools/aesthetic-audit.mjs` 固化只减不增基线（`outsideHex <= 86`、`shadowCard <= 4`、`fontSizes <= 23`、`accentDecls <= 11`），超基线即 `FAIL (exit 1)`。
+- **文档口径自动体检**：新增 `tools/check-docs.mjs` 并接入 `tools/preflight.mjs`（校验版本、fragment 数、测试套件数、训练库版本/规则/来源/动作目录数、无过时 Health Connect 口径）。同步更新 `README.md` 与 `AGENTS.md` 至 `v2026-12-19.1` / `33 动作目录`，移除 `AGENTS.md` 中已被 1.5.08 恢复推翻的「删除 Health Connect」旧口径。
+- **存量 5 个越界片段编号归位**：`20-permissions-backup → 72-permissions-backup`、`30-voice → 82-voice`、`40-targets → 92-targets`、`50-onboarding → 22-onboarding`、`55-usage → 93-usage`（仅保留 `99-boot.fragment.js` 为收尾 IIFE 例外）；同步更新 8 个测试套件引用与 2 处片段注释（沙盒内无法写 `.git/index.lock`，以文件移动完成，提交时由用户 `git add -A` 自动识别 rename）。
+- **单片段双水位**：`tools/check-architecture.mjs` 新增软水位 `1000` 行 WARN（硬水位 `1500` 行不变），明确列出 6 个超软水位待拆片段；`tests/suite-architecture.test.mjs` 更新 `legacyWarnings.length === 1`。
+- **验证**：`assemble-app.ps1` OK（873,832 B，字节一致）；`node tools/check-architecture.mjs` **54 checks, 2 warnings**（1 处 `99-boot` 例外 + 1 处软水位清单）；`node tools/check-docs.mjs` **12/12 PASS**；`node tools/aesthetic-audit.mjs` **OK（无阻塞项）**；`node tools/test-all.mjs` **13 run / 0 failed / 0 timeout / 8.3s**。未提交、未推远端。
+
+
+## 2026-12-19 审阅 Antigravity 未提交改动并发布 1.5.84 / 584
+
+- 审阅范围：工作区自 09:45 后累积的全部改动（此前电脑版本机入口/空值启动修复 + Antigravity 阶段1、方案内核第一步与阶段2探查）。训练库 v2026-12-19.1 的 33 动作/关节标签/替代链/中周期默认值与 verify-training-library 校验通过；5 个片段编号归位经字节级比对为纯复制移动（内容逐字节一致）；CSP、MainActivity 导入预配合并、SyncDatabase 列名/事务修复与 check-docs/棘轮/双水位审阅通过。
+- **审阅发现并修复 1（运行时阻断，P0）**：片段编号归位把原 `20-permissions-backup` 的 `QUICK_MEAL_TYPES` 迁到 `72-permissions-backup`，但 `45-diet-ui` 顶层 `installQuickRecordControls()` 在 45 加载时就使用该 const，早于 72 执行，导致 TDZ `Uncaught ReferenceError: Cannot access 'QUICK_MEAL_TYPES' before initialization`，真机启动卡骨架（仅问答路由偶然可看、切今天失败）。用临时 WebView 调试构建 + CDP 捕获真实异常后，将常量定义移回 `45-diet-ui` 安装函数之前、72 继续引用同一 IIFE；临时调试开关已还原为 `setWebContentsDebuggingEnabled(false)`。suite-architecture 新增回归：常量只在45、app.js 中定义早于 `installQuickRecordControls()`。修复后在真机 WebView 逐个切换 today/records/chat/trends/profile，无任何 runtime exception，`#render-error` 隐藏。
+- **审阅发现并修复 2（训练逻辑）**：`progressiveWeightKg` 的 RIR=0 防护原写成 `rir<=0 && reps<12`，与注释/规划「明确 RIR 0 保守持平」不一致，12 次会静默加档；改为任何 `rir<=0` 都持平、缺省 RIR 保持旧双进阶。`computeMesocycleState` 原先 `consecutiveWeeks>=cycleWeeks` 永久判减载，第5周后每周都减载；改为按 `activeWeek=((consecutiveWeeks-1)%cycleWeeks)+1`，第5/10周减载，第6周回到积蓄期。suite-training 新增4条 VM 行为断言（第6周build、第10周deload、12次RIR0持平、12次无RIR进阶）。说明：RIR 感知进阶当前只在历史行带 rir 时生效，手机 UI 尚未采集逐动作实际 RIR（现有只存整体 effort），后续若要真用需补采集与传入。
+- **审阅发现并修复 3（陈旧发布校验）**：`tests/verify-web-apk.mjs` 仍要求已按预览降噪契约移除的 `estimate-photo-time`，导致 `dev-loop` 打包校验失败；更新为要求 `estimate-date`+`estimate-meal-type` 且不存在 `estimate-photo-time`，使发布链路校验与 suite-visual-refresh 的现行契约一致。
+- 版本/文档：`tools/sync-version.mjs` 同步源码/build.ps1/suite-food 到 **1.5.84 / 584**；README 徽章/当前版本、AGENTS 测试数、tools/README 同步；README 补充训练计划关节避让/替代链与4–6周中周期自动减载的用户可感知说明；APK 徽章803 KB。全量 **13套件 / 2,813 PASS**；架构 54 checks / 2 warnings（仅99-boot例外+软水位清单）；审美棘轮 OK（存量WARN）；文档口径12项 PASS；verify-training-library PASS；verify-web-apk PACKAGED CHECK PASSED；git diff --check通过；真机 smoke installed 1.5.84 / js errors none。
+- 发布：最终生产构建 `dist/qingheng-1.5.84.apk` 822,493 B，SHA-256 `20F357DD92CC8987D9BC2139B47F9E4AC921573D8465504BC886F2136CAEC890`；`adb install -r` 到 3cba2bdc 成功，lastUpdateTime 2026-12-19 10:39:16，versionName 1.5.84 / versionCode 584（覆盖升级保留数据与 Keystore）。真机重启后今天页恢复历史体测63.7 kg/18.4%、本周训练1/4次、容量1,810kg，我的页 DeepSeek·已配置（含图片）；截图 build/final-1.5.84-today.png、build/final-1.5.84-profile.png。只本地提交，不推送/不发布Release。

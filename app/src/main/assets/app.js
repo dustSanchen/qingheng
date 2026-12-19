@@ -717,9 +717,9 @@
     const demo = loaded && !window.QinghengAdapter.hasNative();
     node.classList.toggle('offline', offline);
     // 常驻的「已保存到手机」没信息量（数据本来就在本机），刚好还会被误读成已备份到云。
-    // 只在「还没加载完」与「浏览器演示」这两种真需要说明的情况下才显示。
+    // 只在「还没加载完」与「非 APK 本地模式」这两种真需要说明的情况下才显示。
     node.hidden = !offline && !demo;
-    node.textContent = offline ? (loadFailed ? '本地记录加载失败：点上方的「重新加载」再试' : '正在加载本地记录') : demo ? '浏览器本地演示' : '';
+    node.textContent = offline ? (loadFailed ? '本地记录加载失败：点上方的「重新加载」再试' : '正在加载本地记录') : demo ? (window.__QINGHENG_DESKTOP__ ? '电脑本地版' : '浏览器本地演示') : '';
   }
   function populate(form, values) {for (const [key, value] of Object.entries(values || {})) {const control = form.elements.namedItem(key); if (!control || control.type === 'password' || control.type === 'checkbox') continue; control.value = value ?? '';}}
   let selectedProvider = 'deepseek';
@@ -2341,7 +2341,8 @@ function applyTrainingVisibility() {
       return {volume, sessions};
     };
     const thisWeek = windowOf(0), lastWeek = windowOf(-7);
-    const planDays = number(typeof planPrefs === 'function' ? planPrefs().days : null);
+    // 未保存训练偏好时 planPrefs() 返回 null；首屏「本周概况」照常渲染，只是没有计划天数。
+    const planDays = number(typeof planPrefs === 'function' ? (planPrefs() || {}).days : null);
     const volumeDelta = lastWeek.volume > 0 && thisWeek.volume > 0
       ? Math.round((thisWeek.volume - lastWeek.volume) / lastWeek.volume * 100) : null;
 
@@ -2375,7 +2376,8 @@ function applyTrainingVisibility() {
         sub: thisWeek.sessions ? `容量 ${fmt(thisWeek.volume, 0)} kg${volumeDelta === null ? '' : ` · 较上周 ${volumeDelta >= 0 ? '+' : '−'}${Math.abs(volumeDelta)}%`}` : '先记一节',
         progress: planDays ? Math.min(1, thisWeek.sessions / planDays) : null, focus: 'training-form'},
       {label: '身体', value: currentWeight !== null ? `${fmt(currentWeight, 1)} kg` : '—',
-        sub: bodySub || '还没有体重记录', progress: null, focus: 'measurement-weight'}
+        // 只有一条实测体重、尚无目标区间或七日对比时，bodySub 为空；不能反过来写成「还没有体重记录」。
+        sub: bodySub || (currentWeight !== null ? '已记录体重' : '还没有体重记录'), progress: null, focus: 'measurement-weight'}
     ];
     box.innerHTML = cards.map(card =>
       `<button type="button" class="peek-card" data-go="records" data-focus="${card.focus}" role="listitem">`
@@ -3378,218 +3380,517 @@ function applyTrainingVisibility() {
   }
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
-  // ---- The things that decide whether reminders and watch data actually work ----------------
-  const PERMISSION_ITEMS = [
-    {key: 'notifications', label: '通知权限', why: '没有它，到点的提醒不会出现。', action: '申请通知权限', required: true},
-    {key: 'exactAlarm', label: '精确闹钟', why: '系统默认可把提醒推迟最多 1 小时；允许后按点送达。', action: '去系统允许', required: true},
-    {key: 'battery', label: '后台限制', why: '系统读不到这个开关；点右侧去省电策略里选「无限制」即可。', action: '去设置', required: false},
-    {key: 'health', label: '健康数据', why: '读取睡眠、步数、运动、热量与距离；不授权只影响手表数据。', action: '打开授权页', required: false}
-  ];
-  let permissionState = {notifications: null, exactAlarm: null, health: null, healthReason: ''};
-  /** Reads all four states from the routes that already own them; a failure stays "unknown". */
-  async function readPermissionState() {
-    const next = {notifications: null, exactAlarm: null, health: null, healthReason: ''};
-    // Each check is capped: a native route that stops answering must not freeze the checklist.
-    try {const s = await withTimeout(api('/api/notification-permission'), 3000, 'perm.notifications'); next.notifications = s?.granted === true;} catch {}
-    try {
-      const p = await withTimeout(api('/api/push'), 3000, 'perm.push');
-      next.exactAlarm = p?.canScheduleExact === true;
-      next.battery = p?.batteryExempt === true;
-      next.powerSaveMode = typeof p?.powerSaveMode === 'boolean' ? p.powerSaveMode : null;
-      next.backgroundRestricted = typeof p?.backgroundRestricted === 'boolean' ? p.backgroundRestricted : null;
-    } catch {}
-    try {const h = await withTimeout(api('/api/health-connect/status'), 3000, 'perm.health'); next.health = h?.permissionsGranted === true; next.healthReason = h?.reason || '';} catch {}
-    permissionState = next;
-    console.info('[perm] checklist ready', JSON.stringify(next));
-    return next;
+  const onboarding = {step: 1, total: 4, done: false, result: null, saving: false};
+  function onboardingStep(step) {
+    const started = (window.performance && performance.now ? performance.now() : Date.now());
+    onboarding.step = Math.min(onboarding.total, Math.max(1, step));
+    $$('.onboarding-step').forEach(node => {node.hidden = Number(node.dataset.step) !== onboarding.step;});
+    $$('#onboarding-dots .step-dot').forEach(dot => dot.classList.toggle('done', Number(dot.dataset.step) <= onboarding.step));
+    $('#ob-back').hidden = onboarding.step === 1;
+    $('#ob-next').hidden = onboarding.step === onboarding.total;
+    $('#ob-finish').hidden = onboarding.step !== onboarding.total;
+    const spent = ((window.performance && performance.now ? performance.now() : Date.now()) - started);
+    (window.__perfLog = window.__perfLog || []).push({label: 'onboardingStep', step: onboarding.step, ms: Math.round(spent)});
+    console.info('[ob] step', onboarding.step, 'in', Math.round(spent), 'ms');
   }
-  /**
-   * 只认明确可读的信号：通知、精确闹钟、健康数据。后台限制在 MIUI 上读不到，不做状态判定，
-   * 只给一行引导 + 「去设置」，用户点开确认一次即可。
-   */
-  function permissionOk(item) {
-    return item.key === 'battery' ? false : permissionState[item.key] === true;
+  function showOnboarding(show) {
+    const node = $('#onboarding');
+    if (!node) return;
+    node.hidden = !show;
+    document.body.style.overflow = show ? 'hidden' : '';
+    if (show) onboardingStep(1);
   }
-  function permissionRow(item, granted) {
-    // 后台限制：不判状态、不打标签、永远给按钮，只做引导。
-    if (item.key === 'battery') {
-      return `<div class="check-row" role="listitem" data-check="battery"><div class="row-body">`
-        + `<div class="row-head"><strong>${esc(item.label)}</strong></div>`
-        + `<div class="row-meta"><span>${esc(item.why)}</span></div>`
-        + `</div><div class="row-side"><button type="button" class="button subtle" data-check-fix="battery">${esc(item.action)}</button></div></div>`;
-    }
-    const state = granted === null ? 'unknown' : granted ? 'ok' : 'todo';
-    const tag = granted === null ? '状态未知' : granted ? '已开启' : item.required ? '未开启' : '未授权';
-    return `<div class="check-row ${state}" role="listitem" data-check="${item.key}"><div class="row-body">`
-      + `<div class="row-head"><strong>${esc(item.label)}</strong><span class="row-tag ${state === 'ok' ? '' : 'subtle-tag'}">${esc(tag)}</span></div>`
-      + (item.key === 'notifications' && granted === false
-        ? `<div class="permission-denied">${empty('通知权限没有打开', '到系统设置 → 应用 → 轻衡 → 通知开启；否则到点提醒不会出现。', 'denied')}</div>`
-        : `<div class="row-meta"><span>${esc(item.why)}</span></div>`)
-      + (item.key === 'health' && !granted && permissionState.healthReason ? `<div class="row-meta"><span>${esc(permissionState.healthReason)}</span></div>` : '')
-      + `</div><div class="row-side">${granted === true ? '' : `<button type="button" class="button subtle" data-check-fix="${item.key}">${esc(item.action)}</button>`}</div></div>`;
+  function obValues() {
+    const g = name => {const checked = document.querySelector(`#ob-goals input[name=${name}]:checked`); return checked ? checked.value : '';};
+    return {
+      sex: $('#ob-sex').value,
+      height: number($('#ob-height').value),
+      weight: number($('#ob-weight').value),
+      age: number($('#ob-age').value),
+      goal: g('goal'),
+      training: plannedSessions()
+    };
   }
-  function renderPermissionChecklist() {
-    const html = PERMISSION_ITEMS.map(item => permissionRow(item, permissionOk(item))).join('');
-    for (const id of ['#ob-checks', '#data-checks']) {
-      const node = $(id);
-      if (node) node.innerHTML = html;
-    }
-    const required = PERMISSION_ITEMS.filter(item => item.required);
-    const readyRequired = required.filter(item => permissionOk(item)).length;
-    const tag = $('#perm-check-tag');
-    if (tag) tag.textContent = readyRequired === required.length ? '提醒已就绪' : `${readyRequired}/${required.length} 项就绪`;
-    // 开屏页仍需要一行状态说明；数据页不再放说明文字（用户要求删掉「已检查 …」）。
-    const note = $('#ob-check-note');
-    if (note) note.textContent = readyRequired === required.length
-      ? '提醒已就绪；健康数据未授权只影响手表数据。'
-      : `还差 ${required.length - readyRequired} 项必需权限。`;
+  function paintGoalHints() {
+    const form = $('#profile-form');
+    const goal = form ? form.elements.goal.value : '';
+    const profileHint = $('#profile-goal-hint');
+    if (profileHint) profileHint.textContent = GOAL_HINTS[goal] || '选择一个饮食目标后，这里会说明热量与蛋白口径。';
+    const checked = document.querySelector('#ob-goals input[name=goal]:checked');
+    const obHint = $('#ob-goal-hint');
+    if (obHint) obHint.textContent = checked ? (GOAL_HINTS[checked.value] || '') : '五个目标的缺口、蛋白带与节奏都不一样；选一个再测算。';
   }
-  /** 刷新后的一句话结论，按钮按下必须看得见变化。 */
-  function permissionSummary() {
-    const required = PERMISSION_ITEMS.filter(item => item.required);
-    const ready = required.filter(item => permissionOk(item)).length;
-    let text = `已刷新：${ready}/${required.length} 项必需权限就绪`;
-    const missing = required.filter(item => !permissionOk(item)).map(item => item.label);
-    if (missing.length) text += '；还差' + missing.join('、');
-    return text;
-  }
-  async function refreshPermissionChecklist() {
-    await readPermissionState();
-    renderPermissionChecklist();
-    return permissionState;
-  }
-  /** Starts the one system screen that decides whether a reminder can arrive on time. */
-  async function openReliabilitySetting(what) {
-    try {
-      await api('/api/push-fix', {what});
-      notice('已打开系统设置；允许后返回应用，状态会自动刷新。');
-      return true;
-    } catch (error) {
-      notice(error.message || '这台设备没有这个设置页，请到系统设置 → 应用 → 轻衡 手动开启。', true);
-      return false;
-    }
-  }
-  async function fixPermission(key) {
-    const item = PERMISSION_ITEMS.find(entry => entry.key === key);
-    if (key === 'notifications') {
-      const granted = await ensureNotificationPermission();
-      notice(granted ? '通知权限已开启。' : '仍未获得通知权限：请到系统设置 → 应用 → 轻衡 → 通知开启。', !granted);
-    } else if (key === 'exactAlarm' || key === 'battery') {
-      await openReliabilitySetting(key === 'battery' ? 'battery' : 'exact');
-    } else if (key === 'health') {
-      const bridge = window.QinghengNative;
-      if (bridge && typeof bridge.requestHealthConnectPermissions === 'function') {
-        notice('请在 Health Connect 中允许这五项读取；返回应用后会自动继续。');
-        try {bridge.requestHealthConnectPermissions();} catch {notice('无法发起健康数据授权请求。', true);}
-        await waitHealthResult(180000).catch(() => null);
-      } else notice('健康数据授权需要已安装的 APK。', true);
-    } else return;
-    await refreshPermissionChecklist().catch(() => {});
-    if (item) notice(`${item.label}：${permissionState[key] === true ? '已开启' : '仍未开启'}`, permissionState[key] !== true);
-  }
-
-  // ---- Backup reminder: JSON is the only authoritative store, so an uninstall loses everything ---
-  let backupState = null;
-  /** Records that an export just happened, then refreshes the panel. */
-  async function markBackedUp() {
-    try {
-      const info = await api('/api/backup', {records: number(backupState?.records) ?? 0});
-      backupState = info;
-      renderBackupStatus();
-    } catch { /* A failed bookkeeping write must not fail the export the user already got. */ }
-  }
-  function renderBackupStatus() {
-    const tag = $('#backup-tag'), status = $('#backup-status'), info = backupState || {};
-    if (tag) tag.textContent = info.due ? '建议备份' : '已备份';
-    if (status) {
-      const when = info.at ? new Date(info.at).toLocaleString('zh-CN') : '从未';
-      status.innerHTML = `<span>上次导出：<b>${esc(when)}</b></span><span>当前记录：<b>${fmt(info.records, 0)}</b> 条</span>`
-        + (info.reason ? `<span class="warn-text">${esc(info.reason)}</span>` : '');
-    }
-  }
-  async function refreshBackupStatus() {
-    const tag = $('#backup-tag'), status = $('#backup-status');
-    try {
-      backupState = await api('/api/backup');
-    } catch (error) {
-      if (tag) tag.textContent = '读取失败';
-      if (status) status.textContent = error.message;
+  function obSyncTargets() {
+    const values = obValues();
+    paintGoalHints();
+    const node = $('#ob-result');
+    // 不预选目标：没有明确选择前，这里只提示，不偷偷按某个默认目标测算。
+    if (!document.querySelector('#ob-goals input[name=goal]:checked')) {
+      onboarding.result = null;
+      node.className = 'target-status empty';
+      node.textContent = '选择一个饮食目标后，这里会按你的口径给出测算结果。';
       return null;
     }
-    const info = backupState || {};
-    if (tag) tag.textContent = info.due ? '建议备份' : '已备份';
-    if (status) {
-      const when = info.at ? new Date(info.at).toLocaleString('zh-CN') : '从未';
-      status.innerHTML = `<span>上次导出：<b>${esc(when)}</b></span><span>当前记录：<b>${fmt(info.records, 0)}</b> 条</span>`
-        + (info.reason ? `<span class="warn-text">${esc(info.reason)}</span>` : '');
+    const result = computeTargets(targetInputFrom(values));
+    onboarding.result = result;
+    if (result.incomplete) {
+      node.className = 'target-status empty';
+      node.textContent = result.lines.join('\n');
+      return result;
     }
-    return info;
+    node.className = 'target-status';
+    node.textContent = ['按「' + (GOAL_LABEL[result.goal] || '') + '」与你的口径测算：'].concat(result.lines)
+      .concat(result.warnings.map(text => '⚠ ' + text)).join('\n');
+    return result;
   }
-  function maybeRemindBackup(info) {
-    if (!info?.due) return;
-    const key = `qingheng.backup-reminded.${localDate()}`;
-    try {if (localStorage.getItem(key) === '1') return; localStorage.setItem(key, '1');} catch {}
-    notice(`建议现在导出一次备份：${info.reason}。文件在手机本地，卸载应用会一起删除。`, true, {label: '去导出', run: () => openSubpage('data')});
+  function obNext() {
+    const message = $('#ob-feedback');
+    if (onboarding.step === 1) {
+      const v = obValues();
+      // 校验只做行内提示（markFieldInvalid + aria），不再往底部状态行重复同一句话。
+      if (!v.sex) {markFieldInvalid($('#ob-sex'), '请选择性别，用于测算基础代谢。'); $('#ob-sex').focus(); return;}
+      if (!(v.height > 0)) {markFieldInvalid($('#ob-height'), '请填写身高，例如 166。'); $('#ob-height').focus(); return;}
+      if (!(v.weight > 0)) {markFieldInvalid($('#ob-weight'), '请填写当前体重，例如 64.3。'); $('#ob-weight').focus(); return;}
+      // Age is required: guessing it silently changes the whole target.
+      if (!(v.age > 0)) {markFieldInvalid($('#ob-age'), '请填写年龄，测算热量需要它（不会用默认值代替）。'); $('#ob-age').focus(); return;}
+    }
+    if (onboarding.step === 2 && !document.querySelector('#ob-goals input[name=goal]:checked')) {feedback(message, '请先选择饮食目标。', true); return;}
+    if (onboarding.step === 2 && (!onboarding.result || onboarding.result.incomplete)) {feedback(message, '请先补齐基本信息，再选择饮食目标。', true); return;}
+    feedback(message, '');
+    onboardingStep(onboarding.step + 1);
+    if (onboarding.step === 2) obSyncTargets();
+    // Show step 4 first, then do the checks: a slow native route must not hold the transition.
+    if (onboarding.step === 4) setTimeout(() => refreshPermissionChecklist().catch(() => {}), 30);
+    if (onboarding.step === 3) {
+      const provider = $('#ob-provider').value;
+      const defaults = (window.QinghengAdapter.defaults || {})[provider] || {};
+      const current = (state.settings.providers || {})[provider] || {};
+      if (!$('#ob-baseurl').value) $('#ob-baseurl').value = current.baseUrl || defaults.baseUrl || '';
+      if (!$('#ob-model').value) $('#ob-model').value = current.model || defaults.model || '';
+    }
   }
-
-  function installExactAlarmControl() {
-    const form = $('#push-form');
-    if (!form || $('#exact-alarm-settings')) return;
-    const button = document.createElement('button');
-    button.type = 'button'; button.className = 'button subtle'; button.id = 'exact-alarm-settings'; button.textContent = '允许精确闹钟';
-    form.insertBefore(button, $('#push-feedback'));
-    button.addEventListener('click', () => {
-      const bridge = window.QinghengNative;
-      if (bridge && typeof bridge.openExactAlarmSettings === 'function') bridge.openExactAlarmSettings();
-      else notice('精确闹钟设置需要已安装的 APK。', true);
-    });
+  async function obFinish() {
+    if (onboarding.saving) return;
+    const message = $('#ob-feedback');
+    const values = obValues();
+    const result = onboarding.result || computeTargets(targetInputFrom(values));
+    if (result.incomplete) {feedback(message, result.lines.join(' '), true); return;}
+    onboarding.saving = true;
+    $('#ob-finish').disabled = true;
+    feedback(message, '正在保存并测算…');
+    try {
+      $('#profile-form').elements.sex.value = values.sex || '';
+      $('#profile-form').elements.height.value = values.height;
+      $('#profile-form').elements.age.value = values.age ?? '';
+      $('#profile-form').elements.goal.value = values.goal;
+      $('#profile-form').elements.weight.value = values.weight;
+      $('#profile-form').elements.calorieTarget.value = result.trainingDay.max;
+      $('#profile-form').elements.referenceCalories.value = result.tdee;
+      $('#profile-form').elements.proteinMin.value = result.proteinMin;
+      $('#profile-form').elements.proteinMax.value = result.proteinMax;
+      $('#profile-form').elements.fatMin.value = result.fatMin;
+      $('#profile-form').elements.fatMax.value = result.fatMax;
+      await persistProfile({onboardingDone: true});
+      // First weight becomes the trend baseline.
+      const today = localDate();
+      if (!(state.measurements || []).some(row => row.date === today && number(row.weight) !== null)) {
+        await api('/api/measurements', {date: today, weight: values.weight}).catch(() => undefined);
+      }
+      const provider = $('#ob-provider').value;
+      const key = $('#ob-apikey').value.trim();
+      const baseUrl = $('#ob-baseurl').value.trim();
+      const model = $('#ob-model').value.trim();
+      const allowExternal = $('#ob-allow').hidden || $('#ob-allow').checked;
+      if (baseUrl && model && (key || allowExternal)) {
+        await api('/api/settings', {provider, baseUrl, model, allowExternal, ...(key ? {apiKey: key} : {})});
+      }
+      obSyncTargets();
+      feedback(message, '已保存，开始记录吧。');
+      await loadState({quiet: true}).catch(() => undefined);
+      onboarding.done = true;
+      showOnboarding(false);
+      notice('设置完成。已按你的目标写入热量与蛋白质、脂肪区间。');
+      switchTab('today');
+    } catch (error) {
+      feedback(message, error.message, true);
+    } finally {
+      onboarding.saving = false;
+      $('#ob-finish').disabled = false;
+    }
   }
-  let quickRecordSources = [];
-  let quickRecordSelected = 0;
-  let quickRecordOpener = null;
-  let quickRecordType = 'snack';
-  const QUICK_MEAL_TYPES = [['breakfast', '早餐'], ['lunch', '午餐'], ['dinner', '晚餐'], ['snack', '加餐']];
-  /** The meal type used to be a native <select>; inside the dialog layer WebView draws its popup
-   *  behind the scrim, so only a stray cancel bar showed and the type could not be changed. Same
-   *  fix as the source list: four in-dialog chips, 44px targets, aria-checked as the state. */
-  function setQuickRecordType(type) {
-    quickRecordType = QUICK_MEAL_TYPES.some(([value]) => value === type) ? type : 'snack';
-    const row = $('#quick-record-type');
-    if (!row) return;
-    row.querySelectorAll('[data-meal-type]').forEach(node => {
-      const on = node.dataset.mealType === quickRecordType;
-      node.classList.toggle('is-selected', on);
-      node.setAttribute('aria-checked', on ? 'true' : 'false');
-    });
+  function renderTargetStatus() {
+    const node = $('#profile-target-status');
+    paintGoalHints();
+    const p = state.profile || {};
+    if (number(p.calorieTarget) === null) {
+      node.className = 'target-status empty';
+      node.textContent = '尚未测算。填写性别、身高、体重与年龄后点「按目标重新测算」；训练天数取自「记录 → 训练计划」。';
+      return;
+    }
+    node.className = 'target-status';
+    const goal = GOAL_LABEL[p.goal] || '未设置目标';
+    const temporary = targetAdjustmentForDate(localDate());
+    // 展示与「今天」页同一套计算：目标预设算出的训练日/休息日区间，不再读手填字段。
+    const range = intakeRangeForDate(localDate());
+    if (range.unset) {
+      node.className = 'target-status empty';
+      node.textContent = '尚未测算。填写性别、身高、体重与年龄后点「按目标重新测算」；训练天数取自「记录 → 训练计划」。';
+      return;
+    }
+    const missing = [];
+    if (number(p.age) === null) missing.push('年龄');
+    if (plannedSessions() === null) missing.push('训练计划');
+    const trainingToday = trainedOn(localDate());
+    node.textContent = [
+      `当前目标：${goal}`,
+      `维持热量 ${number(p.referenceCalories) !== null ? fmt(p.referenceCalories, 0) + ' kcal' : '未测算'} · 训练日 ${fmt(range.trainingDay.min, 0)}~${fmt(range.trainingDay.max, 0)} kcal · 休息日 ${fmt(range.restDay.min, 0)}~${fmt(range.restDay.max, 0)} kcal`,
+      `今日按${trainingToday ? '训练日' : '休息日'}：${trainingToday ? fmt(range.trainingDay.min, 0) + '~' + fmt(range.trainingDay.max, 0) : fmt(range.restDay.min, 0) + '~' + fmt(range.restDay.max, 0)} kcal（记录页保存训练动作后自动切换）`,
+      `蛋白质 ${fmt(p.proteinMin, 0)}~${fmt(p.proteinMax, 0)} g · 脂肪 ${fmt(p.fatMin, 0)}~${fmt(p.fatMax, 0)} g`,
+      ...(missing.length ? [`⚠ 还缺 ${missing.join('、')}：训练计划为空时按久坐估算，到「记录→训练计划」保存后点「按目标重新测算」。`] : []),
+      ...(temporary ? [`今日临时目标：热量 ${fmt(temporary.temporary.calorieTarget, 0)} kcal · 脂肪上限 ${fmt(temporary.temporary.fatMax, 0)} g；原目标不变，明日结束后恢复。`] : []),
+      '口径与阈值可在下方「口径与手动调整」中修改，改完点「按目标重新测算」。'
+    ].join('\n');
+  }
+  $('#profile-goal').addEventListener('change', () => {
+    const form = $('#profile-form');
+    form.elements.weight.value = form.elements.weight.value || latestWeight() || '';
+    paintGoalHints();
+    recalcProfileTargets();
+  });
+  $('#recalc-target').addEventListener('click', async event => {
+    const button = event.currentTarget, message = $('.form-feedback', $('#profile-form'));
+    button.disabled = true;
+    feedback(message, '正在测算…');
+    try {
+      const result = await recalcProfileTargets();
+      if (result) {await persistProfile({}); await loadState({quiet: true}); feedback(message, '已按目标测算并保存。');}
+      else feedback(message, '请先填写身高和体重。', true);
+    } catch (error) {feedback(message, error.message, true);} finally {button.disabled = false;}
+  });
+  $('#restart-onboarding').addEventListener('click', async () => {
+    if (!await askConfirm('重新走一遍档案向导（目标、身体、训练、连接）。已有记录不会被删除。继续吗？', {title: '重新设置档案', ok: '开始设置'})) return;
+    const form = $('#profile-form');
+    $('#ob-sex').value = form.elements.sex.value || '';
+    $('#ob-height').value = form.elements.height.value || '';
+    $('#ob-age').value = form.elements.age.value || '';
+    $('#ob-weight').value = form.elements.weight.value || latestWeight() || '';
+    const goal = form.elements.goal.value || '';
+    const radio = document.querySelector(`#ob-goals input[value="${goal}"]`);
+    if (radio) radio.checked = true;
+    showOnboarding(true);
+  });
+  $('#ob-next').addEventListener('click', obNext);
+  $('#ob-back').addEventListener('click', () => {feedback($('#ob-feedback'), ''); onboardingStep(onboarding.step - 1);});
+  $('#ob-finish').addEventListener('click', obFinish);
+  $('#ob-finish-early')?.addEventListener('click', () => {obFinish().catch(error => feedback($('#ob-feedback'), error.message, true));});
+  $('#ob-skip-ai')?.addEventListener('click', () => {
+    feedback($('#ob-feedback'), '');
+    onboardingStep(4);
+    setTimeout(() => refreshPermissionChecklist().catch(() => {}), 30);
+  });
+  $('#ob-skip-checks')?.addEventListener('click', () => {obFinish().catch(error => feedback($('#ob-feedback'), error.message, true));});
+  $('#ob-skip').addEventListener('click', async () => {
+    showOnboarding(false);
+    try {await api('/api/profile', {onboardingDone: true}); await loadState({quiet: true});}
+    catch {notice('已跳过引导；可随时在「我的」重新填写。', true);}
+  });
+  $$('#ob-goals input').forEach(input => input.addEventListener('change', obSyncTargets));
+  $('#ob-height').addEventListener('input', obSyncTargets);
+  $('#ob-weight').addEventListener('input', obSyncTargets);
+  $('#export-markdown').addEventListener('click', async event => {
+    const button = event.currentTarget, message = $('#data-feedback');
+    button.disabled = true;
+    feedback(message, '正在生成 Markdown…');
+    try {
+      const data = await api('/api/export-markdown', {});
+      if (!data || typeof data.markdown !== 'string' || !data.markdown.length) throw new Error('生成的内容为空，请检查是否有记录。');
+      const filename = String(data.filename || `qingheng-${localDate()}.md`);
+      if (window.QinghengAdapter.hasNative() && typeof window.QinghengNative.exportText === 'function') {
+        window.QinghengNative.exportText(filename, data.markdown);
+        feedback(message, '请选择手机保存位置，即可得到 Markdown 文件。');
+      } else {
+        const url = URL.createObjectURL(new Blob([data.markdown], {type: 'text/markdown;charset=utf-8'}));
+        const link = document.createElement('a');
+        link.href = url; link.download = filename; document.body.append(link); link.click(); link.remove();
+        feedback(message, 'Markdown 已开始下载。');
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      }
+    } catch (error) {feedback(message, error.message, true);} finally {button.disabled = false;}
+  });
+  $('#chat-send').addEventListener('click',sendChat);
+  $('#app-dialog-ok').addEventListener('click',()=>closeDialog(true));
+  $('#app-dialog-cancel').addEventListener('click',()=>closeDialog(false));
+  $('#app-dialog').addEventListener('click',event=>{if(event.target.id==='app-dialog')closeDialog(false);});
+  document.addEventListener('keydown',event=>{if(event.key!=='Escape')return;if(!$('#item-recalc-dialog').hidden)closeItemRecalc();else if(!$('#app-dialog').hidden)closeDialog(false);});
+  // Deleting one Q&A record now happens from its long-press sheet, so this list only clears all.
+  $('#chat-clear').addEventListener('click',async event=>{if(!await askConfirm('确定清空本机问答记录吗？此操作无法撤销。',{title:'清空问答记录',ok:'清空',danger:true}))return;const button=event.currentTarget;button.disabled=true;try{await api('/api/chatlog',undefined,'DELETE');await loadState({quiet:true});notice('问答记录已清空。');}catch(error){notice(error.message,true);}finally{button.disabled=false;}});
+  $('#push-form').addEventListener('submit',event=>{event.preventDefault();savePush(event.currentTarget);});
+  $('#push-test').addEventListener('click',async event=>{const message=$('#push-feedback'),button=event.currentTarget;button.disabled=true;feedback(message,'正在发送测试通知…');try{await api('/api/notification-test',{});feedback(message,'已发送；若没看到通知，请检查系统通知权限。');}catch(error){feedback(message,error.message,true);}finally{button.disabled=false;}});
+  $('#chat-question').addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter')sendChat();});
+  /** "用油 1 勺" when the record carries an explicit oil amount; empty otherwise. */
+  function oilLabel(meal) {
+    const grams = number(meal?.oilGrams);
+    if (grams === null || grams <= 0) return '';
+    const spoons = number(meal?.oilSpoons);
+    return `<span>用油 <b>${spoons !== null ? fmt(spoons, 1) + ' 勺/' : ''}${fmt(grams, 0)} g</b></span>`;
+  }
+  const MEAL_SLOT_ORDER = ['breakfast', 'lunch', 'dinner', 'snack'];
+  /** 用户手动开合过哪一格就记下来：重画不该把他刚展开的那一段收回去。 */
+  const mealSlotOpen = new Map();
+  /**
+   * The record list is grouped by day (the way 薄荷健康 shows 按天卡片) and capped at five meals until
+   * the user asks for everything. Both keep the page short without hiding data.
+   */
+  const RECORD_MEALS_COLLAPSED = 5;
+  let recordMealsExpanded = false;
+  /** 10-18 for this year, 2025-10-18 otherwise. */
+  function mealDayLabel(day) {
+    if (!validDate(day)) return '未标日期';
+    const today = localDate();
+    const sameYear = day.slice(0, 4) === today.slice(0, 4);
+    return sameYear ? day.slice(5) : day;
+  }
+  /** Median of the finite values, or null when there is nothing to summarise. */
+  function median(values) {
+    const clean = values.filter(value => number(value) !== null).map(Number).sort((a, b) => a - b);
+    if (!clean.length) return null;
+    const middle = Math.floor(clean.length / 2);
+    return clean.length % 2 ? clean[middle] : (clean[middle - 1] + clean[middle]) / 2;
   }
   /**
-   * 小习惯卡标题的「显示指标」（2026-11-22 第五轮）：主操作都回到卡内后取消 ⋯ 菜单，
-   * 只把低频的指标选择留在小习惯卡上；换一天/复制一餐本来就是可见入口。
+   * Two 30-day windows compared with medians: robust to a single unusual reading, and honest about
+   * its own limits — it reports the direction of the numbers, not a judgement about health.
    */
-  function installTodayMoreMenu() {
-    const trigger = $('#habit-metrics');
-    if (!trigger || trigger.dataset.wired === '1') return;
-    trigger.dataset.wired = '1';
-    trigger.addEventListener('click', async () => {
-      const current = typeof todayMetrics === 'function' ? todayMetrics() : [];
-      const defs = typeof TODAY_METRIC_DEFS !== 'undefined' ? TODAY_METRIC_DEFS : [];
-      const picked = await openSheet({title: '显示的指标', options: defs.map(def => ({label: def.label, current: current.includes(def.key)}))});
-      if (picked === null || picked === undefined) return;
-      const key = defs[picked]?.key;
-      if (!key) return;
-      const next = current.includes(key) ? current.filter(item => item !== key) : [...current, key];
-      saveTodayMetrics(next);
-      render();
+  function statsTableHtml() {
+    const rows = [];
+    const window = (fromDays, toDays) => {
+      const end = dayTime(activeDate) - toDays * 86400000;
+      const start = dayTime(activeDate) - fromDays * 86400000;
+      return (state.measurements || []).filter(record => validDate(record.date) && record.date <= activeDate
+        && dayTime(record.date) > start && dayTime(record.date) <= end);
+    };
+    const previous = window(60, 30), current = window(30, 0);
+    if (!previous.length || !current.length)
+      return `<p class="fine-print">需要前后各至少一个 30 天窗口的测量才能对照，目前${previous.length ? '' : '缺少 30~60 天前的记录'}${(!previous.length && !current.length) ? '，也' : ''}${current.length ? '' : '缺少最近 30 天的记录'}。</p>`;
+    const height = number(state.profile.height);
+    const specs = [
+      {label:'体重', unit:'kg', key:'weight', direction:'down', digits:2},
+      {label:'BMI', unit:'', key:'bmi', direction:'down', digits:2},
+      {label:'体脂率', unit:'%', key:'bodyFat', direction:'down', digits:1},
+      {label:'肌肉量', unit:'kg', key:'muscle', direction:'up', digits:2},
+      {label:'腰围', unit:'cm', key:'waist', direction:'down', digits:1},
+      {label:'基础代谢', unit:'kcal', key:'bmr', direction:'up', digits:0},
+    ];
+    const value = (record, spec) => spec.key === 'bmi'
+      ? (number(record.weight) !== null && height > 0 ? Number(record.weight) / ((height / 100) ** 2) : null)
+      : number(record[spec.key]);
+    const goal = (state.profile || {}).goal;
+    // Which direction of the scale is "towards the goal" is a user choice, not a health claim.
+    const lighterIsGoal = goal !== 'gain';
+    for (const spec of specs) {
+      const before = median(previous.map(record => value(record, spec)));
+      const after = median(current.map(record => value(record, spec)));
+      if (before === null || after === null) continue;
+      const diff = after - before;
+      const flat = Math.abs(diff) < Math.max(0.05, Math.abs(before) * 0.005);
+      const wants = spec.key === 'muscle' || spec.key === 'bmr' ? 'up' : (lighterIsGoal ? 'down' : 'up');
+      const tone = flat ? 'flat' : ((diff > 0 ? 'up' : 'down') === wants ? 'good' : 'bad');
+      const arrow = flat ? '' : `<span class="inline-icon" aria-hidden="true"><img src="./icon-glyph-trends.svg" alt="" width="15" height="15" style="transform:${diff > 0 ? 'none' : 'scale(-1,-1)'}"></span>`;
+      const label = flat ? '基本持平' : `${diff > 0 ? '+' : '−'}${fmt(Math.abs(diff), spec.digits)}${spec.unit}`;
+      rows.push(`<tr><td>${esc(spec.label)}</td><td class="num">${fmt(before, spec.digits)}${spec.unit ? ` <small>${esc(spec.unit)}</small>` : ''}</td>`
+        + `<td class="num">${fmt(after, spec.digits)}${spec.unit ? ` <small>${esc(spec.unit)}</small>` : ''}</td>`
+        + `<td><span class="stats-trend stats-${tone}">${arrow}${esc(label)}</span></td></tr>`);
+    }
+    if (!rows.length) return '<p class="fine-print">前后两个窗口里可对照的指标不足。</p>';
+    return `<table class="stats-table"><caption class="fine-print">按中位数比较「30~60 天前」与「最近 30 天」，只描述数字方向，不是健康或医疗结论。</caption>`
+      + `<thead><tr><th scope="col">指标</th><th scope="col">30~60 天前</th><th scope="col">最近 30 天</th><th scope="col">变化</th></tr></thead>`
+      + `<tbody>${rows.join('')}</tbody></table>`;
+  }
+  let trendTooltipTimer = null;
+  /** The most recent completed Monday–Sunday week ends on or before `date`. */
+  function completedWeekEnd(date) {
+    const value = String(date || '');
+    const day = new Date(`${value}T12:00:00`);
+    if (Number.isNaN(day.getTime())) return value;
+    day.setDate(day.getDate() - day.getDay());
+    const pad = part => String(part).padStart(2, '0');
+    return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+  }
+  /** Optional target-weight band; no fields means no band, not an inferred target. */
+  function trendTargetBand(profile, y, left, right, topLimit, bottomLimit) {
+    const min = number(profile && profile.weightTargetMin), max = number(profile && profile.weightTargetMax);
+    if (!(min > 0) || !(max > min)) return '';
+    const clamp = value => Math.max(topLimit, Math.min(bottomLimit, value));
+    const top = clamp(y(max)), bottom = clamp(y(min));
+    if (!(bottom > top)) return '';
+    return `<rect class="chart-target-band" data-target-band="1" x="${left}" y="${top.toFixed(2)}" width="${right - left}" height="${(bottom - top).toFixed(2)}"><title>目标体重 ${fmt(min)}–${fmt(max)} kg</title></rect>`;
+  }
+  function renderTrends() {
+    if (trendTooltipTimer) {clearTimeout(trendTooltipTimer); trendTooltipTimer = null;}
+    if (window.__qinghengStatePending) {
+      const headline = $('#trend-headline'); if (headline) headline.hidden = true;
+      $('#trend-stats').innerHTML = '';
+      $('#weight-chart').innerHTML = stateBlock({kind: 'loading', title: '正在整理趋势', body: '本机数据载入后会自动画出来。', symbol: 'ring'});
+      return;
+    }
+    const range = $('#trend-range').value;
+    const cutoff = range === 'all' ? -Infinity : dayTime(activeDate)-(Number(range)-1)*86400000;
+    const records = state.measurements.filter(record => validDate(record.date) && record.date <= activeDate && dayTime(record.date)>=cutoff).sort((a,b) => a.date.localeCompare(b.date));
+    const points = records.filter(record => number(record.weight)!==null && Number(record.weight)>0);
+    const height = number(state.profile.height);
+    $('#measurement-history').innerHTML = records.length ? [...records].reverse().map(item => `<tr><td>${esc(item.date)}</td><td class="num">${fmt(item.weight)}</td><td class="num">${fmt(item.waist)}</td><td class="num">${fmt(item.bodyFat)}</td><td class="num">${fmt(item.muscle)}</td><td class="num">${fmt(number(item.weight)!==null && height>0 ? item.weight / ((height/100)**2) : null)}</td></tr>`).join('') : '<tr><td colspan="6">这个范围内尚无测量记录。缺失数值显示为 —。</td></tr>';
+    // Body-composition comparison, computed locally: the previous 30-day window versus the last
+    // 30 days. It reports direction only, never a medical verdict, and shows — for missing values.
+    $('#stats-table').innerHTML = statsTableHtml();
+    renderWeeklyReview();
+    if (!points.length) {
+      const weekly = $('#trend-weekly');
+      if (weekly) {weekly.hidden = true; weekly.textContent = '';}
+      const headline = $('#trend-headline'); if (headline) {headline.hidden = true; headline.innerHTML = '';}
+      $('#weight-chart').innerHTML = stateBlock({kind: 'empty', title: '记录第一笔，趋势从这里开始', body: '之后每次称重都会画进这条折线；不需要先填满坐标轴。', symbol: 'leaf'});
+      $('#trend-stats').innerHTML = '';
+      return;
+    }
+    const first = points[0], last = points[points.length-1];
+    // View-box sized close to the rendered phone width so axis text stays legible after scaling.
+    const W=330,H=215,L=46,R=16,T=18,B=36,plotW=W-L-R,plotH=H-T-B;
+    const weights = points.map(item => Number(item.weight));
+    // Weekly means are what the written rules use for weight judgement, so they are drawn on top
+    // of the raw points instead of being left to the eye.
+    const weeklyMeans = (() => {
+      const byWeek = new Map();
+      for (const row of points) {
+        const date = new Date(`${row.date}T00:00:00`);
+        if (Number.isNaN(date.getTime())) continue;
+        const monday = new Date(date);
+        const iso = (date.getDay() + 6) % 7;
+        monday.setDate(date.getDate() - iso);
+        const key = localDate(monday);
+        if (!byWeek.has(key)) byWeek.set(key, []);
+        byWeek.get(key).push(number(row.weight));
+      }
+      return [...byWeek.entries()].map(([week, values]) => ({week, mean: values.reduce((sum, v) => sum + v, 0) / values.length}))
+        .sort((a, b) => a.week.localeCompare(b.week));
+    })();
+    const lastTwo = weeklyMeans.slice(-2);
+    const weeklyNote = lastTwo.length === 2
+      ? `本周均值 ${fmt(lastTwo[1].mean)} kg（${lastTwo[1].week} 起）· 上周均值 ${fmt(lastTwo[0].mean)} kg · 变化 ${lastTwo[1].mean - lastTwo[0].mean >= 0 ? '+' : ''}${fmt(lastTwo[1].mean - lastTwo[0].mean)} kg`
+      : lastTwo.length === 1 ? `本周均值 ${fmt(lastTwo[0].mean)} kg · 还缺上一周的数据，暂时无法对比` : '';
+    const minWeight=Math.min(...weights),maxWeight=Math.max(...weights), pad=Math.max(.6,(maxWeight-minWeight)*.22);
+    // nice ticks：把 4 条网格线对齐到 0.1/0.2/0.25/0.5/1 这类整步长，
+    // 否则刻度会读出 63.3 / 63.9 / 64.4 这种由数据极值插值出来的假精度（2026-10-29）。
+    const rawStep = (maxWeight + pad - Math.max(0, minWeight - pad)) / 4;
+    const tickStep = [0.1,0.2,0.25,0.5,1,2,5].find(step => step >= rawStep) || 5;
+    const low = Math.max(0, Math.floor(Math.max(0, minWeight - pad) / tickStep) * tickStep);
+    const high = Math.ceil((maxWeight + pad) / tickStep) * tickStep;
+    const start = dayTime(first.date), end=dayTime(last.date);
+    const x = date => end===start ? L+plotW/2 : L+(dayTime(date)-start)/(end-start)*plotW;
+    const y = value => T+(high-value)/(high-low)*plotH;
+    const coords=points.map(item => [x(item.date),y(item.weight)]);
+    const path=coords.map(([px,py],index) => `${index?'L':'M'}${px.toFixed(2)},${py.toFixed(2)}`).join(' ');
+    const grid=Array.from({length:5},(_,i) => {const value=low+(high-low)*i/4,py=y(value);return `<line class="chart-grid" x1="${L}" x2="${W-R}" y1="${py}" y2="${py}"/><text class="chart-text" x="${L-8}" y="${py+4.5}" text-anchor="end">${fmt(value)}</text>`;}).join('');
+    const labels = end===start ? `<text class="chart-text" x="${x(first.date)}" y="${H-10}" text-anchor="middle">${esc(first.date)}</text>` : `<text class="chart-text" x="${L}" y="${H-10}" text-anchor="start">${esc(first.date)}</text><text class="chart-text" x="${W-R}" y="${H-10}" text-anchor="end">${esc(last.date)}</text>`;
+    const targetBand = trendTargetBand(state.profile, y, L, W - R, T, H - B);
+    // Few points are readable individually; many would collide, so only label short ranges.
+    // 相邻同值只标一次（内联判定，不引入外部函数）：连续几天体重相同会把标签叠成一团。
+const values = points.length<=7 ? points.map((item,i) => {
+  const prev = i > 0 ? fmt(points[i-1].weight) : '';
+  if (prev === fmt(item.weight)) return '';
+  return `<text class="chart-value" x="${coords[i][0]}" y="${coords[i][1]-12}" text-anchor="middle">${fmt(item.weight)}</text>`;
+}).join('') : '';
+    // The weekly mean is the line the written rules judge by, drawn dashed over the raw points.
+    const meanCoords = weeklyMeans
+      .filter(entry => entry.mean > 0 && (end === start || (dayTime(entry.week) >= start - 6 * 86400000 && dayTime(entry.week) <= end)))
+      .map(entry => [Math.max(L, x(entry.week)), y(entry.mean)]);
+    const meanPath = meanCoords.length > 1 ? `<path class="chart-line chart-mean" d="${meanCoords.map(([px,py],index) => `${index?'L':'M'}${px.toFixed(2)},${py.toFixed(2)}`).join(' ')}"/>` : '';
+    const hitAreas = points.map((item, index) => {
+      const previous = index ? Number(points[index - 1].weight) : null;
+      const difference = previous === null ? '首笔记录' : `${Number(item.weight) - previous > 0 ? '+' : ''}${fmt(Number(item.weight) - previous)} kg`;
+      return `<circle class="chart-hit-area" cx="${coords[index][0]}" cy="${coords[index][1]}" r="22" fill="currentColor" fill-opacity="0.001" data-trend-point="${index}" data-date="${esc(item.date)}" data-weight="${fmt(item.weight)}" data-delta="${esc(difference)}" tabindex="0" role="button" aria-label="查看 ${esc(item.date)} 体重 ${fmt(item.weight)} kg"/>`;
+    }).join('');
+    $('#weight-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="group" aria-labelledby="chart-title chart-desc"><title id="chart-title">按真实日期绘制的体重趋势</title><desc id="chart-desc">${esc(points.map(item => `${item.date}：${fmt(item.weight)}公斤`).join('；'))}${weeklyNote ? `；${esc(weeklyNote)}` : ''}</desc><defs><linearGradient id="weight-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--chart-area-top)" stop-opacity=".3"/><stop offset="100%" stop-color="var(--chart-area-bottom)" stop-opacity=".015"/></linearGradient></defs>${grid}${targetBand}${points.length>1 ? `<path class="chart-area" d="${path} L${coords[coords.length-1][0]},${H-B} L${coords[0][0]},${H-B} Z"/><path class="chart-line" d="${path}"/>` : ''}${meanPath}${points.map((item,i) => `<circle class="chart-point" cx="${coords[i][0]}" cy="${coords[i][1]}" r="5"><title>${esc(item.date)} · ${fmt(item.weight)} kg</title></circle>`).join('')}${hitAreas}${values}${labels}</svg><p class="trend-point-tip" id="trend-point-tip" role="status" aria-live="polite" hidden></p>`;
+    const headline = $('#trend-headline');
+    if (headline) {
+      const prev = points.length > 1 ? Number(points[points.length - 2].weight) : null;
+      const latestDelta = prev === null ? null : Number(last.weight) - prev;
+      headline.hidden = false;
+      headline.innerHTML = `<span class="trend-latest"><strong>${fmt(last.weight)}</strong><small>kg</small></span><span class="trend-latest-meta">最新体重 · ${esc(last.date)}</span>${latestDelta === null ? '<span class="trend-delta-pill is-neutral">首次记录</span>' : `<span class="trend-delta-pill${Math.abs(latestDelta) < 0.05 ? ' is-neutral' : ''}">较上次 ${latestDelta > 0 ? '+' : ''}${fmt(latestDelta)} kg</span>`}`;
+    }
+    $('#weight-chart').querySelectorAll('.chart-hit-area').forEach(hit => {
+      hit.addEventListener('pointerup', () => showTrendPoint(hit));
+      hit.addEventListener('keydown', event => {
+        if (['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) {
+          const hits = [...$('#weight-chart').querySelectorAll('.chart-hit-area')];
+          const index = hits.indexOf(hit);
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? hits.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + hits.length) % hits.length;
+          event.preventDefault(); hits[next].focus(); showTrendPoint(hits[next]); return;
+        }
+        if (event.key === 'Escape') {const tip=$('#trend-point-tip'); if(tip) tip.hidden=true; return;}
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        showTrendPoint(hit);
+      });
     });
+    const delta = Number(last.weight)-Number(first.weight);
+    // Observed weekly rate vs the rate the current plan implies; the closer they are, the greener.
+    const spanDays = Math.max(1, Math.round((dayTime(last.date) - dayTime(first.date)) / 86400000));
+    const plannedRate = intakeRangeForDate(last.date).expectedWeeklyKg;
+    const observedRate = spanDays >= 7 ? (delta / spanDays) * 7 : null;
+    const rateRatio = plannedRate === null || observedRate === null || plannedRate === 0
+      ? null
+      : Math.min(1, Math.abs(observedRate - plannedRate) / Math.max(0.2, Math.abs(plannedRate) * 1.5));
+    const rateColor = rateRatio === null ? '' : rateGoalColor(observedRate, plannedRate);
+    $('#trend-stats').innerHTML = `<div><small>最新已测体重</small><strong>${fmt(last.weight)} <small>kg</small></strong></div><div><small>范围内首末变化</small><strong>${points.length<2?'—':`${delta>0?'+':''}${fmt(delta)}`} <small>${points.length<2?'需至少两次测量':'kg'}</small></strong></div><div><small>真实测量次数</small><strong>${points.length} <small>次</small></strong></div>`;
+    // The delta is the second <strong> in the stats row; colour it by distance from the planned rate.
+    if (rateColor) {
+      const stats = $$('#trend-stats strong');
+      if (stats[1]) {
+        stats[1].style.color = rateColor;
+        stats[1].title = `计划每周 ${plannedRate > 0 ? '+' : ''}${fmt(plannedRate, 2)} kg，实际每周 ${observedRate > 0 ? '+' : ''}${fmt(observedRate, 2)} kg`;
+      }
+    }
+    renderCopyMeals();
+    renderTrainingLog();
+    renderVolumeTable();
+    const weeklyNode = $('#trend-weekly');
+    if (weeklyNode) {
+      weeklyNode.textContent = weeklyNote || '';
+      weeklyNode.hidden = !weeklyNote;
+    }
   }
-  function closeQuickRecord() {
-    const root = $('#quick-record-dialog');
-    if (!root || root.hidden) return;
-    root.hidden = true;
-    if (quickRecordOpener && typeof quickRecordOpener.focus === 'function') quickRecordOpener.focus();
-    quickRecordOpener = null;
+  function showTrendPoint(hit) {
+    const tooltip = $('#trend-point-tip');
+    if (!hit || !hit.hasAttribute('data-trend-point') || !tooltip) return;
+    tooltip.textContent = `${hit.dataset.date} / ${hit.dataset.weight} kg / 差值 ${hit.dataset.delta}`;
+    tooltip.hidden = false;
+    try {
+      const wrap = tooltip.closest('.chart-wrap').getBoundingClientRect();
+      const svg = hit.ownerSVGElement.getBoundingClientRect();
+      const cx = Number(hit.getAttribute('cx')), cy = Number(hit.getAttribute('cy'));
+      const x = svg.left - wrap.left + cx * svg.width / 330;
+      const y = svg.top - wrap.top + cy * svg.height / 215;
+      const left = Math.max(4, Math.min(wrap.width - tooltip.offsetWidth - 4, x - tooltip.offsetWidth / 2));
+      let top = y - tooltip.offsetHeight - 12;
+      if (top < 4) top = y + 14;
+      tooltip.style.left = left + 'px';
+      tooltip.style.top = top + 'px';
+      tooltip.style.right = 'auto';
+    } catch {}
+    if (trendTooltipTimer) clearTimeout(trendTooltipTimer);
+    trendTooltipTimer = setTimeout(() => {
+      tooltip.hidden = true;
+      trendTooltipTimer = null;
+    }, 5000);
   }
-
+  /**
+   * The measurement row for a date. 同一天只该有一行：写之前先拿到它，
+   * 带上 id 就变成更新，否则「身体近况」按日期取第一条时会读到旧值（2026-11-18）。
+   */
+  function measurementRowFor(date) {
+    const rows = (state.measurements || []).filter(row => row && row.date === date);
+    if (rows.length <= 1) return rows[0] || null;
+    return rows.slice().sort((a, b) => JSON.stringify(b).length - JSON.stringify(a).length)[0];
+  }
 /* Fragment 25-today-hub -- 今天页刷新中枢（事件订阅 + 按帧合并），2026-11-27 Phase 3
  *
  * 以前「保存之后重画今天页」散在 10-rich-answer 的 renderBody 内部调用与 70-rest 的保存路径里：
@@ -3714,308 +4015,8 @@ function applyTrainingVisibility() {
       box.textContent = error.message;
     }
   }
-/* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
- * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
-  // ---- Voice input ----------------------------------------------------------------------------
-  // Mainstream health apps keep the microphone inside the field and show a listening sheet with the
-  // text appearing as it is recognised, plus explicit stop and cancel. The system recogniser screen
-  // cannot be styled, so the app runs SpeechRecognizer itself and falls back to that screen only
-  // when the platform has no in-app recogniser.
-  const voice = {target:null, partial:'', active:false, retry:false, timer:null};
-  const voiceBridge = () => window.QinghengNative || null;
-  const voiceInputFor = target => target === 'quick' ? $('#quick-record-text')
-    : target === 'chat' ? $('#chat-question')
-    : target === 'advice' ? $('#training-advice-input')
-    : $('#meal-text');
-  function insertVoiceText(target, text) {
-    const input = voiceInputFor(target), value = String(text || '').trim();
-    if (!input || !value) return false;
-    input.value = input.value.trim() ? `${input.value.trim()}、${value}` : value;
-    // 语音回填与手输走同一条事件：表单的重试状态、草稿回填等监听都读到最新值。
-    input.dispatchEvent(new Event('input', {bubbles: true}));
-    input.focus();
-    return true;
-  }
-  function setVoiceStatus(text) {const node = $('#voice-status'); if (node) node.textContent = text;}
-  function voiceButton(primary) {
-    const button = $('#voice-done');
-    if (!button) return;
-    button.textContent = primary ? '重试' : '完成';
-  }
-  function closeVoiceSheet() {
-    const sheet = $('#voice-sheet'); if (sheet) sheet.hidden = true;
-    if (voice.timer) {clearTimeout(voice.timer); voice.timer = null;}
-    voice.active = false; voice.retry = false; voice.partial = '';
-    const text = $('#voice-text'); if (text) text.textContent = '';
-  }
-  function systemVoiceFallback(bridge) {
-    if (!bridge || typeof bridge.startVoiceInput !== 'function') {
-      setVoiceStatus('这台设备没有可用的语音识别；可以直接输入食物与克重。');
-      return;
-    }
-    closeVoiceSheet();
-    try {bridge.startVoiceInput(voice.target || 'meal');}
-    catch {notice('无法启动语音输入，可以直接输入食物与克重。', true);}
-  }
-  function beginListening() {
-    const bridge = voiceBridge();
-    if (!bridge) {setVoiceStatus('语音输入需要已安装的 APK；浏览器演示里可以直接打字。'); return;}
-    setVoiceStatus('正在聆听…');
-    voiceButton(false);
-    $('#voice-text').textContent = '';
-    // The in-app recogniser is tried first; "unavailable" comes back through the state callback
-    // and hands over to the system screen, so the microphone never becomes a dead end.
-    try {bridge.startVoice(voice.target || 'meal');}
-    catch {systemVoiceFallback(bridge); return;}
-    if (voice.timer) clearTimeout(voice.timer);
-    voice.timer = setTimeout(() => {if (voice.active) setVoiceStatus('还在听…说完点「完成」，或点「取消」。');}, 12000);
-  }
-  function openVoiceSheet(target) {
-    const sheet = $('#voice-sheet');
-    if (!sheet) return;
-    voice.target = ['quick','chat','advice'].includes(target) ? target : 'meal';
-    voice.active = true; voice.partial = ''; voice.retry = false;
-    sheet.hidden = false;
-    beginListening();
-  }
-  $('#voice-cancel').addEventListener('click', () => {
-    const bridge = voiceBridge();
-    if (bridge && typeof bridge.cancelVoice === 'function') {try {bridge.cancelVoice();} catch {}}
-    closeVoiceSheet();
-  });
-  $('#voice-done').addEventListener('click', () => {
-    if (voice.retry) {voice.retry = false; beginListening(); return;}
-    const text = voice.partial.trim();
-    if (text) {insertVoiceText(voice.target, text); closeVoiceSheet(); notice('已把语音识别结果填入输入框，可再修改。'); return;}
-    const bridge = voiceBridge();
-    setVoiceStatus('正在识别…');
-    if (bridge && typeof bridge.stopVoice === 'function') {try {bridge.stopVoice();} catch {}}
-  });
-  window.__qinghengVoicePartial = payload => {
-    try {
-      const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
-      const text = String(data?.text || '').trim();
-      if (!text) return false;
-      voice.partial = text;
-      const node = $('#voice-text'); if (node) node.textContent = text;
-      setVoiceStatus('正在识别…');
-      return true;
-    } catch {return false;}
-  };
-  window.__qinghengVoiceState = payload => {
-    try {
-      const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
-      const state = String(data?.state || '');
-      if (state === 'listening') setVoiceStatus('正在聆听…');
-      else if (state === 'ready') setVoiceStatus('请开始说，例如「米饭 100 克、鸡胸肉 150 克」。');
-      else if (state === 'speaking') setVoiceStatus('听到了，继续说…');
-      else if (state === 'processing') setVoiceStatus('正在识别…');
-      else if (state === 'unavailable') systemVoiceFallback(voiceBridge());
-      else if (state === 'empty' || state === 'error') {
-        if (voice.timer) {clearTimeout(voice.timer); voice.timer = null;}
-        setVoiceStatus(String(data?.message || '没有听清，可以再说一次或直接输入。'));
-        voice.retry = true; voiceButton(true);
-      }
-      return true;
-    } catch {return false;}
-  };
-  window.__qinghengVoiceInput = payload => {
-    try {
-      const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
-      const inserted = insertVoiceText(data?.target, data?.text);
-      if (!inserted) return false;
-      closeVoiceSheet();
-      return true;
-    } catch {return false;}
-  };
-  // One delegated handler covers the static mic buttons and anything built later.
-  document.addEventListener('click', event => {
-    const button = event.target.closest('[data-voice-target]');
-    if (!button || button.disabled) return;
-    openVoiceSheet(button.dataset.voiceTarget);
-  });
-  /**
-   * 健康数据（1.5.08 恢复手表同步）：只读 Health Connect 的睡眠 / 步数 / 运动 / 活动热量 / 距离。
-   * 界面不是两颗按钮，而是一张卡：来源与上次同步 → 五类条数 → 授权状态与动作。
-   */
-  const HEALTH_TYPE_LABEL = {sleep: '睡眠', steps: '步数', exercise: '运动', activeCalories: '活动热量', distance: '距离'};
-  function installHealthConnectControls() {
-    const anchor = $('#export-data')?.closest('article.card');
-    if (!anchor || $('#health-sync-card')) return;
-    const card = document.createElement('article');
-    card.className = 'card sync-card';
-    card.id = 'health-sync-card';
-    card.innerHTML = '<div class="card-heading"><h2>健康数据</h2><span class="tag" id="health-sync-tag">检查中</span></div>'
-      + '<div class="sync-lede"><p class="sync-source"><span class="sync-dot" aria-hidden="true"></span>来源 Health Connect</p>'
-      + '<p class="sync-time" id="health-sync-time">尚未同步</p></div>'
-      + '<div class="sync-types" id="health-sync-types" role="list"></div>'
-      + '<p class="sync-note" id="health-sync-note">只读，不写回</p>'
-      + '<div class="sync-actions"><button type="button" class="button primary" id="health-connect-sync">同步最近 30 天</button>'
-      + '<button type="button" class="text-button" id="health-connect-settings">管理权限</button></div>'
-      + '<p class="form-feedback" id="health-sync-feedback" role="status" aria-live="polite"></p>';
-    anchor.after(card);
-    const tag = $('#health-sync-tag', card);
-    const timeNode = $('#health-sync-time', card);
-    const typesNode = $('#health-sync-types', card);
-    const noteNode = $('#health-sync-note', card);
-    const message = $('#health-sync-feedback', card);
-    const syncButton = $('#health-connect-sync', card);
-    const settingsButton = $('#health-connect-settings', card);
-    const stampOf = ms => {
-      const when = new Date(Number(ms) || 0);
-      const pad = value => String(value).padStart(2, '0');
-      return `${pad(when.getMonth() + 1)}-${pad(when.getDate())} ${pad(when.getHours())}:${pad(when.getMinutes())}`;
-    };
-    const countOf = records => {
-      const counts = {};
-      (Array.isArray(records) ? records : []).forEach(row => {
-        const type = row && row.type;
-        if (type && HEALTH_TYPE_LABEL[type]) counts[type] = (counts[type] || 0) + 1;
-      });
-      return counts;
-    };
-    const paintTypes = counts => {
-      typesNode.innerHTML = Object.keys(HEALTH_TYPE_LABEL).map(key => {
-        const value = Number(counts[key] || 0);
-        return `<div class="sync-type" role="listitem"><span>${HEALTH_TYPE_LABEL[key]}</span><b>${value > 0 ? value : '—'}</b></div>`;
-      }).join('');
-    };
-    const paintStatus = status => {
-      const supported = status?.supported !== false;
-      const available = supported && status?.available !== false;
-      const granted = available && status?.permissionsGranted === true;
-      tag.textContent = !supported ? '系统不支持' : !available ? '未安装' : granted ? '已授权' : '未授权';
-      tag.classList.toggle('is-ok', granted);
-      card.classList.toggle('is-off', !granted);
-      noteNode.textContent = granted ? '只读，不写回；最近 30 天' : (status?.reason || '尚未授权读取健康数据');
-      const last = Number(status?.lastSyncAt || 0);
-      timeNode.textContent = last > 0 ? `上次同步 ${stampOf(last)}` : '尚未同步';
-      paintTypes(countOf(status?.lastSummary?.records));
-      syncButton.disabled = !available;
-      settingsButton.hidden = !available;
-    };
-    paintTypes({});
-    const refresh = async () => {
-      try { paintStatus(await api('/api/health-connect/status')); }
-      catch { tag.textContent = '读取失败'; }
-    };
-    settingsButton.addEventListener('click', () => {
-      const bridge = window.QinghengNative;
-      if (bridge && typeof bridge.openHealthConnectSettings === 'function') bridge.openHealthConnectSettings();
-      else notice('Health Connect 权限设置需要已安装的 APK。', true);
-    });
-    syncButton.addEventListener('click', async () => {
-      syncButton.disabled = true;
-      try {
-        // 授权是用户决定：就地请求，别把同步按钮做成死路。
-        const status = await api('/api/health-connect/status');
-        if (status?.permissionsGranted !== true) {
-          const bridge = window.QinghengNative;
-          if (!bridge || typeof bridge.requestHealthConnectPermissions !== 'function') {
-            feedback(message, '手表数据读取需要已安装的 APK。', true);
-            return;
-          }
-          feedback(message, '正在请求健康数据读取权限，请在系统弹窗中允许…');
-          try {bridge.requestHealthConnectPermissions();}
-          catch {feedback(message, '无法发起健康数据授权请求。', true); return;}
-          const answer = await waitHealthResult();
-          if (answer?.granted !== true) {
-            feedback(message, `仍未获得授权：${answer?.message || '需要睡眠、步数、运动、活动热量与距离的读取权限'}。`
-              + '若 Health Connect 的「应用权限」里没有轻衡，说明系统没把侧载安装识别为健康数据应用。', true);
-            return;
-          }
-        }
-        feedback(message, '正在同步手表数据…');
-        const result = await api('/api/health-connect/sync', {days: 30});
-        if (result?.permissionsGranted !== true) {
-          feedback(message, `未能读取：${result?.reason || '权限不足'}。`, true);
-          return;
-        }
-        await loadState({quiet: true});
-        await refresh();
-        const total = Number(result.count || 0);
-        const detail = Object.keys(HEALTH_TYPE_LABEL)
-          .filter(key => Number(result?.counts?.[key]) > 0)
-          .map(key => `${HEALTH_TYPE_LABEL[key]} ${Number(result.counts[key])}`).join('、');
-        if (total === 0) {
-          feedback(message, '权限已就绪，但最近 30 天 Health Connect 里没有这五类记录。请确认小米运动健康已开启向 Health Connect 写入，并戴表同步过一次。', true);
-          return;
-        }
-        feedback(message, `已同步 ${total} 条手表记录${detail ? `（${detail}）` : ''}。`);
-      } catch (error) {feedback(message, error.message, true);}
-      finally {syncButton.disabled = false;}
-    });
-    refresh();
-  }
-  /** Resolves with the native answer to the Health Connect permission prompt. */
-  function waitHealthResult(timeoutMs = 120000) {
-    return new Promise(resolve => {
-      let done = false;
-      const previous = window.__qinghengHealthResult;
-      const finish = value => {if (done) return; done = true; window.__qinghengHealthResult = previous; resolve(value);};
-      window.__qinghengHealthResult = payload => {
-        try {finish(typeof payload === 'string' ? JSON.parse(payload) : payload);}
-        catch {finish(null);}
-        return true;
-      };
-      setTimeout(() => finish(null), timeoutMs);
-    });
-  }
-  function setupCollapsibleSections() {
-    const specs = [
-      {anchor:'#settings-form', collapsed:true},
-      {anchor:'#push-history', collapsed:true},
-      {anchor:'#export-data', collapsed:true}
-    ];
-    specs.forEach((spec, index) => {
-      const anchor = $(spec.anchor), card = anchor?.closest('.card');
-      if (!card || card.dataset.collapsibleReady === 'true') return;
-      let heading = card.querySelector(':scope > .card-heading');
-      if (!heading) {
-        const title = card.querySelector(':scope > h2');
-        if (!title) return;
-        heading = document.createElement('div');
-        heading.className = 'card-heading collapse-heading-row';
-        card.insertBefore(heading, title);
-        heading.appendChild(title);
-      }
-      const body = document.createElement('div');
-      body.className = 'collapsible-body';
-      body.id = `collapsible-body-${index}`;
-      while (heading.nextSibling) body.appendChild(heading.nextSibling);
-      card.appendChild(body);
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'collapse-toggle';
-      button.dataset.collapseTarget = body.id;
-      const label = heading.querySelector('h2,h3')?.textContent.trim() || '这部分';
-      const storageKey = `qingheng.collapse.${body.id}`;
-      let collapsed = spec.collapsed;
-      try {const saved = localStorage.getItem(storageKey); if (saved === '1' || saved === '0') collapsed = saved === '1';} catch {}
-      button.setAttribute('aria-expanded', String(!collapsed));
-      button.title = collapsed ? `展开${label}` : `收起${label}`;
-      button.setAttribute('aria-label', button.title);
-      button.innerHTML = '<span class="collapse-icon" aria-hidden="true"></span>';
-      heading.appendChild(button);
-      body.hidden = collapsed;
-      button.addEventListener('click', () => {
-        body.hidden = !body.hidden;
-        const expanded = !body.hidden;
-        button.setAttribute('aria-expanded', String(expanded));
-        button.title = expanded ? `收起${label}` : `展开${label}`;
-        button.setAttribute('aria-label', button.title);
-        try {localStorage.setItem(storageKey, body.hidden ? '1' : '0');} catch {}
-      });
-      card.dataset.collapsibleReady = 'true';
-    });
-  }
-  /**
-   * Intake 口径 (defaults mirror D:\AI\health\rules.md and are editable in the profile form).
-   * Every number the app hands back is derived from these, so the app and the written rules can
-   * never drift apart silently.
-   */
 /* Fragment 31-body -- 体重体态与日常习惯的视图层（2026-11-27 Phase 3，从 70-rest 迁入）
- * 只放身体数据卡、习惯刻度卡与习惯快捷值；领域计算与目标口径在 40-targets / 55-training-domain。
+ * 只放身体数据卡、习惯刻度卡与习惯快捷值；领域计算与目标口径在 92-targets / 55-training-domain。
  */
 
   // 两项「更多测量」与「日常习惯」都并进当天那一行：同一天只有一行测量、一行习惯（2026-11-18）。
@@ -4394,447 +4395,6 @@ function applyTrainingVisibility() {
       notice(`已改为 ${fmt(value, spec.digits)} ${spec.unit}。`);
     });
   }
-/* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
- * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
-  const TARGET_RULES = {
-    deficitCapPercent: 20,    // 缺口不超过维持热量的 20%
-    fatFloorG: 50,            // 脂肪下限：低于此影响激素水平
-    fatIdealMinG: 55,
-    fatIdealMaxG: 70,
-    trainingDayMin: 2150,     // 未测算时的占位区间，不再充当任何目标的固定地板
-    trainingDayMax: 2350,
-    restDayMin: 2000,
-    restDayMax: 2150
-  };
-  /**
-   * Goal presets: the deficit each goal plans (negative = surplus) and the protein band it needs.
-   * 蛋白带由目标直接决定；缺口上限仍是唯一硬约束，不再有 2000 kcal 的统一地板。
-   *
-   * additions 2026-11-18（口径来自 docs/design/27-evidence-requirements.md）：
-   *  - muscleSetsPerWeek：每个大肌群每周的正式组范围（Schoenfeld 2017 剂量-反应；Baz-Valle 2022 综述）
-   *  - rir：离力竭留几次（RIR），ACSM 2026 综述与 Refalo 2023 都指向「接近力竭」比绝对重量更关键
-   *  - reps：每组次数范围（6~30 次在同等努力下增肌差异小，Schoenfeld 2021）
-   *  - ratePctPerWeek：每周体重变化目标（减脂 0.5~1%；增肌 0.25~0.5%）
-   */
-  const GOAL_PRESETS = {
-    gain:     {deficitPercent: -10, proteinPerKgMin: 1.6, proteinPerKgMax: 2.2, muscleSetsPerWeek: [14, 20], rir: [1, 3], reps: [6, 12], ratePctPerWeek: [0.25, 0.5]},
-    recomp:   {deficitPercent: 8,   proteinPerKgMin: 2.0, proteinPerKgMax: 2.4, muscleSetsPerWeek: [10, 16], rir: [1, 2], reps: [6, 15], ratePctPerWeek: [0, 0.25]},
-    cut:      {deficitPercent: 18,  proteinPerKgMin: 2.3, proteinPerKgMax: 2.6, muscleSetsPerWeek: [10, 16], rir: [1, 2], reps: [6, 15], ratePctPerWeek: [0.5, 1]},
-    maintain: {deficitPercent: 0,   proteinPerKgMin: 1.6, proteinPerKgMax: 2.0, muscleSetsPerWeek: [10, 16], rir: [2, 3], reps: [6, 15], ratePctPerWeek: [0, 0.25]},
-    lean:     {deficitPercent: 12,  proteinPerKgMin: 2.2, proteinPerKgMax: 2.6, muscleSetsPerWeek: [12, 18], rir: [1, 2], reps: [8, 15], ratePctPerWeek: [0.5, 0.7]}
-  };
-  // 只有这四个仍允许口径覆盖；训练日/休息日区间永远由目标预设算，避免第二套口径。
-  const RULE_KEYS = ['deficitCapPercent', 'fatFloorG', 'fatIdealMinG', 'fatIdealMaxG'];
-  /** 每周训练天数只认「记录→训练计划」的偏好；老档案里的 training 仅作兜底。 */
-  function plannedSessions() {
-    try {
-      const raw = localStorage.getItem("qingheng.planPrefs");
-      const prefs = raw ? JSON.parse(raw) : null;
-      const days = number(prefs && prefs.days);
-      if (days !== null && days > 0) return days;
-    } catch { }
-    const legacy = number(state && state.profile ? state.profile.training : null);
-    return legacy !== null && legacy > 0 ? legacy : null;
-  }
-
-  /** Weekly strength sessions -> activity factor. Unset is NOT the same as sedentary. */
-  function activityFactorFor(sessions) {
-    const s = Number(sessions);
-    if (!Number.isFinite(s) || s <= 0) return 1.2;
-    return s >= 6 ? 1.725 : s >= 4 ? 1.55 : s >= 2 ? 1.375 : 1.2;
-  }
-  function targetRules(overrides) {
-    const rules = {...TARGET_RULES};
-    for (const key of RULE_KEYS) {
-      const value = number(overrides && overrides[key]);
-      if (value !== null && value > 0) rules[key] = value;
-    }
-    return rules;
-  }
-  /** 目标中文名：口径行与警告共用界面那份标签（GOAL_LABEL 在本片段后段定义，函数调用时已初始化）。 */
-  function goalLabelOf(goal) {
-    return {gain: '增肌', cut: '减脂', recomp: '增肌同时减脂', maintain: '保持身材', lean: '薄肌（线条）'}[goal] || '饮食';
-  }
-  /**
-   * Mifflin-St Jeor BMR -> activity TDEE -> intake ranges straight from the user's own 口径.
-   *
-   * Two things this deliberately does NOT do: pick a silent default for a missing age, or treat an
-   * unanswered training frequency as sedentary. Missing input is reported instead of guessed, and an
-   * unset training frequency yields a provisional result that says which factor it assumed.
-   */
-  function computeTargets(input) {
-    const {sex = '', weight, height, age, goal = ''} = input;
-    const rules = targetRules(input.rules);
-    const w = number(weight), h = number(height), a = number(age);
-    const missing = [];
-    if (!(w > 0)) missing.push('体重');
-    if (!(h > 0)) missing.push('身高');
-    if (!(a > 0)) missing.push('年龄');
-    // 性别决定 BMR 的常数项（+5 / −161），缺省按男性算会让整条能量链偏高约 160 kcal；
-    // 宁可报缺，也不静默替用户选一个。
-    if (sex !== 'male' && sex !== 'female') missing.push('性别');
-    if (missing.length) {
-      return {
-        incomplete: true, missing, goal: goal,
-        lines: [`还缺 ${missing.join('、')}，补齐后才能测算目标（不猜默认值）。`]
-      };
-    }
-    const rawTraining = input.training;
-    // "不健身" is an answer, not a missing value: it means sedentary, and it must not be called unset.
-    const trainingOff = String(rawTraining) === 'none';
-    const trainingUnset = !trainingOff && (rawTraining === null || rawTraining === undefined || rawTraining === '');
-    const sessions = trainingUnset || trainingOff ? 0 : Number(rawTraining);
-    const factor = activityFactorFor(sessions);
-    const bmr = Math.round(10 * w + 6.25 * h - 5 * a + (sex === 'female' ? -161 : 5));
-    const tdee = Math.round(bmr * factor);
-    // 2000 kcal 的统一地板已删除：区间只由目标预设、缺口上限与用户自定义区间决定。
-    if (!GOAL_PRESETS[goal]) { return { incomplete: true, missing: [...missing, '饮食目标'], lines: ['还缺 饮食目标，补齐后才能测算目标（不猜默认值）。'] }; }
-    const preset = GOAL_PRESETS[goal];
-    const cap = rules.deficitCapPercent;
-    const deficitOf = value => Math.round((tdee - value) / tdee * 1000) / 10;
-    // 每周训练天数决定碳循环的加权；未填训练计划时仍按 4 练 3 休估算并标注 provisional。
-    const weeklyTrainDays = trainingUnset ? 4 : Math.max(0, Math.min(7, sessions));
-
-    let trainingDay = {min: rules.trainingDayMin, max: rules.trainingDayMax};
-    let restDay = {min: rules.restDayMin, max: rules.restDayMax};
-    let leanPlan = null;
-    if (goal === 'lean') {
-      // 薄肌走碳循环：训练日贴近维持，缺口放在休息日。
-      const centre = tdee * (1 - Math.min(preset.deficitPercent, cap) / 100);
-      // 训练日的上调由休息日的下调抵消：无论每周几练，周均都落在计划缺口上。
-      const lift = weeklyTrainDays >= 7 ? 0 : 0.03;
-      const restDrop = weeklyTrainDays > 0 && weeklyTrainDays < 7 ? Math.min(0.08, lift * weeklyTrainDays / (7 - weeklyTrainDays)) : 0;
-      const trainMid = Math.round(centre * (1 + lift));
-      const restMid = Math.round(centre * (1 - restDrop));
-      trainingDay = {min: Math.round(trainMid * 0.98), max: Math.round(trainMid * 1.05)};
-      restDay = {min: Math.round(restMid * 0.97), max: Math.round(restMid * 1.02)};
-      leanPlan = {plannedPercent: preset.deficitPercent};
-    }
-    // non-lean goal ranges：区间只按目标预设算，不再接受手填的日区间覆盖。
-    if (goal !== 'lean') {
-      const gap = preset.deficitPercent;
-      const centre = Math.round(tdee * (1 - Math.min(gap, cap) / 100));
-      trainingDay = {min: Math.round(centre * 0.98), max: Math.round(centre * 1.04)};
-      restDay = {min: Math.round(centre * 0.95), max: Math.round(centre * 1.01)};
-    }
-    const proteinPerKgMin = preset.proteinPerKgMin;
-    const proteinPerKgMax = preset.proteinPerKgMax;
-    const proteinMin = Math.round(w * proteinPerKgMin);
-    const proteinMax = Math.round(w * proteinPerKgMax);
-    const proteinMid = Math.round(w * (proteinPerKgMin + proteinPerKgMax) / 2);
-    const fatMin = Math.round(Math.max(rules.fatFloorG, rules.fatIdealMinG));
-    const fatMax = Math.round(Math.max(fatMin, rules.fatIdealMaxG));
-    const fatMid = Math.round((fatMin + fatMax) / 2);
-    const budget = trainingDay.max;
-    const carbs = Math.max(0, Math.round((budget - proteinMid * 4 - fatMid * 9) / 4));
-    const trainingDeficit = deficitOf(trainingDay.max);
-    const restDeficit = deficitOf(restDay.max);
-    // 周均与预期速率按区间中值算：薄肌的「有效缺口」与周均不再出现两个口径。
-    const weeklyAverage = Math.round((((trainingDay.min + trainingDay.max) / 2) * weeklyTrainDays + ((restDay.min + restDay.max) / 2) * (7 - weeklyTrainDays)) / 7);
-    const weeklyAverageDeficit = deficitOf(weeklyAverage);
-    if (leanPlan) {
-      leanPlan.effectivePercent = Math.max(0, weeklyAverageDeficit);
-      leanPlan.weeklyLoss = Math.round(leanPlan.effectivePercent / 100 * tdee * 7 / 7700 * 100) / 100;
-      leanPlan.lossRatePercent = w > 0 ? Math.round(leanPlan.weeklyLoss / w * 1000) / 10 : null;
-      leanPlan.fatPerMonth = Math.round(leanPlan.weeklyLoss * 4.3 * 10) / 10;
-    }
-    const warnings = [];
-    // 不再把低目标抬到 2000：低于常见安全区间只提示，不改用户的目标数字。
-    const safety = sex === 'female' ? 1200 : 1500;
-    if (trainingDay.max < safety) warnings.push(`训练日目标上限 ${trainingDay.max} kcal 低于常见安全下限 ${safety} kcal：请复核体重、目标与缺口；App 不再自动抬到 2000`);
-    if (trainingDeficit > cap) warnings.push(`训练日缺口 ${trainingDeficit}% 超过口径上限 ${cap}%；要么降目标，要么把缺口上限调高并说明理由`);
-    if (restDeficit > cap) warnings.push(`休息日缺口 ${restDeficit}% 超过口径上限 ${cap}%`);
-    if (trainingDeficit < 0) warnings.push(`训练日目标上限比维持热量高 ${Math.abs(trainingDeficit)}%（盈余）`);
-    if (goal === 'cut' && trainingDeficit <= 0) warnings.push('目标是减脂，但当前区间不低于维持热量，减脂期不会有效果');
-    if (goal === 'gain' && trainingDeficit > 10) warnings.push('目标是增肌，但当前缺口偏大，增肌原料可能不足');
-    if (fatMin < 40) warnings.push('脂肪下限低于 40 g 会影响激素水平（口径：≥ 50 g，理想 55~70 g）');
-    if (trainingUnset) warnings.push('还没有训练计划：暂按久坐（系数 1.2）估算；到「记录→训练计划」保存每周天数后重新测算更准');
-    if (leanPlan) {
-      if (leanPlan.effectivePercent < 8) warnings.push(`有效缺口只有 ${leanPlan.effectivePercent}%，线条变化会很慢（每月约 -${leanPlan.fatPerMonth} kg 脂肪）；可以延长周期或提高维持热量`);
-      if (leanPlan.lossRatePercent !== null && leanPlan.lossRatePercent > 0.7) warnings.push(`每周减重 ${leanPlan.lossRatePercent}% 体重，超过保肌的安全上限 0.5~0.7%/周；薄肌要慢，快减必掉肌肉`);
-    }
-    // 目标对应的训练要求（2026-11-18）：每个大肌群的周组数、每组的次数区间、离力竭留几次。
-    // 数字与 docs/design/27-evidence-requirements.md 同一张表，改一处必须同改。
-    const trainingTargets = {
-      muscleSetsPerWeek: preset.muscleSetsPerWeek,
-      reps: preset.reps,
-      rir: preset.rir,
-      sessions: {min: 3, max: 6}
-    };
-    const ratePctPerWeek = preset.ratePctPerWeek;
-    const {weeklyLossFromRate} = (() => {
-      const expected = Math.round(((tdee - weeklyAverage) * 7 / 7700) * 100) / 100;
-      return {weeklyLossFromRate: w > 0 ? Math.round(Math.abs(expected) / w * 1000) / 10 : null};
-    })();
-    if (ratePctPerWeek && weeklyLossFromRate !== null) {
-      const [lo, hi] = ratePctPerWeek;
-      if (weeklyLossFromRate > hi) warnings.push(`按当前区间推算每周变化 ${weeklyLossFromRate}% 体重，高于「${goalLabelOf(goal)}」的 ${lo}~${hi}%/周：把缺口调小或延长周期`);
-      if (weeklyLossFromRate < lo && (goal === 'cut' || goal === 'lean')) warnings.push(`按当前区间推算每周变化 ${weeklyLossFromRate}% 体重，低于 ${lo}%/周：线条变化会很慢，可以延长周期`);
-    }
-    const lines = [
-      `维持热量（TDEE）：约 ${tdee} kcal／天（基础代谢 ${bmr} × 活动系数 ${factor}${trainingOff ? '（不健身）' : trainingUnset ? '（没有训练计划，按久坐）' : `，按每周 ${sessions} 次训练`}）`,
-      `目标摄入：训练日 ${trainingDay.min}~${trainingDay.max} kcal／天；休息日 ${restDay.min}~${restDay.max} kcal／天（周均 ${weeklyAverage}，相当于缺口 ${weeklyAverageDeficit}%）`,
-      `与维持热量相比：训练日缺口 ${trainingDeficit}%，休息日缺口 ${restDeficit}%（口径：缺口 ≤ 维持的 ${cap}%）`,
-      `蛋白质：${proteinMin}~${proteinMax} g（${proteinPerKgMin}~${proteinPerKgMax} g/kg，按目标）· 脂肪：${fatMin}~${fatMax} g（不低于 ${rules.fatFloorG} g）`,
-      `碳水：约 ${carbs} g（按训练日上限 ${budget} kcal 推算剩余热量）`,
-      `训练要求（${goalLabelOf(goal)}）：每个大肌群 ${trainingTargets.muscleSetsPerWeek[0]}~${trainingTargets.muscleSetsPerWeek[1]} 组/周 · 每组 ${trainingTargets.reps[0]}~${trainingTargets.reps[1]} 次 · RIR ${trainingTargets.rir[0]}~${trainingTargets.rir[1]}（离力竭留几次）`,
-      `体重速率：每周 ${ratePctPerWeek[0]}~${ratePctPerWeek[1]}%（约 ${Math.round(w * ratePctPerWeek[0] / 100 * 100) / 100}~${Math.round(w * ratePctPerWeek[1] / 100 * 100) / 100} kg），按当前区间推算约 ${weeklyLossFromRate}%`
-    ];
-    if (leanPlan) {
-      // 提高维持热量是唯一不碰口径的加速杠杆。
-      const altFactor = activityFactorFor(4);
-      const altTdee = Math.round(bmr * altFactor);
-      const altTarget = Math.round(altTdee * (1 - Math.min(preset.deficitPercent, cap) / 100));
-      lines.push(
-        `训练频率杠杆：3 次/周（系数 ${activityFactorFor(3)}）→ 维持 ${Math.round(bmr * activityFactorFor(3))}；4 次/周（系数 ${altFactor}）→ 维持约 ${altTdee}，12% 缺口目标约 ${altTarget} kcal`
-      );
-      lines.push(
-        `薄肌（线条）路径：计划缺口 ${leanPlan.plannedPercent}%，实际按 ${leanPlan.effectivePercent}% 执行 → 预计每周 -${leanPlan.weeklyLoss} kg（约 ${leanPlan.fatPerMonth} kg 脂肪/月，占体重 ${leanPlan.lossRatePercent}%）`,
-        `体脂跑道：10~15% 可见腹肌仅为媒体参考（受脂肪分布、光线、水合影响），不可靠。按当前速度每减 1 kg 脂肪约 ${leanPlan.weeklyLoss > 0 ? Math.round(1 / leanPlan.weeklyLoss) : '—'} 周，2 kg 约 ${leanPlan.weeklyLoss > 0 ? Math.round(2 / leanPlan.weeklyLoss) : '—'} 周`
-      );
-    }
-    return {
-      incomplete: false, goal, rules, preset,
-      bmr, factor, tdee, sessions, trainingUnset,
-      trainingDay, restDay, cap,
-      proteinMin, proteinMax, proteinMid, proteinPerKgMin, proteinPerKgMax,
-      fatMin, fatMax, fatMid, carbs, budget,
-      trainingDeficit, restDeficit, weeklyAverage, weeklyAverageDeficit,
-      // 1 kg of fat is ~7700 kcal, so the weekly gap converts to a rate the trend can grade against.
-      expectedWeeklyKg: Math.round(((tdee - weeklyAverage) * 7 / 7700) * 100) / 100,
-      trainingTargets, ratePctPerWeek, weeklyRatePercent: weeklyLossFromRate,
-      leanPlan,
-      warnings,
-      provisional: trainingUnset,
-      trainingOff,
-      lines
-    };
-  }
-  const GOAL_LABEL = {gain: '增肌', cut: '减脂', recomp: '增肌同时减脂', maintain: '保持身材', lean: '薄肌（线条）'};
-  /** 每个目标的实际口径：缺口/盈余、蛋白带与节奏，和 computeTargets 使用同一组数字。 */
-  // 文案必须是 GOAL_PRESETS 的镜像：以前这里写 8% / 2.0~2.2，与预设的 10% / 1.6~2.2 不一致，
-  // 用户按页面做和按 AI 做会得到两套方案。改预设时必须同改这里（tests/goal-requirements 守着）。
-  const GOAL_HINTS = {
-    gain: '热量比维持高 10%，蛋白 1.6~2.2 g/kg；体重常见 +0.25~0.5%/周，涨秤会带一点脂肪。',
-    recomp: '小幅缺口 8%，蛋白 2.0~2.4 g/kg；体重可能缓降或不动，围度变化更慢。',
-    cut: '缺口 18%，蛋白 2.3~2.6 g/kg；常见 −0.5~1%/周，降太快容易掉肌肉。',
-    lean: '缺口 12% 碳循环：训练日接近维持、休息日吃缺口；蛋白 2.2~2.6 g/kg，每周 −0.5~0.7%，8~12 周一阶段。',
-    maintain: '按维持热量吃，蛋白 1.6~2.0 g/kg；体重目标稳定在 0~+0.25%/周。'
-  };
-  /** Onboarding values -> computeTargets input. 训练天数统一取「记录→训练计划」的偏好。 */
-  function targetInputFrom(values) {
-    return {
-      sex: values.sex,
-      weight: values.weight,
-      height: values.height,
-      age: values.age,
-      goal: values.goal,
-      training: plannedSessions(),
-      rules: values.rules
-    };
-  }
-  /** 体重取「那天及以前」的最后一次测量：补记旧日期时不能用今天的体重重算旧目标。 */
-  function latestWeight(date = null) {
-    const rows = (state.measurements || []).filter(row => number(row.weight) !== null && validDate(row.date) && (!date || row.date <= date)).sort((a, b) => a.date.localeCompare(b.date));
-    return rows.length ? rows[rows.length - 1].weight : null;
-  }
-  /** Reads the 口径 overrides currently typed into the profile form. */
-  function ruleOverridesFrom(form) {
-    const rules = {};
-    for (const key of RULE_KEYS) {
-      const field = form.elements[key];
-      if (!field) continue;
-      const value = number(field.value);
-      if (value !== null && value > 0) rules[key] = value;
-    }
-    return rules;
-  }
-  /** Reads the profile form into the raw input computeTargets expects (no silent defaults). */
-  function profileTargetInput(form, options = {}) {
-    const weightField = number(form.elements.weight.value);
-    return {
-      sex: form.elements.sex.value,
-      height: form.elements.height.value,
-      weight: weightField !== null ? weightField : latestWeight(),
-      age: form.elements.age.value,
-      goal: form.elements.goal.value,
-      training: plannedSessions(),
-      rules: ruleOverridesFrom(form)
-    };
-  }
-  /**
-   * Real maintenance calories from the user's own log: mean intake minus the energy implied by the
-   * weight change over the same window. This is the only maintenance number that is not an estimate.
-   *
-   * Deliberately works on dates that actually have records (no "today minus N days" arithmetic), so a
-   * timezone or a gap in logging cannot silently shift the window.
-   */
-  function calibratedTdee(maxDays = 21) {
-    const meals = Array.isArray(state.meals) ? state.meals : [];
-    const byDay = new Map();
-    const countByDay = new Map();
-    for (const meal of meals) {
-      const date = String(meal.date || '');
-      if (!validDate(date)) continue;
-      const kcal = number(meal.calories);
-      if (kcal === null) continue;
-      byDay.set(date, (byDay.get(date) || 0) + kcal);
-      countByDay.set(date, (countByDay.get(date) || 0) + 1);
-    }
-    const allDays = [...byDay.keys()].sort().slice(-maxDays);
-    if (allDays.length < 14) {
-      return {ok: false, reason: `有热量的记录只有 ${allDays.length} 天，至少需要 14 天`};
-    }
-    // 校准分账：只把「那天吃得基本记全」的日子纳入平均摄入。
-    // 只记一两餐的日子会把平均摄入拉低，最后被读成「代谢低」——那其实是少记，不是代谢。
-    // 完整日门槛按这个人自己的中位餐数算（0.8 倍，至少 1 餐），一天只吃一顿的人也不会被误杀。
-    const counts = allDays.map(date => countByDay.get(date) || 1).sort((a, b) => a - b);
-    const typicalMeals = counts[Math.floor(counts.length / 2)];
-    const completeFloor = Math.max(1, Math.ceil(typicalMeals * 0.8));
-    const intakeDays = allDays.filter(date => (countByDay.get(date) || 1) >= completeFloor);
-    // 内部口径（1.4.58）：那天记录可信度低（只记一餐、普遍没标用油）不进平均摄入，
-    // 免得把「少记」算成「代谢低」。只影响计算，界面上不提示。
-    const trustedDays = typeof intakeConfidenceLevelFor === 'function'
-      ? intakeDays.filter(date => intakeConfidenceLevelFor(date) !== 'low')
-      : intakeDays;
-    const skippedDays = allDays.length - trustedDays.length;
-    if (trustedDays.length < 14) {
-      return {ok: false, reason: `记录基本完整的天只有 ${trustedDays.length} 天（另有 ${skippedDays} 天只记了一部分或可信度偏低），至少需要 14 天`};
-    }
-    const from = trustedDays[0], to = trustedDays[trustedDays.length - 1];
-    const points = (Array.isArray(state.measurements) ? state.measurements : [])
-      .filter(row => validDate(String(row.date)) && number(row.weight) !== null && String(row.date) >= from && String(row.date) <= to)
-      .map(row => ({date: String(row.date), weight: number(row.weight)}))
-      .sort((a, b) => a.date.localeCompare(b.date));
-    if (points.length < 2) {
-      return {ok: false, reason: `窗口内只有 ${points.length} 次体重记录，至少需要 2 次`};
-    }
-    const spanDays = Math.max(1, Math.round((Date.parse(points[points.length - 1].date) - Date.parse(points[0].date)) / 86400000));
-    const deltaKg = points[points.length - 1].weight - points[0].weight;
-    // 只加完整日的摄入：以前把「只吃了一餐的那天」也当整天算，等于替用户少算热量。
-    const meanIntake = trustedDays.reduce((sum, date) => sum + (byDay.get(date) || 0), 0) / trustedDays.length;
-    const tdee = Math.round(meanIntake - deltaKg * 7700 / spanDays);
-    return {
-      ok: true,
-      tdee,
-      meanIntake: Math.round(meanIntake),
-      deltaKg: Math.round(deltaKg * 10) / 10,
-      spanDays,
-      days: trustedDays.length,
-      skippedDays,
-      typicalMeals,
-      completeFloor,
-      from, to
-    };
-  }
-  /**
-   * 薄肌 is an 8~12 week block, not a permanent setting. The start date is stamped when the goal is
-   * saved, and the plan says which week it is and when to review.
-   */
-  function leanPhase(goal, startedAt) {
-    if (goal !== 'lean') return null;
-    const start = validDate(String(startedAt || '')) ? String(startedAt) : '';
-    if (!start) return {weeks: 0, start: null, due: false, text: '薄肌是 8~12 周一个阶段：保存档案后开始计时。'};
-    const days = Math.max(0, Math.round((Date.parse(localDate()) - Date.parse(start)) / 86400000));
-    const weeks = Math.floor(days / 7) + 1;
-    return {
-      weeks, start, due: weeks >= 8,
-      text: weeks >= 8
-        ? `薄肌阶段第 ${weeks} 周（起点 ${start}），已满 8 周：用实测维持热量重算，并考虑安排 1~2 周维持或换阶段`
-        : `薄肌阶段第 ${weeks} 周（起点 ${start}），第 8~12 周复盘`
-    };
-  }
-  /** Writes computed targets back into the profile form and reports the basis. */
-  async function recalcProfileTargets(options = {}) {
-    const form = $('#profile-form');
-    const status = $('#profile-target-status');
-    const input = profileTargetInput(form, options);
-    const result = computeTargets(input);
-    if (result.incomplete) {
-      status.className = 'target-status empty';
-      status.textContent = result.lines.join('\n');
-      return result;
-    }
-    // The saved number is the rest-day ceiling; the training-day range is shown alongside it so a
-    // single figure is never mistaken for "the" target.
-    form.elements.calorieTarget.value = result.trainingDay.max;
-    form.elements.referenceCalories.value = result.tdee;
-    form.elements.proteinMin.value = result.proteinMin;
-    form.elements.proteinMax.value = result.proteinMax;
-    form.elements.fatMin.value = result.fatMin;
-    form.elements.fatMax.value = result.fatMax;
-    // The formula TDEE is a starting point; the log-derived one is what the plan should trust.
-    const calibration = calibratedTdee();
-    const gapKcal = calibration.ok ? calibration.tdee - result.tdee : 0;
-    const gapPercent = calibration.ok && result.tdee > 0 ? Math.round(Math.abs(gapKcal) / result.tdee * 100) : 0;
-    const calibrationLine = calibration.ok
-      ? `实测维持热量：约 ${calibration.tdee} kcal（${calibration.days} 天完整记录，平均摄入 ${calibration.meanIntake}，${calibration.spanDays} 天体重变化 ${calibration.deltaKg} kg`
-        + (calibration.skippedDays > 0 ? `；另有 ${calibration.skippedDays} 天只记了一部分，未计入` : '') + '）'
-        + (gapPercent >= 10
-          ? `；与公式值 ${result.tdee} 相差 ${gapKcal > 0 ? '+' : ''}${gapKcal} kcal（${gapPercent}%）——差这么多通常是摄入记录不全（少记了油、零食或饮料），先补全几天的记录再决定信哪个`
-          : Math.abs(gapKcal) >= 120 ? `；与公式值 ${result.tdee} 相差 ${gapKcal > 0 ? '+' : ''}${gapKcal} kcal，以实测为准` : '；与公式值一致')
-      : `还测不出实测维持热量：${calibration.reason}（记录满 2~3 周再回来看）`;
-    status.className = 'target-status';
-    const phase = leanPhase(result.goal, state.profile && state.profile.leanPhaseStartedAt);
-    status.textContent = [options.auto ? '已按当前选择自动重算（未保存，点「保存档案」生效）：' : '已按「' + (GOAL_LABEL[result.goal] || '增肌同时减脂') + '」与你的口径测算：']
-      .concat(result.lines)
-      .concat(phase ? [phase.text] : [])
-      .concat([calibrationLine])
-      .concat(result.warnings.map(text => '⚠ ' + text))
-      .concat(['这是起点而非结论，用 2~4 周真实记录校准更可靠。'])
-      .join('\n');
-    // Weight doubles as the first measurement so the trend chart has a starting point.
-    if (options.saveMeasurement !== false && number(input.weight) !== null) {
-      const today = localDate();
-      const exists = (state.measurements || []).some(row => row.date === today && number(row.weight) !== null);
-      if (!exists) {
-        try {await api('/api/measurements', {date: today, weight: number(input.weight)});}
-        catch {notice('目标已测算，但体重起始记录保存失败；可稍后手动补记。', true);}
-      }
-    }
-    return result;
-  }
-  /**
-   * Changing weekly training frequency (or the goal) changes TDEE, so every derived target is
-   * recalculated at once: calorie ranges, protein, fat, carbs and the weekly average. Nothing is
-   * written until 保存档案, and the status line says so.
-   */
-  function installProfileAutoRecalc() {
-    const form = $('#profile-form');
-    if (!form) return;
-    const fields = ['goal', 'weight', 'height', 'age'];
-    form.addEventListener('change', event => {
-      const name = event.target && event.target.name;
-      if (!fields.includes(name)) return;
-      recalcProfileTargets({saveMeasurement: false, auto: true}).catch(() => {});
-    });
-  }
-  async function persistProfile(extra) {
-    const form = $('#profile-form');
-    const goal = form.elements.goal.value;
-    // 区间随档案一起落库，原生层的问答/推送上下文才能拿到同一套目标。
-    const plan = computeTargets(profileTargetInput(form));
-    const payload = {
-      sex: form.elements.sex.value,
-      height: number(form.elements.height.value),
-      age: number(form.elements.age.value),
-      goal,
-      // Stamping the start date here is what makes the 8~12 week review possible at all.
-      ...(goal === 'lean' && !(state.profile && state.profile.leanPhaseStartedAt) ? {leanPhaseStartedAt: localDate()} : {}),
-      training: plannedSessions(),
-      ...(plan && !plan.incomplete ? {
-        trainingDayMin: plan.trainingDay.min, trainingDayMax: plan.trainingDay.max,
-        restDayMin: plan.restDay.min, restDayMax: plan.restDay.max
-      } : {}),
-      ...ruleOverridesFrom(form),
-      ...extra
-    };
-    for (const key of ['calorieTarget', 'referenceCalories', 'proteinMin', 'proteinMax', 'fatMin', 'fatMax']) {
-      const value = number(form.elements[key].value);
-      if (value !== null) payload[key] = value;
-    }
-    return api('/api/profile', payload);
-  }
 /* Fragment 42-diet-domain -- 饮食领域层（纯计算，禁 DOM；由 00/10/50/60/70 迁入，2026-11-27 Phase 2）
  *
  * 只允许纯函数与常量：不读页面节点、不写页面内容、不弹窗（连注释也不要写出被禁的 DOM 接口名，
@@ -4871,7 +4431,7 @@ function applyTrainingVisibility() {
   const PACKAGED_NAME_HINTS = /薯片|薯条|饼干|曲奇|巧克力|面包|蛋糕|吐司|坚果|花生|核桃|腰果|瓜子|酸奶|牛奶|豆奶|奶酪|芝士|饮料|可乐|雪碧|果汁|咖啡|奶茶|蛋白棒|能量棒|糖果|果冻|冰淇淋|雪糕|布丁|香肠|火腿肠|培根|罐头|方便面|泡面|麦片|谷物|代餐|蛋白粉|乳清蛋白|奶昔/;
   const ESTIMATE_LIMITS = Object.freeze({items: 24, name: 120, grams: 20000, calories: 100000, macros: 1000, notes: 6, note: 160, draftId: 120});
   function goalLabel(goal) {
-    // 与 40-targets 的 goalLabelOf / GOAL_LABEL 保持同一套文案：同一目标在能量卡与目标状态区不能出现两种写法。
+    // 与 92-targets 的 goalLabelOf / GOAL_LABEL 保持同一套文案：同一目标在能量卡与目标状态区不能出现两种写法。
     const map = {gain: '增肌', cut: '减脂', recomp: '增肌同时减脂', lean: '薄肌（线条）', maintain: '保持身材'};
     return map[String(goal || 'recomp')] || '饮食';
   }
@@ -5981,6 +5541,8 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     notice('已带入餐食描述；生成估算预览并确认后才会保存。');
     revealField('meal-text', {focus: false, block: 'start'});
   }
+  // 快速记录弹窗在 45 的模块装配期就要用它渲染餐次按钮；定义必须早于 45 安装函数执行（72 归档后加载已太晚）。
+  const QUICK_MEAL_TYPES = [['breakfast', '早餐'], ['lunch', '午餐'], ['dinner', '晚餐'], ['snack', '加餐']];
   function installQuickRecordControls() {
     const heading = $('.energy-card .card-heading');
     if (heading && !$('#quick-record')) {
@@ -6896,519 +6458,6 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   }
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
-  const onboarding = {step: 1, total: 4, done: false, result: null, saving: false};
-  function onboardingStep(step) {
-    const started = (window.performance && performance.now ? performance.now() : Date.now());
-    onboarding.step = Math.min(onboarding.total, Math.max(1, step));
-    $$('.onboarding-step').forEach(node => {node.hidden = Number(node.dataset.step) !== onboarding.step;});
-    $$('#onboarding-dots .step-dot').forEach(dot => dot.classList.toggle('done', Number(dot.dataset.step) <= onboarding.step));
-    $('#ob-back').hidden = onboarding.step === 1;
-    $('#ob-next').hidden = onboarding.step === onboarding.total;
-    $('#ob-finish').hidden = onboarding.step !== onboarding.total;
-    const spent = ((window.performance && performance.now ? performance.now() : Date.now()) - started);
-    (window.__perfLog = window.__perfLog || []).push({label: 'onboardingStep', step: onboarding.step, ms: Math.round(spent)});
-    console.info('[ob] step', onboarding.step, 'in', Math.round(spent), 'ms');
-  }
-  function showOnboarding(show) {
-    const node = $('#onboarding');
-    if (!node) return;
-    node.hidden = !show;
-    document.body.style.overflow = show ? 'hidden' : '';
-    if (show) onboardingStep(1);
-  }
-  function obValues() {
-    const g = name => {const checked = document.querySelector(`#ob-goals input[name=${name}]:checked`); return checked ? checked.value : '';};
-    return {
-      sex: $('#ob-sex').value,
-      height: number($('#ob-height').value),
-      weight: number($('#ob-weight').value),
-      age: number($('#ob-age').value),
-      goal: g('goal'),
-      training: plannedSessions()
-    };
-  }
-  function paintGoalHints() {
-    const form = $('#profile-form');
-    const goal = form ? form.elements.goal.value : '';
-    const profileHint = $('#profile-goal-hint');
-    if (profileHint) profileHint.textContent = GOAL_HINTS[goal] || '选择一个饮食目标后，这里会说明热量与蛋白口径。';
-    const checked = document.querySelector('#ob-goals input[name=goal]:checked');
-    const obHint = $('#ob-goal-hint');
-    if (obHint) obHint.textContent = checked ? (GOAL_HINTS[checked.value] || '') : '五个目标的缺口、蛋白带与节奏都不一样；选一个再测算。';
-  }
-  function obSyncTargets() {
-    const values = obValues();
-    paintGoalHints();
-    const node = $('#ob-result');
-    // 不预选目标：没有明确选择前，这里只提示，不偷偷按某个默认目标测算。
-    if (!document.querySelector('#ob-goals input[name=goal]:checked')) {
-      onboarding.result = null;
-      node.className = 'target-status empty';
-      node.textContent = '选择一个饮食目标后，这里会按你的口径给出测算结果。';
-      return null;
-    }
-    const result = computeTargets(targetInputFrom(values));
-    onboarding.result = result;
-    if (result.incomplete) {
-      node.className = 'target-status empty';
-      node.textContent = result.lines.join('\n');
-      return result;
-    }
-    node.className = 'target-status';
-    node.textContent = ['按「' + (GOAL_LABEL[result.goal] || '') + '」与你的口径测算：'].concat(result.lines)
-      .concat(result.warnings.map(text => '⚠ ' + text)).join('\n');
-    return result;
-  }
-  function obNext() {
-    const message = $('#ob-feedback');
-    if (onboarding.step === 1) {
-      const v = obValues();
-      // 校验只做行内提示（markFieldInvalid + aria），不再往底部状态行重复同一句话。
-      if (!v.sex) {markFieldInvalid($('#ob-sex'), '请选择性别，用于测算基础代谢。'); $('#ob-sex').focus(); return;}
-      if (!(v.height > 0)) {markFieldInvalid($('#ob-height'), '请填写身高，例如 166。'); $('#ob-height').focus(); return;}
-      if (!(v.weight > 0)) {markFieldInvalid($('#ob-weight'), '请填写当前体重，例如 64.3。'); $('#ob-weight').focus(); return;}
-      // Age is required: guessing it silently changes the whole target.
-      if (!(v.age > 0)) {markFieldInvalid($('#ob-age'), '请填写年龄，测算热量需要它（不会用默认值代替）。'); $('#ob-age').focus(); return;}
-    }
-    if (onboarding.step === 2 && !document.querySelector('#ob-goals input[name=goal]:checked')) {feedback(message, '请先选择饮食目标。', true); return;}
-    if (onboarding.step === 2 && (!onboarding.result || onboarding.result.incomplete)) {feedback(message, '请先补齐基本信息，再选择饮食目标。', true); return;}
-    feedback(message, '');
-    onboardingStep(onboarding.step + 1);
-    if (onboarding.step === 2) obSyncTargets();
-    // Show step 4 first, then do the checks: a slow native route must not hold the transition.
-    if (onboarding.step === 4) setTimeout(() => refreshPermissionChecklist().catch(() => {}), 30);
-    if (onboarding.step === 3) {
-      const provider = $('#ob-provider').value;
-      const defaults = (window.QinghengAdapter.defaults || {})[provider] || {};
-      const current = (state.settings.providers || {})[provider] || {};
-      if (!$('#ob-baseurl').value) $('#ob-baseurl').value = current.baseUrl || defaults.baseUrl || '';
-      if (!$('#ob-model').value) $('#ob-model').value = current.model || defaults.model || '';
-    }
-  }
-  async function obFinish() {
-    if (onboarding.saving) return;
-    const message = $('#ob-feedback');
-    const values = obValues();
-    const result = onboarding.result || computeTargets(targetInputFrom(values));
-    if (result.incomplete) {feedback(message, result.lines.join(' '), true); return;}
-    onboarding.saving = true;
-    $('#ob-finish').disabled = true;
-    feedback(message, '正在保存并测算…');
-    try {
-      $('#profile-form').elements.sex.value = values.sex || '';
-      $('#profile-form').elements.height.value = values.height;
-      $('#profile-form').elements.age.value = values.age ?? '';
-      $('#profile-form').elements.goal.value = values.goal;
-      $('#profile-form').elements.weight.value = values.weight;
-      $('#profile-form').elements.calorieTarget.value = result.trainingDay.max;
-      $('#profile-form').elements.referenceCalories.value = result.tdee;
-      $('#profile-form').elements.proteinMin.value = result.proteinMin;
-      $('#profile-form').elements.proteinMax.value = result.proteinMax;
-      $('#profile-form').elements.fatMin.value = result.fatMin;
-      $('#profile-form').elements.fatMax.value = result.fatMax;
-      await persistProfile({onboardingDone: true});
-      // First weight becomes the trend baseline.
-      const today = localDate();
-      if (!(state.measurements || []).some(row => row.date === today && number(row.weight) !== null)) {
-        await api('/api/measurements', {date: today, weight: values.weight}).catch(() => undefined);
-      }
-      const provider = $('#ob-provider').value;
-      const key = $('#ob-apikey').value.trim();
-      const baseUrl = $('#ob-baseurl').value.trim();
-      const model = $('#ob-model').value.trim();
-      const allowExternal = $('#ob-allow').hidden || $('#ob-allow').checked;
-      if (baseUrl && model && (key || allowExternal)) {
-        await api('/api/settings', {provider, baseUrl, model, allowExternal, ...(key ? {apiKey: key} : {})});
-      }
-      obSyncTargets();
-      feedback(message, '已保存，开始记录吧。');
-      await loadState({quiet: true}).catch(() => undefined);
-      onboarding.done = true;
-      showOnboarding(false);
-      notice('设置完成。已按你的目标写入热量与蛋白质、脂肪区间。');
-      switchTab('today');
-    } catch (error) {
-      feedback(message, error.message, true);
-    } finally {
-      onboarding.saving = false;
-      $('#ob-finish').disabled = false;
-    }
-  }
-  function renderTargetStatus() {
-    const node = $('#profile-target-status');
-    paintGoalHints();
-    const p = state.profile || {};
-    if (number(p.calorieTarget) === null) {
-      node.className = 'target-status empty';
-      node.textContent = '尚未测算。填写性别、身高、体重与年龄后点「按目标重新测算」；训练天数取自「记录 → 训练计划」。';
-      return;
-    }
-    node.className = 'target-status';
-    const goal = GOAL_LABEL[p.goal] || '未设置目标';
-    const temporary = targetAdjustmentForDate(localDate());
-    // 展示与「今天」页同一套计算：目标预设算出的训练日/休息日区间，不再读手填字段。
-    const range = intakeRangeForDate(localDate());
-    if (range.unset) {
-      node.className = 'target-status empty';
-      node.textContent = '尚未测算。填写性别、身高、体重与年龄后点「按目标重新测算」；训练天数取自「记录 → 训练计划」。';
-      return;
-    }
-    const missing = [];
-    if (number(p.age) === null) missing.push('年龄');
-    if (plannedSessions() === null) missing.push('训练计划');
-    const trainingToday = trainedOn(localDate());
-    node.textContent = [
-      `当前目标：${goal}`,
-      `维持热量 ${number(p.referenceCalories) !== null ? fmt(p.referenceCalories, 0) + ' kcal' : '未测算'} · 训练日 ${fmt(range.trainingDay.min, 0)}~${fmt(range.trainingDay.max, 0)} kcal · 休息日 ${fmt(range.restDay.min, 0)}~${fmt(range.restDay.max, 0)} kcal`,
-      `今日按${trainingToday ? '训练日' : '休息日'}：${trainingToday ? fmt(range.trainingDay.min, 0) + '~' + fmt(range.trainingDay.max, 0) : fmt(range.restDay.min, 0) + '~' + fmt(range.restDay.max, 0)} kcal（记录页保存训练动作后自动切换）`,
-      `蛋白质 ${fmt(p.proteinMin, 0)}~${fmt(p.proteinMax, 0)} g · 脂肪 ${fmt(p.fatMin, 0)}~${fmt(p.fatMax, 0)} g`,
-      ...(missing.length ? [`⚠ 还缺 ${missing.join('、')}：训练计划为空时按久坐估算，到「记录→训练计划」保存后点「按目标重新测算」。`] : []),
-      ...(temporary ? [`今日临时目标：热量 ${fmt(temporary.temporary.calorieTarget, 0)} kcal · 脂肪上限 ${fmt(temporary.temporary.fatMax, 0)} g；原目标不变，明日结束后恢复。`] : []),
-      '口径与阈值可在下方「口径与手动调整」中修改，改完点「按目标重新测算」。'
-    ].join('\n');
-  }
-  $('#profile-goal').addEventListener('change', () => {
-    const form = $('#profile-form');
-    form.elements.weight.value = form.elements.weight.value || latestWeight() || '';
-    paintGoalHints();
-    recalcProfileTargets();
-  });
-  $('#recalc-target').addEventListener('click', async event => {
-    const button = event.currentTarget, message = $('.form-feedback', $('#profile-form'));
-    button.disabled = true;
-    feedback(message, '正在测算…');
-    try {
-      const result = await recalcProfileTargets();
-      if (result) {await persistProfile({}); await loadState({quiet: true}); feedback(message, '已按目标测算并保存。');}
-      else feedback(message, '请先填写身高和体重。', true);
-    } catch (error) {feedback(message, error.message, true);} finally {button.disabled = false;}
-  });
-  $('#restart-onboarding').addEventListener('click', async () => {
-    if (!await askConfirm('重新走一遍档案向导（目标、身体、训练、连接）。已有记录不会被删除。继续吗？', {title: '重新设置档案', ok: '开始设置'})) return;
-    const form = $('#profile-form');
-    $('#ob-sex').value = form.elements.sex.value || '';
-    $('#ob-height').value = form.elements.height.value || '';
-    $('#ob-age').value = form.elements.age.value || '';
-    $('#ob-weight').value = form.elements.weight.value || latestWeight() || '';
-    const goal = form.elements.goal.value || '';
-    const radio = document.querySelector(`#ob-goals input[value="${goal}"]`);
-    if (radio) radio.checked = true;
-    showOnboarding(true);
-  });
-  $('#ob-next').addEventListener('click', obNext);
-  $('#ob-back').addEventListener('click', () => {feedback($('#ob-feedback'), ''); onboardingStep(onboarding.step - 1);});
-  $('#ob-finish').addEventListener('click', obFinish);
-  $('#ob-finish-early')?.addEventListener('click', () => {obFinish().catch(error => feedback($('#ob-feedback'), error.message, true));});
-  $('#ob-skip-ai')?.addEventListener('click', () => {
-    feedback($('#ob-feedback'), '');
-    onboardingStep(4);
-    setTimeout(() => refreshPermissionChecklist().catch(() => {}), 30);
-  });
-  $('#ob-skip-checks')?.addEventListener('click', () => {obFinish().catch(error => feedback($('#ob-feedback'), error.message, true));});
-  $('#ob-skip').addEventListener('click', async () => {
-    showOnboarding(false);
-    try {await api('/api/profile', {onboardingDone: true}); await loadState({quiet: true});}
-    catch {notice('已跳过引导；可随时在「我的」重新填写。', true);}
-  });
-  $$('#ob-goals input').forEach(input => input.addEventListener('change', obSyncTargets));
-  $('#ob-height').addEventListener('input', obSyncTargets);
-  $('#ob-weight').addEventListener('input', obSyncTargets);
-  $('#export-markdown').addEventListener('click', async event => {
-    const button = event.currentTarget, message = $('#data-feedback');
-    button.disabled = true;
-    feedback(message, '正在生成 Markdown…');
-    try {
-      const data = await api('/api/export-markdown', {});
-      if (!data || typeof data.markdown !== 'string' || !data.markdown.length) throw new Error('生成的内容为空，请检查是否有记录。');
-      const filename = String(data.filename || `qingheng-${localDate()}.md`);
-      if (window.QinghengAdapter.hasNative() && typeof window.QinghengNative.exportText === 'function') {
-        window.QinghengNative.exportText(filename, data.markdown);
-        feedback(message, '请选择手机保存位置，即可得到 Markdown 文件。');
-      } else {
-        const url = URL.createObjectURL(new Blob([data.markdown], {type: 'text/markdown;charset=utf-8'}));
-        const link = document.createElement('a');
-        link.href = url; link.download = filename; document.body.append(link); link.click(); link.remove();
-        feedback(message, 'Markdown 已开始下载。');
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
-      }
-    } catch (error) {feedback(message, error.message, true);} finally {button.disabled = false;}
-  });
-  $('#chat-send').addEventListener('click',sendChat);
-  $('#app-dialog-ok').addEventListener('click',()=>closeDialog(true));
-  $('#app-dialog-cancel').addEventListener('click',()=>closeDialog(false));
-  $('#app-dialog').addEventListener('click',event=>{if(event.target.id==='app-dialog')closeDialog(false);});
-  document.addEventListener('keydown',event=>{if(event.key!=='Escape')return;if(!$('#item-recalc-dialog').hidden)closeItemRecalc();else if(!$('#app-dialog').hidden)closeDialog(false);});
-  // Deleting one Q&A record now happens from its long-press sheet, so this list only clears all.
-  $('#chat-clear').addEventListener('click',async event=>{if(!await askConfirm('确定清空本机问答记录吗？此操作无法撤销。',{title:'清空问答记录',ok:'清空',danger:true}))return;const button=event.currentTarget;button.disabled=true;try{await api('/api/chatlog',undefined,'DELETE');await loadState({quiet:true});notice('问答记录已清空。');}catch(error){notice(error.message,true);}finally{button.disabled=false;}});
-  $('#push-form').addEventListener('submit',event=>{event.preventDefault();savePush(event.currentTarget);});
-  $('#push-test').addEventListener('click',async event=>{const message=$('#push-feedback'),button=event.currentTarget;button.disabled=true;feedback(message,'正在发送测试通知…');try{await api('/api/notification-test',{});feedback(message,'已发送；若没看到通知，请检查系统通知权限。');}catch(error){feedback(message,error.message,true);}finally{button.disabled=false;}});
-  $('#chat-question').addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter')sendChat();});
-  /** "用油 1 勺" when the record carries an explicit oil amount; empty otherwise. */
-  function oilLabel(meal) {
-    const grams = number(meal?.oilGrams);
-    if (grams === null || grams <= 0) return '';
-    const spoons = number(meal?.oilSpoons);
-    return `<span>用油 <b>${spoons !== null ? fmt(spoons, 1) + ' 勺/' : ''}${fmt(grams, 0)} g</b></span>`;
-  }
-  const MEAL_SLOT_ORDER = ['breakfast', 'lunch', 'dinner', 'snack'];
-  /** 用户手动开合过哪一格就记下来：重画不该把他刚展开的那一段收回去。 */
-  const mealSlotOpen = new Map();
-  /**
-   * The record list is grouped by day (the way 薄荷健康 shows 按天卡片) and capped at five meals until
-   * the user asks for everything. Both keep the page short without hiding data.
-   */
-  const RECORD_MEALS_COLLAPSED = 5;
-  let recordMealsExpanded = false;
-  /** 10-18 for this year, 2025-10-18 otherwise. */
-  function mealDayLabel(day) {
-    if (!validDate(day)) return '未标日期';
-    const today = localDate();
-    const sameYear = day.slice(0, 4) === today.slice(0, 4);
-    return sameYear ? day.slice(5) : day;
-  }
-  /** Median of the finite values, or null when there is nothing to summarise. */
-  function median(values) {
-    const clean = values.filter(value => number(value) !== null).map(Number).sort((a, b) => a - b);
-    if (!clean.length) return null;
-    const middle = Math.floor(clean.length / 2);
-    return clean.length % 2 ? clean[middle] : (clean[middle - 1] + clean[middle]) / 2;
-  }
-  /**
-   * Two 30-day windows compared with medians: robust to a single unusual reading, and honest about
-   * its own limits — it reports the direction of the numbers, not a judgement about health.
-   */
-  function statsTableHtml() {
-    const rows = [];
-    const window = (fromDays, toDays) => {
-      const end = dayTime(activeDate) - toDays * 86400000;
-      const start = dayTime(activeDate) - fromDays * 86400000;
-      return (state.measurements || []).filter(record => validDate(record.date) && record.date <= activeDate
-        && dayTime(record.date) > start && dayTime(record.date) <= end);
-    };
-    const previous = window(60, 30), current = window(30, 0);
-    if (!previous.length || !current.length)
-      return `<p class="fine-print">需要前后各至少一个 30 天窗口的测量才能对照，目前${previous.length ? '' : '缺少 30~60 天前的记录'}${(!previous.length && !current.length) ? '，也' : ''}${current.length ? '' : '缺少最近 30 天的记录'}。</p>`;
-    const height = number(state.profile.height);
-    const specs = [
-      {label:'体重', unit:'kg', key:'weight', direction:'down', digits:2},
-      {label:'BMI', unit:'', key:'bmi', direction:'down', digits:2},
-      {label:'体脂率', unit:'%', key:'bodyFat', direction:'down', digits:1},
-      {label:'肌肉量', unit:'kg', key:'muscle', direction:'up', digits:2},
-      {label:'腰围', unit:'cm', key:'waist', direction:'down', digits:1},
-      {label:'基础代谢', unit:'kcal', key:'bmr', direction:'up', digits:0},
-    ];
-    const value = (record, spec) => spec.key === 'bmi'
-      ? (number(record.weight) !== null && height > 0 ? Number(record.weight) / ((height / 100) ** 2) : null)
-      : number(record[spec.key]);
-    const goal = (state.profile || {}).goal;
-    // Which direction of the scale is "towards the goal" is a user choice, not a health claim.
-    const lighterIsGoal = goal !== 'gain';
-    for (const spec of specs) {
-      const before = median(previous.map(record => value(record, spec)));
-      const after = median(current.map(record => value(record, spec)));
-      if (before === null || after === null) continue;
-      const diff = after - before;
-      const flat = Math.abs(diff) < Math.max(0.05, Math.abs(before) * 0.005);
-      const wants = spec.key === 'muscle' || spec.key === 'bmr' ? 'up' : (lighterIsGoal ? 'down' : 'up');
-      const tone = flat ? 'flat' : ((diff > 0 ? 'up' : 'down') === wants ? 'good' : 'bad');
-      const arrow = flat ? '' : `<span class="inline-icon" aria-hidden="true"><img src="./icon-glyph-trends.svg" alt="" width="15" height="15" style="transform:${diff > 0 ? 'none' : 'scale(-1,-1)'}"></span>`;
-      const label = flat ? '基本持平' : `${diff > 0 ? '+' : '−'}${fmt(Math.abs(diff), spec.digits)}${spec.unit}`;
-      rows.push(`<tr><td>${esc(spec.label)}</td><td class="num">${fmt(before, spec.digits)}${spec.unit ? ` <small>${esc(spec.unit)}</small>` : ''}</td>`
-        + `<td class="num">${fmt(after, spec.digits)}${spec.unit ? ` <small>${esc(spec.unit)}</small>` : ''}</td>`
-        + `<td><span class="stats-trend stats-${tone}">${arrow}${esc(label)}</span></td></tr>`);
-    }
-    if (!rows.length) return '<p class="fine-print">前后两个窗口里可对照的指标不足。</p>';
-    return `<table class="stats-table"><caption class="fine-print">按中位数比较「30~60 天前」与「最近 30 天」，只描述数字方向，不是健康或医疗结论。</caption>`
-      + `<thead><tr><th scope="col">指标</th><th scope="col">30~60 天前</th><th scope="col">最近 30 天</th><th scope="col">变化</th></tr></thead>`
-      + `<tbody>${rows.join('')}</tbody></table>`;
-  }
-  let trendTooltipTimer = null;
-  /** The most recent completed Monday–Sunday week ends on or before `date`. */
-  function completedWeekEnd(date) {
-    const value = String(date || '');
-    const day = new Date(`${value}T12:00:00`);
-    if (Number.isNaN(day.getTime())) return value;
-    day.setDate(day.getDate() - day.getDay());
-    const pad = part => String(part).padStart(2, '0');
-    return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
-  }
-  /** Optional target-weight band; no fields means no band, not an inferred target. */
-  function trendTargetBand(profile, y, left, right, topLimit, bottomLimit) {
-    const min = number(profile && profile.weightTargetMin), max = number(profile && profile.weightTargetMax);
-    if (!(min > 0) || !(max > min)) return '';
-    const clamp = value => Math.max(topLimit, Math.min(bottomLimit, value));
-    const top = clamp(y(max)), bottom = clamp(y(min));
-    if (!(bottom > top)) return '';
-    return `<rect class="chart-target-band" data-target-band="1" x="${left}" y="${top.toFixed(2)}" width="${right - left}" height="${(bottom - top).toFixed(2)}"><title>目标体重 ${fmt(min)}–${fmt(max)} kg</title></rect>`;
-  }
-  function renderTrends() {
-    if (trendTooltipTimer) {clearTimeout(trendTooltipTimer); trendTooltipTimer = null;}
-    if (window.__qinghengStatePending) {
-      const headline = $('#trend-headline'); if (headline) headline.hidden = true;
-      $('#trend-stats').innerHTML = '';
-      $('#weight-chart').innerHTML = stateBlock({kind: 'loading', title: '正在整理趋势', body: '本机数据载入后会自动画出来。', symbol: 'ring'});
-      return;
-    }
-    const range = $('#trend-range').value;
-    const cutoff = range === 'all' ? -Infinity : dayTime(activeDate)-(Number(range)-1)*86400000;
-    const records = state.measurements.filter(record => validDate(record.date) && record.date <= activeDate && dayTime(record.date)>=cutoff).sort((a,b) => a.date.localeCompare(b.date));
-    const points = records.filter(record => number(record.weight)!==null && Number(record.weight)>0);
-    const height = number(state.profile.height);
-    $('#measurement-history').innerHTML = records.length ? [...records].reverse().map(item => `<tr><td>${esc(item.date)}</td><td class="num">${fmt(item.weight)}</td><td class="num">${fmt(item.waist)}</td><td class="num">${fmt(item.bodyFat)}</td><td class="num">${fmt(item.muscle)}</td><td class="num">${fmt(number(item.weight)!==null && height>0 ? item.weight / ((height/100)**2) : null)}</td></tr>`).join('') : '<tr><td colspan="6">这个范围内尚无测量记录。缺失数值显示为 —。</td></tr>';
-    // Body-composition comparison, computed locally: the previous 30-day window versus the last
-    // 30 days. It reports direction only, never a medical verdict, and shows — for missing values.
-    $('#stats-table').innerHTML = statsTableHtml();
-    renderWeeklyReview();
-    if (!points.length) {
-      const weekly = $('#trend-weekly');
-      if (weekly) {weekly.hidden = true; weekly.textContent = '';}
-      const headline = $('#trend-headline'); if (headline) {headline.hidden = true; headline.innerHTML = '';}
-      $('#weight-chart').innerHTML = stateBlock({kind: 'empty', title: '记录第一笔，趋势从这里开始', body: '之后每次称重都会画进这条折线；不需要先填满坐标轴。', symbol: 'leaf'});
-      $('#trend-stats').innerHTML = '';
-      return;
-    }
-    const first = points[0], last = points[points.length-1];
-    // View-box sized close to the rendered phone width so axis text stays legible after scaling.
-    const W=330,H=215,L=46,R=16,T=18,B=36,plotW=W-L-R,plotH=H-T-B;
-    const weights = points.map(item => Number(item.weight));
-    // Weekly means are what the written rules use for weight judgement, so they are drawn on top
-    // of the raw points instead of being left to the eye.
-    const weeklyMeans = (() => {
-      const byWeek = new Map();
-      for (const row of points) {
-        const date = new Date(`${row.date}T00:00:00`);
-        if (Number.isNaN(date.getTime())) continue;
-        const monday = new Date(date);
-        const iso = (date.getDay() + 6) % 7;
-        monday.setDate(date.getDate() - iso);
-        const key = localDate(monday);
-        if (!byWeek.has(key)) byWeek.set(key, []);
-        byWeek.get(key).push(number(row.weight));
-      }
-      return [...byWeek.entries()].map(([week, values]) => ({week, mean: values.reduce((sum, v) => sum + v, 0) / values.length}))
-        .sort((a, b) => a.week.localeCompare(b.week));
-    })();
-    const lastTwo = weeklyMeans.slice(-2);
-    const weeklyNote = lastTwo.length === 2
-      ? `本周均值 ${fmt(lastTwo[1].mean)} kg（${lastTwo[1].week} 起）· 上周均值 ${fmt(lastTwo[0].mean)} kg · 变化 ${lastTwo[1].mean - lastTwo[0].mean >= 0 ? '+' : ''}${fmt(lastTwo[1].mean - lastTwo[0].mean)} kg`
-      : lastTwo.length === 1 ? `本周均值 ${fmt(lastTwo[0].mean)} kg · 还缺上一周的数据，暂时无法对比` : '';
-    const minWeight=Math.min(...weights),maxWeight=Math.max(...weights), pad=Math.max(.6,(maxWeight-minWeight)*.22);
-    // nice ticks：把 4 条网格线对齐到 0.1/0.2/0.25/0.5/1 这类整步长，
-    // 否则刻度会读出 63.3 / 63.9 / 64.4 这种由数据极值插值出来的假精度（2026-10-29）。
-    const rawStep = (maxWeight + pad - Math.max(0, minWeight - pad)) / 4;
-    const tickStep = [0.1,0.2,0.25,0.5,1,2,5].find(step => step >= rawStep) || 5;
-    const low = Math.max(0, Math.floor(Math.max(0, minWeight - pad) / tickStep) * tickStep);
-    const high = Math.ceil((maxWeight + pad) / tickStep) * tickStep;
-    const start = dayTime(first.date), end=dayTime(last.date);
-    const x = date => end===start ? L+plotW/2 : L+(dayTime(date)-start)/(end-start)*plotW;
-    const y = value => T+(high-value)/(high-low)*plotH;
-    const coords=points.map(item => [x(item.date),y(item.weight)]);
-    const path=coords.map(([px,py],index) => `${index?'L':'M'}${px.toFixed(2)},${py.toFixed(2)}`).join(' ');
-    const grid=Array.from({length:5},(_,i) => {const value=low+(high-low)*i/4,py=y(value);return `<line class="chart-grid" x1="${L}" x2="${W-R}" y1="${py}" y2="${py}"/><text class="chart-text" x="${L-8}" y="${py+4.5}" text-anchor="end">${fmt(value)}</text>`;}).join('');
-    const labels = end===start ? `<text class="chart-text" x="${x(first.date)}" y="${H-10}" text-anchor="middle">${esc(first.date)}</text>` : `<text class="chart-text" x="${L}" y="${H-10}" text-anchor="start">${esc(first.date)}</text><text class="chart-text" x="${W-R}" y="${H-10}" text-anchor="end">${esc(last.date)}</text>`;
-    const targetBand = trendTargetBand(state.profile, y, L, W - R, T, H - B);
-    // Few points are readable individually; many would collide, so only label short ranges.
-    // 相邻同值只标一次（内联判定，不引入外部函数）：连续几天体重相同会把标签叠成一团。
-const values = points.length<=7 ? points.map((item,i) => {
-  const prev = i > 0 ? fmt(points[i-1].weight) : '';
-  if (prev === fmt(item.weight)) return '';
-  return `<text class="chart-value" x="${coords[i][0]}" y="${coords[i][1]-12}" text-anchor="middle">${fmt(item.weight)}</text>`;
-}).join('') : '';
-    // The weekly mean is the line the written rules judge by, drawn dashed over the raw points.
-    const meanCoords = weeklyMeans
-      .filter(entry => entry.mean > 0 && (end === start || (dayTime(entry.week) >= start - 6 * 86400000 && dayTime(entry.week) <= end)))
-      .map(entry => [Math.max(L, x(entry.week)), y(entry.mean)]);
-    const meanPath = meanCoords.length > 1 ? `<path class="chart-line chart-mean" d="${meanCoords.map(([px,py],index) => `${index?'L':'M'}${px.toFixed(2)},${py.toFixed(2)}`).join(' ')}"/>` : '';
-    const hitAreas = points.map((item, index) => {
-      const previous = index ? Number(points[index - 1].weight) : null;
-      const difference = previous === null ? '首笔记录' : `${Number(item.weight) - previous > 0 ? '+' : ''}${fmt(Number(item.weight) - previous)} kg`;
-      return `<circle class="chart-hit-area" cx="${coords[index][0]}" cy="${coords[index][1]}" r="22" fill="currentColor" fill-opacity="0.001" data-trend-point="${index}" data-date="${esc(item.date)}" data-weight="${fmt(item.weight)}" data-delta="${esc(difference)}" tabindex="0" role="button" aria-label="查看 ${esc(item.date)} 体重 ${fmt(item.weight)} kg"/>`;
-    }).join('');
-    $('#weight-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="group" aria-labelledby="chart-title chart-desc"><title id="chart-title">按真实日期绘制的体重趋势</title><desc id="chart-desc">${esc(points.map(item => `${item.date}：${fmt(item.weight)}公斤`).join('；'))}${weeklyNote ? `；${esc(weeklyNote)}` : ''}</desc><defs><linearGradient id="weight-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--chart-area-top)" stop-opacity=".3"/><stop offset="100%" stop-color="var(--chart-area-bottom)" stop-opacity=".015"/></linearGradient></defs>${grid}${targetBand}${points.length>1 ? `<path class="chart-area" d="${path} L${coords[coords.length-1][0]},${H-B} L${coords[0][0]},${H-B} Z"/><path class="chart-line" d="${path}"/>` : ''}${meanPath}${points.map((item,i) => `<circle class="chart-point" cx="${coords[i][0]}" cy="${coords[i][1]}" r="5"><title>${esc(item.date)} · ${fmt(item.weight)} kg</title></circle>`).join('')}${hitAreas}${values}${labels}</svg><p class="trend-point-tip" id="trend-point-tip" role="status" aria-live="polite" hidden></p>`;
-    const headline = $('#trend-headline');
-    if (headline) {
-      const prev = points.length > 1 ? Number(points[points.length - 2].weight) : null;
-      const latestDelta = prev === null ? null : Number(last.weight) - prev;
-      headline.hidden = false;
-      headline.innerHTML = `<span class="trend-latest"><strong>${fmt(last.weight)}</strong><small>kg</small></span><span class="trend-latest-meta">最新体重 · ${esc(last.date)}</span>${latestDelta === null ? '<span class="trend-delta-pill is-neutral">首次记录</span>' : `<span class="trend-delta-pill${Math.abs(latestDelta) < 0.05 ? ' is-neutral' : ''}">较上次 ${latestDelta > 0 ? '+' : ''}${fmt(latestDelta)} kg</span>`}`;
-    }
-    $('#weight-chart').querySelectorAll('.chart-hit-area').forEach(hit => {
-      hit.addEventListener('pointerup', () => showTrendPoint(hit));
-      hit.addEventListener('keydown', event => {
-        if (['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) {
-          const hits = [...$('#weight-chart').querySelectorAll('.chart-hit-area')];
-          const index = hits.indexOf(hit);
-          const next = event.key === 'Home' ? 0 : event.key === 'End' ? hits.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + hits.length) % hits.length;
-          event.preventDefault(); hits[next].focus(); showTrendPoint(hits[next]); return;
-        }
-        if (event.key === 'Escape') {const tip=$('#trend-point-tip'); if(tip) tip.hidden=true; return;}
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        event.preventDefault();
-        showTrendPoint(hit);
-      });
-    });
-    const delta = Number(last.weight)-Number(first.weight);
-    // Observed weekly rate vs the rate the current plan implies; the closer they are, the greener.
-    const spanDays = Math.max(1, Math.round((dayTime(last.date) - dayTime(first.date)) / 86400000));
-    const plannedRate = intakeRangeForDate(last.date).expectedWeeklyKg;
-    const observedRate = spanDays >= 7 ? (delta / spanDays) * 7 : null;
-    const rateRatio = plannedRate === null || observedRate === null || plannedRate === 0
-      ? null
-      : Math.min(1, Math.abs(observedRate - plannedRate) / Math.max(0.2, Math.abs(plannedRate) * 1.5));
-    const rateColor = rateRatio === null ? '' : rateGoalColor(observedRate, plannedRate);
-    $('#trend-stats').innerHTML = `<div><small>最新已测体重</small><strong>${fmt(last.weight)} <small>kg</small></strong></div><div><small>范围内首末变化</small><strong>${points.length<2?'—':`${delta>0?'+':''}${fmt(delta)}`} <small>${points.length<2?'需至少两次测量':'kg'}</small></strong></div><div><small>真实测量次数</small><strong>${points.length} <small>次</small></strong></div>`;
-    // The delta is the second <strong> in the stats row; colour it by distance from the planned rate.
-    if (rateColor) {
-      const stats = $$('#trend-stats strong');
-      if (stats[1]) {
-        stats[1].style.color = rateColor;
-        stats[1].title = `计划每周 ${plannedRate > 0 ? '+' : ''}${fmt(plannedRate, 2)} kg，实际每周 ${observedRate > 0 ? '+' : ''}${fmt(observedRate, 2)} kg`;
-      }
-    }
-    renderCopyMeals();
-    renderTrainingLog();
-    renderVolumeTable();
-    const weeklyNode = $('#trend-weekly');
-    if (weeklyNode) {
-      weeklyNode.textContent = weeklyNote || '';
-      weeklyNode.hidden = !weeklyNote;
-    }
-  }
-  function showTrendPoint(hit) {
-    const tooltip = $('#trend-point-tip');
-    if (!hit || !hit.hasAttribute('data-trend-point') || !tooltip) return;
-    tooltip.textContent = `${hit.dataset.date} / ${hit.dataset.weight} kg / 差值 ${hit.dataset.delta}`;
-    tooltip.hidden = false;
-    try {
-      const wrap = tooltip.closest('.chart-wrap').getBoundingClientRect();
-      const svg = hit.ownerSVGElement.getBoundingClientRect();
-      const cx = Number(hit.getAttribute('cx')), cy = Number(hit.getAttribute('cy'));
-      const x = svg.left - wrap.left + cx * svg.width / 330;
-      const y = svg.top - wrap.top + cy * svg.height / 215;
-      const left = Math.max(4, Math.min(wrap.width - tooltip.offsetWidth - 4, x - tooltip.offsetWidth / 2));
-      let top = y - tooltip.offsetHeight - 12;
-      if (top < 4) top = y + 14;
-      tooltip.style.left = left + 'px';
-      tooltip.style.top = top + 'px';
-      tooltip.style.right = 'auto';
-    } catch {}
-    if (trendTooltipTimer) clearTimeout(trendTooltipTimer);
-    trendTooltipTimer = setTimeout(() => {
-      tooltip.hidden = true;
-      trendTooltipTimer = null;
-    }, 5000);
-  }
-  /**
-   * The measurement row for a date. 同一天只该有一行：写之前先拿到它，
-   * 带上 id 就变成更新，否则「身体近况」按日期取第一条时会读到旧值（2026-11-18）。
-   */
-  function measurementRowFor(date) {
-    const rows = (state.measurements || []).filter(row => row && row.date === date);
-    if (rows.length <= 1) return rows[0] || null;
-    return rows.slice().sort((a, b) => JSON.stringify(b).length - JSON.stringify(a).length)[0];
-  }
-/* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
- * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
   // ---------------------------------------------------------------------------------------------
   // 训练领域层（零 DOM）：动作规则、容量与负荷、重量记忆与渐进、周计划生成、训练库文案
   // 只做纯计算与本地存储读写；不碰 DOM、不发请求。视图与绑定在 60 / 68 / 70。
@@ -7828,7 +6877,7 @@ const values = points.length<=7 ? points.map((item,i) => {
   const BODY_PART_RULES = [
     ['legs', /深蹲|硬拉|腿举|提踵|臀|保加利亚|分腿蹲/],
     ['pull', /引体|划船|下拉|弯举|面拉|直臂/],
-    ['push', /卧推|肩推|侧平举|下压|臂屈伸|飞鸟/]
+    ['push', /卧推|肩推|侧平举|下压|臂屈伸|飞鸟|俯卧撑/]
   ];
   function exerciseBodyPart(name) {
     const text = String(name || '');
@@ -7840,7 +6889,7 @@ const values = points.length<=7 ? points.map((item,i) => {
   const PLAN_PART_PATTERNS = {
     legs: /深蹲|硬拉|腿|臀|提踵/,
     pull: /划船|引体|下拉|弯举|面拉/,
-    push: /卧推|肩推|飞鸟|下压|臂屈伸|侧平举/,
+    push: /卧推|肩推|飞鸟|下压|臂屈伸|侧平举|俯卧撑/,
     other: /.*/
   };
   /** 从「今天按周计划应练：推日」这类整句里认出部位。 */
@@ -7992,7 +7041,7 @@ const values = points.length<=7 ? points.map((item,i) => {
     const last = number(row && row.weight);
     if (!(last > 0)) return null;
     const step = LOWER_BODY.test(String(name || '')) ? 5 : 2.5;
-    const reps = number(row.reps);
+    const reps = number(row.reps), rir = number(row && row.rir);
     const lastDate = String(row.date || '');
     let gap = 0;
     if (validDate(lastDate) && validDate(activeDate)) {
@@ -8001,7 +7050,9 @@ const values = points.length<=7 ? points.map((item,i) => {
     if (gap > 60) return reduceLoadableWeightKg(name, last * 0.95, last);
     if (gap > 21) return typeof loadableWeightKg === 'function' ? loadableWeightKg(name, last) : last;
     if (reps !== null && reps > 0 && reps <= 5) return reduceLoadableWeightKg(name, last - step, last);
-    const kg = reps !== null && reps >= 8 ? Math.min(last * 1.1, last + step) : last;
+    // RIR 明确为 0（硬磨力竭无余量）时保守持平，不盲目加档；未填 RIR 保持原有双进阶。
+    const canAdd = reps !== null && reps >= 8 && !(rir !== null && rir <= 0);
+    const kg = canAdd ? Math.min(last * 1.1, last + step) : last;
     const loadable = typeof loadableWeightKg === 'function' ? loadableWeightKg(name, kg) : Math.round(kg * 2) / 2;
     return loadable && loadable > 0 ? loadable : null;
   }
@@ -8158,6 +7209,53 @@ const values = points.length<=7 ? points.map((item,i) => {
    * 重量：有历史 ×1.025（减载 ×0.9）、无历史按体重推算并标「约」、自重留空按次数进阶。
    * 选动作五规则：器械匹配 → 部位覆盖 → 同角度不重复 → 可加重优先 → 有历史先继承。
    */
+  /** 读取规范动作目录条目（含 jointStress / substitutes），未命中返回 null。 */
+  function exerciseCatalogMeta(name) {
+    const catalog = (typeof window !== 'undefined' && window.TRAINING_PRINCIPLES && Array.isArray(window.TRAINING_PRINCIPLES.exerciseCatalog)) ? window.TRAINING_PRINCIPLES.exerciseCatalog : [];
+    const target = typeof canonicalMoveName === 'function' ? canonicalMoveName(name) : String(name || '').trim();
+    return catalog.find(entry => entry.name === target) || null;
+  }
+  /** 按器械与关节约束查找闭环替代动作；没有合适替代返回 null。 */
+  function substituteForMove(name, opts = {}) {
+    const meta = exerciseCatalogMeta(name);
+    if (!meta || !Array.isArray(meta.substitutes)) return null;
+    const gearKey = String(opts.gear || 'mixed');
+    const avoidJoints = opts.avoidJoints instanceof Set ? opts.avoidJoints : new Set(Array.isArray(opts.avoidJoints) ? opts.avoidJoints : []);
+    const blocked = opts.blocked || (() => false);
+    for (const subName of meta.substitutes) {
+      if (!subName || blocked(subName)) continue;
+      const subMeta = exerciseCatalogMeta(subName);
+      if (!subMeta) continue;
+      const subGear = subMeta.equipment === 'cable' ? 'machine' : subMeta.equipment;
+      if (gearKey !== 'mixed' && subGear !== gearKey) continue;
+      if (Array.isArray(subMeta.jointStress) && subMeta.jointStress.some(tag => avoidJoints.has(tag))) continue;
+      return subMeta;
+    }
+    return null;
+  }
+  /** 4–6 周中周期与减载触发状态（纯本地，不造总分）：综合连续训练周数、近期 tooMuch 体感与 ACWR。 */
+  function computeMesocycleState(habits, refDate, acwrFlag) {
+    const defaults = (typeof window !== 'undefined' && window.TRAINING_PRINCIPLES && window.TRAINING_PRINCIPLES.mesocycleDefaults) || {};
+    const cycleWeeks = Number(defaults.cycleWeeks) || 5, overloadAt = 3, streakLimit = Number(defaults.tooMuchStreakForDeload) || 2;
+    const rows = (Array.isArray(habits) ? habits : []).filter(r => r && validDate(r.date) && (!refDate || r.date <= refDate) && (r.training || (Array.isArray(r.exercises) && r.exercises.length)));
+    const weekSet = new Set();
+    const refMs = validDate(refDate) ? new Date(refDate + 'T00:00:00').getTime() : 0;
+    for (const row of rows) {
+      const diff = refMs ? Math.floor((refMs - new Date(row.date + 'T00:00:00').getTime()) / 604800000) : 0;
+      if (diff >= 0 && diff < 8) weekSet.add(diff);
+    }
+    let consecutiveWeeks = 0;
+    for (let w = 0; w < 8; w++) { if (weekSet.has(w)) consecutiveWeeks++; else if (w > 0) break; }
+    const sorted = rows.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    let tooMuchStreak = 0;
+    for (const row of sorted) { if (row.effort === 'tooMuch') tooMuchStreak++; else if (row.effort) break; }
+    const activeWeek = consecutiveWeeks ? ((consecutiveWeeks - 1) % cycleWeeks) + 1 : 1;
+    const deloadReason = acwrFlag === 'high' ? 'acwr' : tooMuchStreak >= streakLimit ? 'fatigue' : consecutiveWeeks > 0 && activeWeek === cycleWeeks ? 'cycle' : null;
+    const phase = deloadReason ? 'deload' : activeWeek >= overloadAt ? 'overload' : 'build';
+    const label = phase === 'deload' ? '减载周' : phase === 'overload' ? '渐进期' : '积蓄期';
+    return {phase, label, weekInCycle: activeWeek,
+      consecutiveWeeks, tooMuchStreak, deloadReason, volumeScale: phase === 'deload' ? (Number(defaults.deloadVolumeScale) || 0.65) : 1};
+  }
   function generateWeekPlan(input) {
     const src = input || {};
     const start = String(src.startDate || '');
@@ -8271,6 +7369,23 @@ const values = points.length<=7 ? points.map((item,i) => {
     const excludedMove = item => !!item && (bannedAngles.has(item.angle)
       || bannedNameRe.some(re => re.test(item.name))
       || bannedWords.some(word => word && (item.name.includes(word) || word.includes(item.name))));
+    // 关节压力标签约束：从训练要求里识别不适/避让部位，确定性排除高压力动作并尝试用替代链补位。
+    const stressedJoints = new Set();
+    const jointClause = /(?:肩|腰|下背|背|膝|肘|腕|髋)[^。；，,\n]{0,10}(?:不舒服|疼|痛|伤|发炎|拉伤)|(?:别|不要|避免|避开|护)[^。；，,\n]{0,10}(?:肩|腰|下背|膝|肘|腕|髋)/g;
+    for (const match of request.matchAll(jointClause)) {
+      const seg = match[0];
+      if (/肩/.test(seg)) stressedJoints.add('shoulder');
+      if (/腰|下背/.test(seg)) stressedJoints.add('lower-back');
+      if (/膝/.test(seg)) stressedJoints.add('knee');
+      if (/肘/.test(seg)) stressedJoints.add('elbow');
+      if (/腕/.test(seg)) stressedJoints.add('wrist');
+      if (/髋/.test(seg)) stressedJoints.add('hip');
+    }
+    const moveHasStress = name => {
+      if (!stressedJoints.size) return false;
+      const meta = typeof exerciseCatalogMeta === 'function' ? exerciseCatalogMeta(name) : null;
+      return !!(meta && Array.isArray(meta.jointStress) && meta.jointStress.some(tag => stressedJoints.has(tag)));
+    };
     const moves = minutes <= 30 ? 3 : minutes <= 45 ? 4 : minutes <= 60 ? 5 : 6;
     const setCap = minutes <= 30 ? 3 : minutes <= 60 ? 4 : 5;
     const budget = Math.max(8, Math.round(minutes / 3.5));
@@ -8282,7 +7397,13 @@ const values = points.length<=7 ? points.map((item,i) => {
     };
     // Spread the sessions over the week: Mon/Tue/Thu/Fri/Sat pattern.
     const slots = [[0], [0, 3], [0, 2, 4], [0, 1, 3, 5], [0, 1, 2, 4, 5], [0, 1, 2, 3, 4, 6]][sessions - 1];
-    const deload = src.acwrFlag === 'high';
+    const defaults = (typeof window !== 'undefined' && window.TRAINING_PRINCIPLES && window.TRAINING_PRINCIPLES.mesocycleDefaults) || {};
+    const mesocycle = src.mesocycle || (Array.isArray(src.habits) && typeof computeMesocycleState === 'function' ? computeMesocycleState(src.habits, start, src.acwrFlag) : null);
+    const deloadReason = src.acwrFlag === 'high' ? 'acwr'
+      : (mesocycle && mesocycle.deloadReason) ? mesocycle.deloadReason
+      : Number(src.tooMuchStreak) >= (Number(defaults.tooMuchStreakForDeload) || 2) ? 'fatigue'
+      : Number(src.consecutiveTrainingWeeks) >= (Number(defaults.cycleWeeks) || 5) ? 'cycle' : null;
+    const deload = !!deloadReason || !!(mesocycle && mesocycle.phase === 'deload');
     const goal = String(src.goal || '');
     // 组次与 RIR 只取这一张表，不另造数字（27 号证据表 §1）。
     const goalPreset = typeof GOAL_PRESETS === 'object' ? GOAL_PRESETS[goal] : null;
@@ -8309,19 +7430,20 @@ const values = points.length<=7 ? points.map((item,i) => {
       const weight = Number(row.weight);
       const lastReps = Number(row.reps) || null;
       const lastSets = Math.max(0, Math.round(Number(row.sets) || 0));
+      const lastRir = row.rir !== undefined && row.rir !== null && row.rir !== '' && Number.isFinite(Number(row.rir)) ? Number(row.rir) : null;
       let next = null;
       if (!bodyweight && Number.isFinite(weight) && weight > 0 && typeof loadableWeightKg === 'function') {
         if (deload) {
           // 减载周重量向下取一档可装重量；组数再由 setsFor(deload) 减一。
           next = typeof reduceLoadableWeightKg === 'function' ? reduceLoadableWeightKg(name, weight * 0.9, weight) : loadableWeightKg(name, weight * 0.9);
-        } else if (lastReps !== null && lastReps >= repsRange[1]) {
-          // 次数已摸到目标区间上沿：加重一档，次数回到区间下沿重新积累。
+        } else if (lastReps !== null && lastReps >= repsRange[1] && !(lastRir !== null && lastRir <= 0)) {
+          // 次数已摸到目标区间上沿且未到零余量力竭：加重一档，次数回到区间下沿重新积累。
           next = loadableWeightKg(name, weight + 2.5);
           if (next === null || next <= weight) next = loadableWeightKg(name, weight + 5);
           if (next === null || next <= weight) next = weight;
         } else next = weight;
       }
-      history.set(name, {sets: lastSets, reps: lastReps, lastWeight: Number.isFinite(weight) ? weight : null, weight: next, bodyweight});
+      history.set(name, {sets: lastSets, reps: lastReps, rir: lastRir, lastWeight: Number.isFinite(weight) ? weight : null, weight: next, bodyweight});
     }
 
     const isBodyweight = name => typeof isBodyweightMove === 'function' ? isBodyweightMove(name) : false;
@@ -8425,8 +7547,19 @@ const values = points.length<=7 ? points.map((item,i) => {
       }
       const shape = (PLAN_SHAPES[template] || []).slice(0, Math.max(1, light ? moves - 1 : moves));
       if (!pool.length || !shape.length) return {exercises: [], suggested: false};
-      // 用户写了「别安排 X」就先把这些动作剔掉；剔完还有动作才生效，避免一句话把整天排空。
-      const allowed = pool.filter(item => !excludedMove(item));
+      // 器械/关节替代链：遇受限动作时优先从闭环 substitutes 补位同部位安全动作。
+      const subPool = [];
+      for (const item of pool) {
+        if (!moveHasStress(item.name) && (gearKey === 'mixed' || item.gear === gearKey)) continue;
+        const sub = typeof substituteForMove === 'function' ? substituteForMove(item.name, {gear: gearKey, avoidJoints: stressedJoints, blocked: name => avoidMove(name) || excludedMove({name, angle: ''})}) : null;
+        if (sub && !pool.some(row => row.name === sub.name) && !subPool.some(row => row.name === sub.name)) {
+          const sGear = sub.equipment === 'cable' ? 'machine' : sub.equipment;
+          subPool.push({name: sub.name, role: item.role || sub.role, gear: sGear, angle: sub.id, family: item.family || sub.bodyPart, substitutedFrom: item.name});
+        }
+      }
+      if (subPool.length) pool = pool.concat(subPool);
+      // 用户写了「别安排 X」或关节不适就先把这些动作剔掉；剔完还有动作才生效，避免把整天排空。
+      const allowed = pool.filter(item => !excludedMove(item) && !moveHasStress(item.name));
       if (allowed.length) pool = allowed;
       const taken = new Set(), usedAngles = new Set(), exercises = [];
       let beneficialUsed = false;
@@ -8546,15 +7679,19 @@ const values = points.length<=7 ? points.map((item,i) => {
     const prefNote = (likedTokens.length ? ' 已优先你的常练/喜欢动作：' + likedTokens.slice(0, 6).join('、') + '。' : '')
       + (avoidTokens.length ? ' 已避开不想练动作：' + avoidTokens.slice(0, 6).join('、') + '。' : '');
     const approxCount = days.reduce((sum, day) => sum + day.exercises.filter(item => item.weightApprox).length, 0);
-    return {startDate: start, sessions, deload, days, reasons, goal: goal || null,
+    const deloadText = deloadReason === 'fatigue' ? '近期连续两次反馈「太累」，按减载周安排：负重 ×0.9、组数 −1。'
+      : deloadReason === 'cycle' ? '已连续训练达到一个中周期，按减载周安排：负重 ×0.9、组数 −1。'
+      : '本周负荷偏高（ACWR > 1.5），按减载周安排：负重 ×0.9、组数 −1。';
+    const stressNote = stressedJoints.size ? ' 已避开关节高压力动作（' + [...stressedJoints].join('/') + '）并优先替代。' : '';
+    return {startDate: start, sessions, deload, deloadReason, mesocycle, days, reasons, goal: goal || null,
       // 生成时真正用上的参数：给「这周这样排」弹窗与「为什么这样排」用，避免界面再猜一遍。
       applied: {minutes, moves, setCap, gear: gearKey, split, startTemplate: templates[startAt] || templates[0],
-        bannedWords: bannedWords.slice(0, 6), likedMoves: likedTokens, avoidMoves: avoidTokens, frequentMoves: frequentTokens.slice(0, 12)},
+        bannedWords: bannedWords.slice(0, 6), stressedJoints: [...stressedJoints], likedMoves: likedTokens, avoidMoves: avoidTokens, frequentMoves: frequentTokens.slice(0, 12)},
       prescription: {reps: repsRange, rir: rirRange},
       note: deload
-        ? '本周负荷偏高（ACWR > 1.5），按减载周安排：负重 ×0.9、组数 −1。'
+        ? deloadText + stressNote
         : '按双进阶安排：上次做到目标次数上沿就加重一档、次数回到下沿；未到上沿则保持重量把目标次数 +1；自重动作不加重，按次数进阶（次数到上沿再加 1 组）；另留一次可选轻有氧（跑步 20 分钟，可跳过）；'
-          + (approxCount ? approxCount + ' 个动作没有历史，重量是按体重推算的起步值（带「约」），练完一次按实际校准。' : '重量按你最近 14 天的记录安排。') + prefNote};
+          + (approxCount ? approxCount + ' 个动作没有历史，重量是按体重推算的起步值（带「约」），练完一次按实际校准。' : '重量按你最近 14 天的记录安排。') + prefNote + stressNote};
   }
 
   function trainingLibrary() {
@@ -8798,122 +7935,6 @@ const values = points.length<=7 ? points.map((item,i) => {
       .map(rule => '[' + rule.topic + '·P' + (rank(rule.source) + 1) + '] ' + rule.claim
         + (rule.video ? '（视频 ' + rule.video.bvid + '，' + Math.round(rule.video.seconds / 60) + ' 分钟：' + rule.video.title + '）' : ''))
       .join('\n');
-  }
-/**
- * 用量与余额：只统计 token，不记录问题与回答。
- *
- * 账本由原生侧在每次调用后追加（/api/usage），金额在这里按可改单价估算；
- * 余额走 /api/balance（目前只实现 DeepSeek），充值只打开服务商控制台，不在应用内收款。
- */
-  const USAGE_PRICE_KEY = 'qingheng.usagePrice';
-  function usagePrice() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(USAGE_PRICE_KEY) || 'null');
-      return {in: Number(raw && raw.in) >= 0 ? Number(raw.in) : 2, out: Number(raw && raw.out) >= 0 ? Number(raw.out) : 8};
-    } catch { return {in: 2, out: 8}; }
-  }
-  function saveUsagePrice(price) {
-    try { localStorage.setItem(USAGE_PRICE_KEY, JSON.stringify(price)); } catch { }
-  }
-  function usageDayKey(time) {
-    const d = new Date(Number(time) || Date.now());
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  }
-  function usageTokens(n) {
-    const value = Number(n) || 0;
-    if (value >= 1000000) return (value / 1000000).toFixed(2) + 'M';
-    if (value >= 1000) return (value / 1000).toFixed(1) + 'k';
-    return String(Math.round(value));
-  }
-  function usageMoney(rows, price) {
-    const tokensIn = rows.reduce((sum, row) => sum + (Number(row.in) || 0), 0);
-    const tokensOut = rows.reduce((sum, row) => sum + (Number(row.out) || 0), 0);
-    const cost = tokensIn / 1e6 * price.in + tokensOut / 1e6 * price.out;
-    return {tokensIn, tokensOut, tokens: tokensIn + tokensOut, cost};
-  }
-  function usageMoneyText(cost) {
-    if (!(cost > 0)) return '¥0.00';
-    return '¥' + (cost < 0.01 ? cost.toFixed(4) : cost.toFixed(2));
-  }
-  function renderUsagePanel(data) {
-    const rows = Array.isArray(data && data.log) ? data.log : [];
-    const price = usagePrice();
-    const today = usageDayKey(Date.now());
-    const month = today.slice(0, 7);
-    const todayRows = rows.filter(row => usageDayKey(row.t) === today);
-    const monthRows = rows.filter(row => usageDayKey(row.t).slice(0, 7) === month);
-    const d1 = usageMoney(todayRows, price), d2 = usageMoney(monthRows, price);
-    const set = (id, text) => { const node = $('#' + id); if (node) node.textContent = text; };
-    set('usage-today', usageTokens(d1.tokens) + ' tokens');
-    set('usage-today-cost', usageMoneyText(d1.cost) + ' · ' + todayRows.length + ' 次');
-    set('usage-month', usageTokens(d2.tokens) + ' tokens');
-    set('usage-month-cost', usageMoneyText(d2.cost) + ' · ' + monthRows.length + ' 次');
-    const tag = $('#usage-tag');
-    if (tag) tag.textContent = (data && data.provider) === 'deepseek' ? 'DeepSeek' : (data && data.provider) || '本机';
-  }
-  async function refreshUsage() {
-    try {
-      const data = await api('/api/usage');
-      renderUsagePanel(data);
-    } catch (error) {
-      const note = $('#usage-note');
-      if (note) note.textContent = '用量账本暂时读不到：' + (error && error.message ? error.message : '未知错误');
-    }
-  }
-  async function refreshBalance() {
-    const node = $('#usage-balance'), note = $('#usage-balance-note');
-    if (node) node.textContent = '查询中…';
-    try {
-      const data = await api('/api/balance');
-      const money = data && data.total ? String(data.total) : '—';
-      if (node) node.textContent = money;
-      if (note) note.textContent = data && data.total
-        ? ((data.currency || '') + ' · 可用余额，服务商为准') : '没有返回余额字段';
-    } catch (error) {
-      if (node) node.textContent = '—';
-      if (note) note.textContent = (error && error.message ? error.message : '余额查询失败');
-    }
-  }
-  function installUsagePanel() {
-    const card = $('#usage-card');
-    if (!card || card.dataset.wired) return;
-    card.dataset.wired = '1';
-    const price = usagePrice();
-    const pin = $('#price-in'), pout = $('#price-out');
-    if (pin) pin.value = String(price.in);
-    if (pout) pout.value = String(price.out);
-    const savePrice = () => {
-      const next = {in: Math.max(0, Number(pin && pin.value) || 0), out: Math.max(0, Number(pout && pout.value) || 0)};
-      saveUsagePrice(next);
-      refreshUsage();
-    };
-    if (pin) pin.addEventListener('change', savePrice);
-    if (pout) pout.addEventListener('change', savePrice);
-    const refresh = $('#usage-refresh');
-    if (refresh) refresh.addEventListener('click', () => { refreshBalance(); refreshUsage(); });
-    const topup = $('#usage-topup');
-    if (topup) topup.addEventListener('click', () => {
-      const url = 'https://platform.deepseek.com/top_up';
-      if (window.QinghengNative && typeof window.QinghengNative.openExternal === 'function') {
-        if (!window.QinghengNative.openExternal(url)) notice('打不开浏览器，请手动访问 platform.deepseek.com', true);
-      } else {
-        window.open(url, '_blank');
-      }
-    });
-    const clear = $('#usage-clear');
-    if (clear) clear.addEventListener('click', async () => {
-      const go = await askConfirm('清空本机的用量账本？只删 token 记录，不影响任何饮食或训练数据。', {title: '清空用量', ok: '清空', cancel: '先不清'});
-      if (!go) return;
-      try { await api('/api/usage', {}); } catch (error) { notice('清空失败：' + (error && error.message ? error.message : '未知错误'), true); return; }
-      refreshUsage();
-      notice('已清空用量账本。');
-    });
-    document.addEventListener('click', event => {
-      if (event.target.closest && event.target.closest('[data-subpage-open="model"]')) {
-        setTimeout(() => { refreshUsage(); refreshBalance(); }, 50);
-      }
-    });
-    refreshUsage();
   }
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
@@ -9307,6 +8328,7 @@ const values = points.length<=7 ? points.map((item,i) => {
         const sessions = Math.max(1, Math.min(6, Math.round(number(pref.days) || number(effectiveProfileForDate(activeDate).training) || 3)));
         const flag = (acwrFromDailyLoads(dailyLoads(28), activeDate) || {}).flag || "ok";
         plan = generateWeekPlan({startDate: weekStart, sessions, lastByExercise: baselines, acwrFlag: flag,
+          mesocycle: typeof computeMesocycleState === 'function' ? computeMesocycleState(state.habits || [], weekStart, flag) : null,
           goal: (state.profile || {}).goal, split: pref.split, gear: pref.gear, minutes: pref.minutes,
           request: pref.request, startTemplate: typeof nextStartTemplate === "function" ? nextStartTemplate(pref.split) : ""});
         if (plan) writeWeekPlanCache(weekStart, {plan, fingerprint: weekPlanFingerprint(prefsForPlan(), baselines, sessions), savedAt: Date.now()});
@@ -9870,6 +8892,7 @@ const values = points.length<=7 ? points.map((item,i) => {
       plan = cached.plan; // 指纹没变：照用上次的结果，计划是被「约定」过的
     } else {
       plan = generateWeekPlan({startDate, sessions, lastByExercise, acwrFlag: stats ? stats.flag : 'ok',
+        mesocycle: typeof computeMesocycleState === 'function' ? computeMesocycleState(state.habits || [], startDate, stats ? stats.flag : 'ok') : null,
         goal: (state.profile || {}).goal, split: planPref.split, gear: planPref.gear, minutes: planPref.minutes,
         likedMoves: Array.isArray(planPref.likedMoves) ? planPref.likedMoves : [],
         avoidMoves: Array.isArray(planPref.avoidMoves) ? planPref.avoidMoves : [],
@@ -12387,7 +11410,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.83';
+  const APP_VERSION = '1.5.84';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -13196,6 +12219,218 @@ feedback(message,'数据已导入。'+report);
    * 记录在上、习惯在下，只有一个连续的开合动作可做（点餐次），不再有第二次切换。
    */
   setupCollapsibleSections(); installDietModule(); installHealthConnectControls(); installBodyDataControls(); installTodayMoreMenu(); restoreConsent(); installExternalConsent(); installExactAlarmControl();
+/* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
+ * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
+  // ---- The things that decide whether reminders and watch data actually work ----------------
+  const PERMISSION_ITEMS = [
+    {key: 'notifications', label: '通知权限', why: '没有它，到点的提醒不会出现。', action: '申请通知权限', required: true},
+    {key: 'exactAlarm', label: '精确闹钟', why: '系统默认可把提醒推迟最多 1 小时；允许后按点送达。', action: '去系统允许', required: true},
+    {key: 'battery', label: '后台限制', why: '系统读不到这个开关；点右侧去省电策略里选「无限制」即可。', action: '去设置', required: false},
+    {key: 'health', label: '健康数据', why: '读取睡眠、步数、运动、热量与距离；不授权只影响手表数据。', action: '打开授权页', required: false}
+  ];
+  let permissionState = {notifications: null, exactAlarm: null, health: null, healthReason: ''};
+  /** Reads all four states from the routes that already own them; a failure stays "unknown". */
+  async function readPermissionState() {
+    const next = {notifications: null, exactAlarm: null, health: null, healthReason: ''};
+    // Each check is capped: a native route that stops answering must not freeze the checklist.
+    try {const s = await withTimeout(api('/api/notification-permission'), 3000, 'perm.notifications'); next.notifications = s?.granted === true;} catch {}
+    try {
+      const p = await withTimeout(api('/api/push'), 3000, 'perm.push');
+      next.exactAlarm = p?.canScheduleExact === true;
+      next.battery = p?.batteryExempt === true;
+      next.powerSaveMode = typeof p?.powerSaveMode === 'boolean' ? p.powerSaveMode : null;
+      next.backgroundRestricted = typeof p?.backgroundRestricted === 'boolean' ? p.backgroundRestricted : null;
+    } catch {}
+    try {const h = await withTimeout(api('/api/health-connect/status'), 3000, 'perm.health'); next.health = h?.permissionsGranted === true; next.healthReason = h?.reason || '';} catch {}
+    permissionState = next;
+    console.info('[perm] checklist ready', JSON.stringify(next));
+    return next;
+  }
+  /**
+   * 只认明确可读的信号：通知、精确闹钟、健康数据。后台限制在 MIUI 上读不到，不做状态判定，
+   * 只给一行引导 + 「去设置」，用户点开确认一次即可。
+   */
+  function permissionOk(item) {
+    return item.key === 'battery' ? false : permissionState[item.key] === true;
+  }
+  function permissionRow(item, granted) {
+    // 后台限制：不判状态、不打标签、永远给按钮，只做引导。
+    if (item.key === 'battery') {
+      return `<div class="check-row" role="listitem" data-check="battery"><div class="row-body">`
+        + `<div class="row-head"><strong>${esc(item.label)}</strong></div>`
+        + `<div class="row-meta"><span>${esc(item.why)}</span></div>`
+        + `</div><div class="row-side"><button type="button" class="button subtle" data-check-fix="battery">${esc(item.action)}</button></div></div>`;
+    }
+    const state = granted === null ? 'unknown' : granted ? 'ok' : 'todo';
+    const tag = granted === null ? '状态未知' : granted ? '已开启' : item.required ? '未开启' : '未授权';
+    return `<div class="check-row ${state}" role="listitem" data-check="${item.key}"><div class="row-body">`
+      + `<div class="row-head"><strong>${esc(item.label)}</strong><span class="row-tag ${state === 'ok' ? '' : 'subtle-tag'}">${esc(tag)}</span></div>`
+      + (item.key === 'notifications' && granted === false
+        ? `<div class="permission-denied">${empty('通知权限没有打开', '到系统设置 → 应用 → 轻衡 → 通知开启；否则到点提醒不会出现。', 'denied')}</div>`
+        : `<div class="row-meta"><span>${esc(item.why)}</span></div>`)
+      + (item.key === 'health' && !granted && permissionState.healthReason ? `<div class="row-meta"><span>${esc(permissionState.healthReason)}</span></div>` : '')
+      + `</div><div class="row-side">${granted === true ? '' : `<button type="button" class="button subtle" data-check-fix="${item.key}">${esc(item.action)}</button>`}</div></div>`;
+  }
+  function renderPermissionChecklist() {
+    const html = PERMISSION_ITEMS.map(item => permissionRow(item, permissionOk(item))).join('');
+    for (const id of ['#ob-checks', '#data-checks']) {
+      const node = $(id);
+      if (node) node.innerHTML = html;
+    }
+    const required = PERMISSION_ITEMS.filter(item => item.required);
+    const readyRequired = required.filter(item => permissionOk(item)).length;
+    const tag = $('#perm-check-tag');
+    if (tag) tag.textContent = readyRequired === required.length ? '提醒已就绪' : `${readyRequired}/${required.length} 项就绪`;
+    // 开屏页仍需要一行状态说明；数据页不再放说明文字（用户要求删掉「已检查 …」）。
+    const note = $('#ob-check-note');
+    if (note) note.textContent = readyRequired === required.length
+      ? '提醒已就绪；健康数据未授权只影响手表数据。'
+      : `还差 ${required.length - readyRequired} 项必需权限。`;
+  }
+  /** 刷新后的一句话结论，按钮按下必须看得见变化。 */
+  function permissionSummary() {
+    const required = PERMISSION_ITEMS.filter(item => item.required);
+    const ready = required.filter(item => permissionOk(item)).length;
+    let text = `已刷新：${ready}/${required.length} 项必需权限就绪`;
+    const missing = required.filter(item => !permissionOk(item)).map(item => item.label);
+    if (missing.length) text += '；还差' + missing.join('、');
+    return text;
+  }
+  async function refreshPermissionChecklist() {
+    await readPermissionState();
+    renderPermissionChecklist();
+    return permissionState;
+  }
+  /** Starts the one system screen that decides whether a reminder can arrive on time. */
+  async function openReliabilitySetting(what) {
+    try {
+      await api('/api/push-fix', {what});
+      notice('已打开系统设置；允许后返回应用，状态会自动刷新。');
+      return true;
+    } catch (error) {
+      notice(error.message || '这台设备没有这个设置页，请到系统设置 → 应用 → 轻衡 手动开启。', true);
+      return false;
+    }
+  }
+  async function fixPermission(key) {
+    const item = PERMISSION_ITEMS.find(entry => entry.key === key);
+    if (key === 'notifications') {
+      const granted = await ensureNotificationPermission();
+      notice(granted ? '通知权限已开启。' : '仍未获得通知权限：请到系统设置 → 应用 → 轻衡 → 通知开启。', !granted);
+    } else if (key === 'exactAlarm' || key === 'battery') {
+      await openReliabilitySetting(key === 'battery' ? 'battery' : 'exact');
+    } else if (key === 'health') {
+      const bridge = window.QinghengNative;
+      if (bridge && typeof bridge.requestHealthConnectPermissions === 'function') {
+        notice('请在 Health Connect 中允许这五项读取；返回应用后会自动继续。');
+        try {bridge.requestHealthConnectPermissions();} catch {notice('无法发起健康数据授权请求。', true);}
+        await waitHealthResult(180000).catch(() => null);
+      } else notice('健康数据授权需要已安装的 APK。', true);
+    } else return;
+    await refreshPermissionChecklist().catch(() => {});
+    if (item) notice(`${item.label}：${permissionState[key] === true ? '已开启' : '仍未开启'}`, permissionState[key] !== true);
+  }
+
+  // ---- Backup reminder: JSON is the only authoritative store, so an uninstall loses everything ---
+  let backupState = null;
+  /** Records that an export just happened, then refreshes the panel. */
+  async function markBackedUp() {
+    try {
+      const info = await api('/api/backup', {records: number(backupState?.records) ?? 0});
+      backupState = info;
+      renderBackupStatus();
+    } catch { /* A failed bookkeeping write must not fail the export the user already got. */ }
+  }
+  function renderBackupStatus() {
+    const tag = $('#backup-tag'), status = $('#backup-status'), info = backupState || {};
+    if (tag) tag.textContent = info.due ? '建议备份' : '已备份';
+    if (status) {
+      const when = info.at ? new Date(info.at).toLocaleString('zh-CN') : '从未';
+      status.innerHTML = `<span>上次导出：<b>${esc(when)}</b></span><span>当前记录：<b>${fmt(info.records, 0)}</b> 条</span>`
+        + (info.reason ? `<span class="warn-text">${esc(info.reason)}</span>` : '');
+    }
+  }
+  async function refreshBackupStatus() {
+    const tag = $('#backup-tag'), status = $('#backup-status');
+    try {
+      backupState = await api('/api/backup');
+    } catch (error) {
+      if (tag) tag.textContent = '读取失败';
+      if (status) status.textContent = error.message;
+      return null;
+    }
+    const info = backupState || {};
+    if (tag) tag.textContent = info.due ? '建议备份' : '已备份';
+    if (status) {
+      const when = info.at ? new Date(info.at).toLocaleString('zh-CN') : '从未';
+      status.innerHTML = `<span>上次导出：<b>${esc(when)}</b></span><span>当前记录：<b>${fmt(info.records, 0)}</b> 条</span>`
+        + (info.reason ? `<span class="warn-text">${esc(info.reason)}</span>` : '');
+    }
+    return info;
+  }
+  function maybeRemindBackup(info) {
+    if (!info?.due) return;
+    const key = `qingheng.backup-reminded.${localDate()}`;
+    try {if (localStorage.getItem(key) === '1') return; localStorage.setItem(key, '1');} catch {}
+    notice(`建议现在导出一次备份：${info.reason}。文件在手机本地，卸载应用会一起删除。`, true, {label: '去导出', run: () => openSubpage('data')});
+  }
+
+  function installExactAlarmControl() {
+    const form = $('#push-form');
+    if (!form || $('#exact-alarm-settings')) return;
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'button subtle'; button.id = 'exact-alarm-settings'; button.textContent = '允许精确闹钟';
+    form.insertBefore(button, $('#push-feedback'));
+    button.addEventListener('click', () => {
+      const bridge = window.QinghengNative;
+      if (bridge && typeof bridge.openExactAlarmSettings === 'function') bridge.openExactAlarmSettings();
+      else notice('精确闹钟设置需要已安装的 APK。', true);
+    });
+  }
+  let quickRecordSources = [];
+  let quickRecordSelected = 0;
+  let quickRecordOpener = null;
+  let quickRecordType = 'snack';
+  /** The meal type used to be a native <select>; inside the dialog layer WebView draws its popup
+   *  behind the scrim, so only a stray cancel bar showed and the type could not be changed. Same
+   *  fix as the source list: four in-dialog chips, 44px targets, aria-checked as the state. */
+  function setQuickRecordType(type) {
+    quickRecordType = QUICK_MEAL_TYPES.some(([value]) => value === type) ? type : 'snack';
+    const row = $('#quick-record-type');
+    if (!row) return;
+    row.querySelectorAll('[data-meal-type]').forEach(node => {
+      const on = node.dataset.mealType === quickRecordType;
+      node.classList.toggle('is-selected', on);
+      node.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
+  /**
+   * 小习惯卡标题的「显示指标」（2026-11-22 第五轮）：主操作都回到卡内后取消 ⋯ 菜单，
+   * 只把低频的指标选择留在小习惯卡上；换一天/复制一餐本来就是可见入口。
+   */
+  function installTodayMoreMenu() {
+    const trigger = $('#habit-metrics');
+    if (!trigger || trigger.dataset.wired === '1') return;
+    trigger.dataset.wired = '1';
+    trigger.addEventListener('click', async () => {
+      const current = typeof todayMetrics === 'function' ? todayMetrics() : [];
+      const defs = typeof TODAY_METRIC_DEFS !== 'undefined' ? TODAY_METRIC_DEFS : [];
+      const picked = await openSheet({title: '显示的指标', options: defs.map(def => ({label: def.label, current: current.includes(def.key)}))});
+      if (picked === null || picked === undefined) return;
+      const key = defs[picked]?.key;
+      if (!key) return;
+      const next = current.includes(key) ? current.filter(item => item !== key) : [...current, key];
+      saveTodayMetrics(next);
+      render();
+    });
+  }
+  function closeQuickRecord() {
+    const root = $('#quick-record-dialog');
+    if (!root || root.hidden) return;
+    root.hidden = true;
+    if (quickRecordOpener && typeof quickRecordOpener.focus === 'function') quickRecordOpener.focus();
+    quickRecordOpener = null;
+  }
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
   // ---- Motion layer ----------------------------------------------------------------------------
@@ -14198,7 +13433,9 @@ feedback(message,'数据已导入。'+report);
     renderPlanNote();
     renderPlanTiming();
     const plan = aiPlanStore(activeDate);
-    const hasPlan = !!(plan && plan.length);
+    // 没有 AI 清单时 aiPlanStore 返回 null（不是空数组）；启动同步控件不能因此中断首屏渲染。
+    const planItems = Array.isArray(plan) ? plan : [];
+    const hasPlan = planItems.length > 0;
     const ask = $("#ai-plan-ask");
     if (ask) {
       ask.textContent = hasPlan ? "重排今天" : "AI 排今天";
@@ -14209,8 +13446,8 @@ feedback(message,'数据已导入。'+report);
       const savedToday = typeof exercisesFor === "function" ? exercisesFor(activeDate) : [];
       const week = typeof cachedWeekPlan === "function" ? cachedWeekPlan() : null;
       const weekDay = week && Array.isArray(week.days) ? week.days.find(day => day && day.date === activeDate) : null;
-      const hasPendingAI = plan.some(item => item && item.done !== true);
-      const hasDoneAI = plan.some(item => item && item.done === true);
+      const hasPendingAI = planItems.some(item => item && item.done !== true);
+      const hasDoneAI = planItems.some(item => item && item.done === true);
       const hasPendingWeek = !!(weekDay && Array.isArray(weekDay.exercises) && weekDay.exercises.length);
       postpone.hidden = savedToday.length > 0 || hasDoneAI || !(hasPendingAI || hasPendingWeek);
     }
@@ -14921,6 +14158,306 @@ feedback(message,'数据已导入。'+report);
       saveLastAdvice: saveLastTrainingAdvice
     });
   }
+/* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
+ * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
+  // ---- Voice input ----------------------------------------------------------------------------
+  // Mainstream health apps keep the microphone inside the field and show a listening sheet with the
+  // text appearing as it is recognised, plus explicit stop and cancel. The system recogniser screen
+  // cannot be styled, so the app runs SpeechRecognizer itself and falls back to that screen only
+  // when the platform has no in-app recogniser.
+  const voice = {target:null, partial:'', active:false, retry:false, timer:null};
+  const voiceBridge = () => window.QinghengNative || null;
+  const voiceInputFor = target => target === 'quick' ? $('#quick-record-text')
+    : target === 'chat' ? $('#chat-question')
+    : target === 'advice' ? $('#training-advice-input')
+    : $('#meal-text');
+  function insertVoiceText(target, text) {
+    const input = voiceInputFor(target), value = String(text || '').trim();
+    if (!input || !value) return false;
+    input.value = input.value.trim() ? `${input.value.trim()}、${value}` : value;
+    // 语音回填与手输走同一条事件：表单的重试状态、草稿回填等监听都读到最新值。
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+    input.focus();
+    return true;
+  }
+  function setVoiceStatus(text) {const node = $('#voice-status'); if (node) node.textContent = text;}
+  function voiceButton(primary) {
+    const button = $('#voice-done');
+    if (!button) return;
+    button.textContent = primary ? '重试' : '完成';
+  }
+  function closeVoiceSheet() {
+    const sheet = $('#voice-sheet'); if (sheet) sheet.hidden = true;
+    if (voice.timer) {clearTimeout(voice.timer); voice.timer = null;}
+    voice.active = false; voice.retry = false; voice.partial = '';
+    const text = $('#voice-text'); if (text) text.textContent = '';
+  }
+  function systemVoiceFallback(bridge) {
+    if (!bridge || typeof bridge.startVoiceInput !== 'function') {
+      setVoiceStatus('这台设备没有可用的语音识别；可以直接输入食物与克重。');
+      return;
+    }
+    closeVoiceSheet();
+    try {bridge.startVoiceInput(voice.target || 'meal');}
+    catch {notice('无法启动语音输入，可以直接输入食物与克重。', true);}
+  }
+  function beginListening() {
+    const bridge = voiceBridge();
+    if (!bridge) {setVoiceStatus('语音输入需要已安装的 APK；浏览器演示里可以直接打字。'); return;}
+    setVoiceStatus('正在聆听…');
+    voiceButton(false);
+    $('#voice-text').textContent = '';
+    // The in-app recogniser is tried first; "unavailable" comes back through the state callback
+    // and hands over to the system screen, so the microphone never becomes a dead end.
+    try {bridge.startVoice(voice.target || 'meal');}
+    catch {systemVoiceFallback(bridge); return;}
+    if (voice.timer) clearTimeout(voice.timer);
+    voice.timer = setTimeout(() => {if (voice.active) setVoiceStatus('还在听…说完点「完成」，或点「取消」。');}, 12000);
+  }
+  function openVoiceSheet(target) {
+    const sheet = $('#voice-sheet');
+    if (!sheet) return;
+    voice.target = ['quick','chat','advice'].includes(target) ? target : 'meal';
+    voice.active = true; voice.partial = ''; voice.retry = false;
+    sheet.hidden = false;
+    beginListening();
+  }
+  $('#voice-cancel').addEventListener('click', () => {
+    const bridge = voiceBridge();
+    if (bridge && typeof bridge.cancelVoice === 'function') {try {bridge.cancelVoice();} catch {}}
+    closeVoiceSheet();
+  });
+  $('#voice-done').addEventListener('click', () => {
+    if (voice.retry) {voice.retry = false; beginListening(); return;}
+    const text = voice.partial.trim();
+    if (text) {insertVoiceText(voice.target, text); closeVoiceSheet(); notice('已把语音识别结果填入输入框，可再修改。'); return;}
+    const bridge = voiceBridge();
+    setVoiceStatus('正在识别…');
+    if (bridge && typeof bridge.stopVoice === 'function') {try {bridge.stopVoice();} catch {}}
+  });
+  window.__qinghengVoicePartial = payload => {
+    try {
+      const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
+      const text = String(data?.text || '').trim();
+      if (!text) return false;
+      voice.partial = text;
+      const node = $('#voice-text'); if (node) node.textContent = text;
+      setVoiceStatus('正在识别…');
+      return true;
+    } catch {return false;}
+  };
+  window.__qinghengVoiceState = payload => {
+    try {
+      const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
+      const state = String(data?.state || '');
+      if (state === 'listening') setVoiceStatus('正在聆听…');
+      else if (state === 'ready') setVoiceStatus('请开始说，例如「米饭 100 克、鸡胸肉 150 克」。');
+      else if (state === 'speaking') setVoiceStatus('听到了，继续说…');
+      else if (state === 'processing') setVoiceStatus('正在识别…');
+      else if (state === 'unavailable') systemVoiceFallback(voiceBridge());
+      else if (state === 'empty' || state === 'error') {
+        if (voice.timer) {clearTimeout(voice.timer); voice.timer = null;}
+        setVoiceStatus(String(data?.message || '没有听清，可以再说一次或直接输入。'));
+        voice.retry = true; voiceButton(true);
+      }
+      return true;
+    } catch {return false;}
+  };
+  window.__qinghengVoiceInput = payload => {
+    try {
+      const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
+      const inserted = insertVoiceText(data?.target, data?.text);
+      if (!inserted) return false;
+      closeVoiceSheet();
+      return true;
+    } catch {return false;}
+  };
+  // One delegated handler covers the static mic buttons and anything built later.
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-voice-target]');
+    if (!button || button.disabled) return;
+    openVoiceSheet(button.dataset.voiceTarget);
+  });
+  /**
+   * 健康数据（1.5.08 恢复手表同步）：只读 Health Connect 的睡眠 / 步数 / 运动 / 活动热量 / 距离。
+   * 界面不是两颗按钮，而是一张卡：来源与上次同步 → 五类条数 → 授权状态与动作。
+   */
+  const HEALTH_TYPE_LABEL = {sleep: '睡眠', steps: '步数', exercise: '运动', activeCalories: '活动热量', distance: '距离'};
+  function installHealthConnectControls() {
+    const anchor = $('#export-data')?.closest('article.card');
+    if (!anchor || $('#health-sync-card')) return;
+    const card = document.createElement('article');
+    card.className = 'card sync-card';
+    card.id = 'health-sync-card';
+    card.innerHTML = '<div class="card-heading"><h2>健康数据</h2><span class="tag" id="health-sync-tag">检查中</span></div>'
+      + '<div class="sync-lede"><p class="sync-source"><span class="sync-dot" aria-hidden="true"></span>来源 Health Connect</p>'
+      + '<p class="sync-time" id="health-sync-time">尚未同步</p></div>'
+      + '<div class="sync-types" id="health-sync-types" role="list"></div>'
+      + '<p class="sync-note" id="health-sync-note">只读，不写回</p>'
+      + '<div class="sync-actions"><button type="button" class="button primary" id="health-connect-sync">同步最近 30 天</button>'
+      + '<button type="button" class="text-button" id="health-connect-settings">管理权限</button></div>'
+      + '<p class="form-feedback" id="health-sync-feedback" role="status" aria-live="polite"></p>';
+    anchor.after(card);
+    const tag = $('#health-sync-tag', card);
+    const timeNode = $('#health-sync-time', card);
+    const typesNode = $('#health-sync-types', card);
+    const noteNode = $('#health-sync-note', card);
+    const message = $('#health-sync-feedback', card);
+    const syncButton = $('#health-connect-sync', card);
+    const settingsButton = $('#health-connect-settings', card);
+    const stampOf = ms => {
+      const when = new Date(Number(ms) || 0);
+      const pad = value => String(value).padStart(2, '0');
+      return `${pad(when.getMonth() + 1)}-${pad(when.getDate())} ${pad(when.getHours())}:${pad(when.getMinutes())}`;
+    };
+    const countOf = records => {
+      const counts = {};
+      (Array.isArray(records) ? records : []).forEach(row => {
+        const type = row && row.type;
+        if (type && HEALTH_TYPE_LABEL[type]) counts[type] = (counts[type] || 0) + 1;
+      });
+      return counts;
+    };
+    const paintTypes = counts => {
+      typesNode.innerHTML = Object.keys(HEALTH_TYPE_LABEL).map(key => {
+        const value = Number(counts[key] || 0);
+        return `<div class="sync-type" role="listitem"><span>${HEALTH_TYPE_LABEL[key]}</span><b>${value > 0 ? value : '—'}</b></div>`;
+      }).join('');
+    };
+    const paintStatus = status => {
+      const supported = status?.supported !== false;
+      const available = supported && status?.available !== false;
+      const granted = available && status?.permissionsGranted === true;
+      tag.textContent = !supported ? '系统不支持' : !available ? '未安装' : granted ? '已授权' : '未授权';
+      tag.classList.toggle('is-ok', granted);
+      card.classList.toggle('is-off', !granted);
+      noteNode.textContent = granted ? '只读，不写回；最近 30 天' : (status?.reason || '尚未授权读取健康数据');
+      const last = Number(status?.lastSyncAt || 0);
+      timeNode.textContent = last > 0 ? `上次同步 ${stampOf(last)}` : '尚未同步';
+      paintTypes(countOf(status?.lastSummary?.records));
+      syncButton.disabled = !available;
+      settingsButton.hidden = !available;
+    };
+    paintTypes({});
+    const refresh = async () => {
+      try { paintStatus(await api('/api/health-connect/status')); }
+      catch { tag.textContent = '读取失败'; }
+    };
+    settingsButton.addEventListener('click', () => {
+      const bridge = window.QinghengNative;
+      if (bridge && typeof bridge.openHealthConnectSettings === 'function') bridge.openHealthConnectSettings();
+      else notice('Health Connect 权限设置需要已安装的 APK。', true);
+    });
+    syncButton.addEventListener('click', async () => {
+      syncButton.disabled = true;
+      try {
+        // 授权是用户决定：就地请求，别把同步按钮做成死路。
+        const status = await api('/api/health-connect/status');
+        if (status?.permissionsGranted !== true) {
+          const bridge = window.QinghengNative;
+          if (!bridge || typeof bridge.requestHealthConnectPermissions !== 'function') {
+            feedback(message, '手表数据读取需要已安装的 APK。', true);
+            return;
+          }
+          feedback(message, '正在请求健康数据读取权限，请在系统弹窗中允许…');
+          try {bridge.requestHealthConnectPermissions();}
+          catch {feedback(message, '无法发起健康数据授权请求。', true); return;}
+          const answer = await waitHealthResult();
+          if (answer?.granted !== true) {
+            feedback(message, `仍未获得授权：${answer?.message || '需要睡眠、步数、运动、活动热量与距离的读取权限'}。`
+              + '若 Health Connect 的「应用权限」里没有轻衡，说明系统没把侧载安装识别为健康数据应用。', true);
+            return;
+          }
+        }
+        feedback(message, '正在同步手表数据…');
+        const result = await api('/api/health-connect/sync', {days: 30});
+        if (result?.permissionsGranted !== true) {
+          feedback(message, `未能读取：${result?.reason || '权限不足'}。`, true);
+          return;
+        }
+        await loadState({quiet: true});
+        await refresh();
+        const total = Number(result.count || 0);
+        const detail = Object.keys(HEALTH_TYPE_LABEL)
+          .filter(key => Number(result?.counts?.[key]) > 0)
+          .map(key => `${HEALTH_TYPE_LABEL[key]} ${Number(result.counts[key])}`).join('、');
+        if (total === 0) {
+          feedback(message, '权限已就绪，但最近 30 天 Health Connect 里没有这五类记录。请确认小米运动健康已开启向 Health Connect 写入，并戴表同步过一次。', true);
+          return;
+        }
+        feedback(message, `已同步 ${total} 条手表记录${detail ? `（${detail}）` : ''}。`);
+      } catch (error) {feedback(message, error.message, true);}
+      finally {syncButton.disabled = false;}
+    });
+    refresh();
+  }
+  /** Resolves with the native answer to the Health Connect permission prompt. */
+  function waitHealthResult(timeoutMs = 120000) {
+    return new Promise(resolve => {
+      let done = false;
+      const previous = window.__qinghengHealthResult;
+      const finish = value => {if (done) return; done = true; window.__qinghengHealthResult = previous; resolve(value);};
+      window.__qinghengHealthResult = payload => {
+        try {finish(typeof payload === 'string' ? JSON.parse(payload) : payload);}
+        catch {finish(null);}
+        return true;
+      };
+      setTimeout(() => finish(null), timeoutMs);
+    });
+  }
+  function setupCollapsibleSections() {
+    const specs = [
+      {anchor:'#settings-form', collapsed:true},
+      {anchor:'#push-history', collapsed:true},
+      {anchor:'#export-data', collapsed:true}
+    ];
+    specs.forEach((spec, index) => {
+      const anchor = $(spec.anchor), card = anchor?.closest('.card');
+      if (!card || card.dataset.collapsibleReady === 'true') return;
+      let heading = card.querySelector(':scope > .card-heading');
+      if (!heading) {
+        const title = card.querySelector(':scope > h2');
+        if (!title) return;
+        heading = document.createElement('div');
+        heading.className = 'card-heading collapse-heading-row';
+        card.insertBefore(heading, title);
+        heading.appendChild(title);
+      }
+      const body = document.createElement('div');
+      body.className = 'collapsible-body';
+      body.id = `collapsible-body-${index}`;
+      while (heading.nextSibling) body.appendChild(heading.nextSibling);
+      card.appendChild(body);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'collapse-toggle';
+      button.dataset.collapseTarget = body.id;
+      const label = heading.querySelector('h2,h3')?.textContent.trim() || '这部分';
+      const storageKey = `qingheng.collapse.${body.id}`;
+      let collapsed = spec.collapsed;
+      try {const saved = localStorage.getItem(storageKey); if (saved === '1' || saved === '0') collapsed = saved === '1';} catch {}
+      button.setAttribute('aria-expanded', String(!collapsed));
+      button.title = collapsed ? `展开${label}` : `收起${label}`;
+      button.setAttribute('aria-label', button.title);
+      button.innerHTML = '<span class="collapse-icon" aria-hidden="true"></span>';
+      heading.appendChild(button);
+      body.hidden = collapsed;
+      button.addEventListener('click', () => {
+        body.hidden = !body.hidden;
+        const expanded = !body.hidden;
+        button.setAttribute('aria-expanded', String(expanded));
+        button.title = expanded ? `收起${label}` : `展开${label}`;
+        button.setAttribute('aria-label', button.title);
+        try {localStorage.setItem(storageKey, body.hidden ? '1' : '0');} catch {}
+      });
+      card.dataset.collapsibleReady = 'true';
+    });
+  }
+  /**
+   * Intake 口径 (defaults mirror D:\AI\health\rules.md and are editable in the profile form).
+   * Every number the app hands back is derived from these, so the app and the written rules can
+   * never drift apart silently.
+   */
 /* Fragment 90-trends-settings -- 趋势与设置层（2026-11-27 Phase 3，从 70-rest 迁入）
  * 趋势面板、外观皮肤、我的页抽屉、数据管理与偏好编辑。
  */
@@ -15465,6 +15002,563 @@ feedback(message,'数据已导入。'+report);
         : '<p class="privacy-empty">还没有发起过外部 AI 请求；当前所有记录都只在本机。</p>')
       + (log.length ? '<div class="button-row compact"><button type="button" class="button subtle" data-privacy-clear-log="1">清除外发记录</button></div>' : '')
       + '</section>';
+  }
+/* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
+ * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
+  const TARGET_RULES = {
+    deficitCapPercent: 20,    // 缺口不超过维持热量的 20%
+    fatFloorG: 50,            // 脂肪下限：低于此影响激素水平
+    fatIdealMinG: 55,
+    fatIdealMaxG: 70,
+    trainingDayMin: 2150,     // 未测算时的占位区间，不再充当任何目标的固定地板
+    trainingDayMax: 2350,
+    restDayMin: 2000,
+    restDayMax: 2150
+  };
+  /**
+   * Goal presets: the deficit each goal plans (negative = surplus) and the protein band it needs.
+   * 蛋白带由目标直接决定；缺口上限仍是唯一硬约束，不再有 2000 kcal 的统一地板。
+   *
+   * additions 2026-11-18（口径来自 docs/design/27-evidence-requirements.md）：
+   *  - muscleSetsPerWeek：每个大肌群每周的正式组范围（Schoenfeld 2017 剂量-反应；Baz-Valle 2022 综述）
+   *  - rir：离力竭留几次（RIR），ACSM 2026 综述与 Refalo 2023 都指向「接近力竭」比绝对重量更关键
+   *  - reps：每组次数范围（6~30 次在同等努力下增肌差异小，Schoenfeld 2021）
+   *  - ratePctPerWeek：每周体重变化目标（减脂 0.5~1%；增肌 0.25~0.5%）
+   */
+  const GOAL_PRESETS = {
+    gain:     {deficitPercent: -10, proteinPerKgMin: 1.6, proteinPerKgMax: 2.2, muscleSetsPerWeek: [14, 20], rir: [1, 3], reps: [6, 12], ratePctPerWeek: [0.25, 0.5]},
+    recomp:   {deficitPercent: 8,   proteinPerKgMin: 2.0, proteinPerKgMax: 2.4, muscleSetsPerWeek: [10, 16], rir: [1, 2], reps: [6, 15], ratePctPerWeek: [0, 0.25]},
+    cut:      {deficitPercent: 18,  proteinPerKgMin: 2.3, proteinPerKgMax: 2.6, muscleSetsPerWeek: [10, 16], rir: [1, 2], reps: [6, 15], ratePctPerWeek: [0.5, 1]},
+    maintain: {deficitPercent: 0,   proteinPerKgMin: 1.6, proteinPerKgMax: 2.0, muscleSetsPerWeek: [10, 16], rir: [2, 3], reps: [6, 15], ratePctPerWeek: [0, 0.25]},
+    lean:     {deficitPercent: 12,  proteinPerKgMin: 2.2, proteinPerKgMax: 2.6, muscleSetsPerWeek: [12, 18], rir: [1, 2], reps: [8, 15], ratePctPerWeek: [0.5, 0.7]}
+  };
+  // 只有这四个仍允许口径覆盖；训练日/休息日区间永远由目标预设算，避免第二套口径。
+  const RULE_KEYS = ['deficitCapPercent', 'fatFloorG', 'fatIdealMinG', 'fatIdealMaxG'];
+  /** 每周训练天数只认「记录→训练计划」的偏好；老档案里的 training 仅作兜底。 */
+  function plannedSessions() {
+    try {
+      const raw = localStorage.getItem("qingheng.planPrefs");
+      const prefs = raw ? JSON.parse(raw) : null;
+      const days = number(prefs && prefs.days);
+      if (days !== null && days > 0) return days;
+    } catch { }
+    const legacy = number(state && state.profile ? state.profile.training : null);
+    return legacy !== null && legacy > 0 ? legacy : null;
+  }
+
+  /** Weekly strength sessions -> activity factor. Unset is NOT the same as sedentary. */
+  function activityFactorFor(sessions) {
+    const s = Number(sessions);
+    if (!Number.isFinite(s) || s <= 0) return 1.2;
+    return s >= 6 ? 1.725 : s >= 4 ? 1.55 : s >= 2 ? 1.375 : 1.2;
+  }
+  function targetRules(overrides) {
+    const rules = {...TARGET_RULES};
+    for (const key of RULE_KEYS) {
+      const value = number(overrides && overrides[key]);
+      if (value !== null && value > 0) rules[key] = value;
+    }
+    return rules;
+  }
+  /** 目标中文名：口径行与警告共用界面那份标签（GOAL_LABEL 在本片段后段定义，函数调用时已初始化）。 */
+  function goalLabelOf(goal) {
+    return {gain: '增肌', cut: '减脂', recomp: '增肌同时减脂', maintain: '保持身材', lean: '薄肌（线条）'}[goal] || '饮食';
+  }
+  /**
+   * Mifflin-St Jeor BMR -> activity TDEE -> intake ranges straight from the user's own 口径.
+   *
+   * Two things this deliberately does NOT do: pick a silent default for a missing age, or treat an
+   * unanswered training frequency as sedentary. Missing input is reported instead of guessed, and an
+   * unset training frequency yields a provisional result that says which factor it assumed.
+   */
+  function computeTargets(input) {
+    const {sex = '', weight, height, age, goal = ''} = input;
+    const rules = targetRules(input.rules);
+    const w = number(weight), h = number(height), a = number(age);
+    const missing = [];
+    if (!(w > 0)) missing.push('体重');
+    if (!(h > 0)) missing.push('身高');
+    if (!(a > 0)) missing.push('年龄');
+    // 性别决定 BMR 的常数项（+5 / −161），缺省按男性算会让整条能量链偏高约 160 kcal；
+    // 宁可报缺，也不静默替用户选一个。
+    if (sex !== 'male' && sex !== 'female') missing.push('性别');
+    if (missing.length) {
+      return {
+        incomplete: true, missing, goal: goal,
+        lines: [`还缺 ${missing.join('、')}，补齐后才能测算目标（不猜默认值）。`]
+      };
+    }
+    const rawTraining = input.training;
+    // "不健身" is an answer, not a missing value: it means sedentary, and it must not be called unset.
+    const trainingOff = String(rawTraining) === 'none';
+    const trainingUnset = !trainingOff && (rawTraining === null || rawTraining === undefined || rawTraining === '');
+    const sessions = trainingUnset || trainingOff ? 0 : Number(rawTraining);
+    const factor = activityFactorFor(sessions);
+    const bmr = Math.round(10 * w + 6.25 * h - 5 * a + (sex === 'female' ? -161 : 5));
+    const tdee = Math.round(bmr * factor);
+    // 2000 kcal 的统一地板已删除：区间只由目标预设、缺口上限与用户自定义区间决定。
+    if (!GOAL_PRESETS[goal]) { return { incomplete: true, missing: [...missing, '饮食目标'], lines: ['还缺 饮食目标，补齐后才能测算目标（不猜默认值）。'] }; }
+    const preset = GOAL_PRESETS[goal];
+    const cap = rules.deficitCapPercent;
+    const deficitOf = value => Math.round((tdee - value) / tdee * 1000) / 10;
+    // 每周训练天数决定碳循环的加权；未填训练计划时仍按 4 练 3 休估算并标注 provisional。
+    const weeklyTrainDays = trainingUnset ? 4 : Math.max(0, Math.min(7, sessions));
+
+    let trainingDay = {min: rules.trainingDayMin, max: rules.trainingDayMax};
+    let restDay = {min: rules.restDayMin, max: rules.restDayMax};
+    let leanPlan = null;
+    if (goal === 'lean') {
+      // 薄肌走碳循环：训练日贴近维持，缺口放在休息日。
+      const centre = tdee * (1 - Math.min(preset.deficitPercent, cap) / 100);
+      // 训练日的上调由休息日的下调抵消：无论每周几练，周均都落在计划缺口上。
+      const lift = weeklyTrainDays >= 7 ? 0 : 0.03;
+      const restDrop = weeklyTrainDays > 0 && weeklyTrainDays < 7 ? Math.min(0.08, lift * weeklyTrainDays / (7 - weeklyTrainDays)) : 0;
+      const trainMid = Math.round(centre * (1 + lift));
+      const restMid = Math.round(centre * (1 - restDrop));
+      trainingDay = {min: Math.round(trainMid * 0.98), max: Math.round(trainMid * 1.05)};
+      restDay = {min: Math.round(restMid * 0.97), max: Math.round(restMid * 1.02)};
+      leanPlan = {plannedPercent: preset.deficitPercent};
+    }
+    // non-lean goal ranges：区间只按目标预设算，不再接受手填的日区间覆盖。
+    if (goal !== 'lean') {
+      const gap = preset.deficitPercent;
+      const centre = Math.round(tdee * (1 - Math.min(gap, cap) / 100));
+      trainingDay = {min: Math.round(centre * 0.98), max: Math.round(centre * 1.04)};
+      restDay = {min: Math.round(centre * 0.95), max: Math.round(centre * 1.01)};
+    }
+    const proteinPerKgMin = preset.proteinPerKgMin;
+    const proteinPerKgMax = preset.proteinPerKgMax;
+    const proteinMin = Math.round(w * proteinPerKgMin);
+    const proteinMax = Math.round(w * proteinPerKgMax);
+    const proteinMid = Math.round(w * (proteinPerKgMin + proteinPerKgMax) / 2);
+    const fatMin = Math.round(Math.max(rules.fatFloorG, rules.fatIdealMinG));
+    const fatMax = Math.round(Math.max(fatMin, rules.fatIdealMaxG));
+    const fatMid = Math.round((fatMin + fatMax) / 2);
+    const budget = trainingDay.max;
+    const carbs = Math.max(0, Math.round((budget - proteinMid * 4 - fatMid * 9) / 4));
+    const trainingDeficit = deficitOf(trainingDay.max);
+    const restDeficit = deficitOf(restDay.max);
+    // 周均与预期速率按区间中值算：薄肌的「有效缺口」与周均不再出现两个口径。
+    const weeklyAverage = Math.round((((trainingDay.min + trainingDay.max) / 2) * weeklyTrainDays + ((restDay.min + restDay.max) / 2) * (7 - weeklyTrainDays)) / 7);
+    const weeklyAverageDeficit = deficitOf(weeklyAverage);
+    if (leanPlan) {
+      leanPlan.effectivePercent = Math.max(0, weeklyAverageDeficit);
+      leanPlan.weeklyLoss = Math.round(leanPlan.effectivePercent / 100 * tdee * 7 / 7700 * 100) / 100;
+      leanPlan.lossRatePercent = w > 0 ? Math.round(leanPlan.weeklyLoss / w * 1000) / 10 : null;
+      leanPlan.fatPerMonth = Math.round(leanPlan.weeklyLoss * 4.3 * 10) / 10;
+    }
+    const warnings = [];
+    // 不再把低目标抬到 2000：低于常见安全区间只提示，不改用户的目标数字。
+    const safety = sex === 'female' ? 1200 : 1500;
+    if (trainingDay.max < safety) warnings.push(`训练日目标上限 ${trainingDay.max} kcal 低于常见安全下限 ${safety} kcal：请复核体重、目标与缺口；App 不再自动抬到 2000`);
+    if (trainingDeficit > cap) warnings.push(`训练日缺口 ${trainingDeficit}% 超过口径上限 ${cap}%；要么降目标，要么把缺口上限调高并说明理由`);
+    if (restDeficit > cap) warnings.push(`休息日缺口 ${restDeficit}% 超过口径上限 ${cap}%`);
+    if (trainingDeficit < 0) warnings.push(`训练日目标上限比维持热量高 ${Math.abs(trainingDeficit)}%（盈余）`);
+    if (goal === 'cut' && trainingDeficit <= 0) warnings.push('目标是减脂，但当前区间不低于维持热量，减脂期不会有效果');
+    if (goal === 'gain' && trainingDeficit > 10) warnings.push('目标是增肌，但当前缺口偏大，增肌原料可能不足');
+    if (fatMin < 40) warnings.push('脂肪下限低于 40 g 会影响激素水平（口径：≥ 50 g，理想 55~70 g）');
+    if (trainingUnset) warnings.push('还没有训练计划：暂按久坐（系数 1.2）估算；到「记录→训练计划」保存每周天数后重新测算更准');
+    if (leanPlan) {
+      if (leanPlan.effectivePercent < 8) warnings.push(`有效缺口只有 ${leanPlan.effectivePercent}%，线条变化会很慢（每月约 -${leanPlan.fatPerMonth} kg 脂肪）；可以延长周期或提高维持热量`);
+      if (leanPlan.lossRatePercent !== null && leanPlan.lossRatePercent > 0.7) warnings.push(`每周减重 ${leanPlan.lossRatePercent}% 体重，超过保肌的安全上限 0.5~0.7%/周；薄肌要慢，快减必掉肌肉`);
+    }
+    // 目标对应的训练要求（2026-11-18）：每个大肌群的周组数、每组的次数区间、离力竭留几次。
+    // 数字与 docs/design/27-evidence-requirements.md 同一张表，改一处必须同改。
+    const trainingTargets = {
+      muscleSetsPerWeek: preset.muscleSetsPerWeek,
+      reps: preset.reps,
+      rir: preset.rir,
+      sessions: {min: 3, max: 6}
+    };
+    const ratePctPerWeek = preset.ratePctPerWeek;
+    const {weeklyLossFromRate} = (() => {
+      const expected = Math.round(((tdee - weeklyAverage) * 7 / 7700) * 100) / 100;
+      return {weeklyLossFromRate: w > 0 ? Math.round(Math.abs(expected) / w * 1000) / 10 : null};
+    })();
+    if (ratePctPerWeek && weeklyLossFromRate !== null) {
+      const [lo, hi] = ratePctPerWeek;
+      if (weeklyLossFromRate > hi) warnings.push(`按当前区间推算每周变化 ${weeklyLossFromRate}% 体重，高于「${goalLabelOf(goal)}」的 ${lo}~${hi}%/周：把缺口调小或延长周期`);
+      if (weeklyLossFromRate < lo && (goal === 'cut' || goal === 'lean')) warnings.push(`按当前区间推算每周变化 ${weeklyLossFromRate}% 体重，低于 ${lo}%/周：线条变化会很慢，可以延长周期`);
+    }
+    const lines = [
+      `维持热量（TDEE）：约 ${tdee} kcal／天（基础代谢 ${bmr} × 活动系数 ${factor}${trainingOff ? '（不健身）' : trainingUnset ? '（没有训练计划，按久坐）' : `，按每周 ${sessions} 次训练`}）`,
+      `目标摄入：训练日 ${trainingDay.min}~${trainingDay.max} kcal／天；休息日 ${restDay.min}~${restDay.max} kcal／天（周均 ${weeklyAverage}，相当于缺口 ${weeklyAverageDeficit}%）`,
+      `与维持热量相比：训练日缺口 ${trainingDeficit}%，休息日缺口 ${restDeficit}%（口径：缺口 ≤ 维持的 ${cap}%）`,
+      `蛋白质：${proteinMin}~${proteinMax} g（${proteinPerKgMin}~${proteinPerKgMax} g/kg，按目标）· 脂肪：${fatMin}~${fatMax} g（不低于 ${rules.fatFloorG} g）`,
+      `碳水：约 ${carbs} g（按训练日上限 ${budget} kcal 推算剩余热量）`,
+      `训练要求（${goalLabelOf(goal)}）：每个大肌群 ${trainingTargets.muscleSetsPerWeek[0]}~${trainingTargets.muscleSetsPerWeek[1]} 组/周 · 每组 ${trainingTargets.reps[0]}~${trainingTargets.reps[1]} 次 · RIR ${trainingTargets.rir[0]}~${trainingTargets.rir[1]}（离力竭留几次）`,
+      `体重速率：每周 ${ratePctPerWeek[0]}~${ratePctPerWeek[1]}%（约 ${Math.round(w * ratePctPerWeek[0] / 100 * 100) / 100}~${Math.round(w * ratePctPerWeek[1] / 100 * 100) / 100} kg），按当前区间推算约 ${weeklyLossFromRate}%`
+    ];
+    if (leanPlan) {
+      // 提高维持热量是唯一不碰口径的加速杠杆。
+      const altFactor = activityFactorFor(4);
+      const altTdee = Math.round(bmr * altFactor);
+      const altTarget = Math.round(altTdee * (1 - Math.min(preset.deficitPercent, cap) / 100));
+      lines.push(
+        `训练频率杠杆：3 次/周（系数 ${activityFactorFor(3)}）→ 维持 ${Math.round(bmr * activityFactorFor(3))}；4 次/周（系数 ${altFactor}）→ 维持约 ${altTdee}，12% 缺口目标约 ${altTarget} kcal`
+      );
+      lines.push(
+        `薄肌（线条）路径：计划缺口 ${leanPlan.plannedPercent}%，实际按 ${leanPlan.effectivePercent}% 执行 → 预计每周 -${leanPlan.weeklyLoss} kg（约 ${leanPlan.fatPerMonth} kg 脂肪/月，占体重 ${leanPlan.lossRatePercent}%）`,
+        `体脂跑道：10~15% 可见腹肌仅为媒体参考（受脂肪分布、光线、水合影响），不可靠。按当前速度每减 1 kg 脂肪约 ${leanPlan.weeklyLoss > 0 ? Math.round(1 / leanPlan.weeklyLoss) : '—'} 周，2 kg 约 ${leanPlan.weeklyLoss > 0 ? Math.round(2 / leanPlan.weeklyLoss) : '—'} 周`
+      );
+    }
+    return {
+      incomplete: false, goal, rules, preset,
+      bmr, factor, tdee, sessions, trainingUnset,
+      trainingDay, restDay, cap,
+      proteinMin, proteinMax, proteinMid, proteinPerKgMin, proteinPerKgMax,
+      fatMin, fatMax, fatMid, carbs, budget,
+      trainingDeficit, restDeficit, weeklyAverage, weeklyAverageDeficit,
+      // 1 kg of fat is ~7700 kcal, so the weekly gap converts to a rate the trend can grade against.
+      expectedWeeklyKg: Math.round(((tdee - weeklyAverage) * 7 / 7700) * 100) / 100,
+      trainingTargets, ratePctPerWeek, weeklyRatePercent: weeklyLossFromRate,
+      leanPlan,
+      warnings,
+      provisional: trainingUnset,
+      trainingOff,
+      lines
+    };
+  }
+  const GOAL_LABEL = {gain: '增肌', cut: '减脂', recomp: '增肌同时减脂', maintain: '保持身材', lean: '薄肌（线条）'};
+  /** 每个目标的实际口径：缺口/盈余、蛋白带与节奏，和 computeTargets 使用同一组数字。 */
+  // 文案必须是 GOAL_PRESETS 的镜像：以前这里写 8% / 2.0~2.2，与预设的 10% / 1.6~2.2 不一致，
+  // 用户按页面做和按 AI 做会得到两套方案。改预设时必须同改这里（tests/goal-requirements 守着）。
+  const GOAL_HINTS = {
+    gain: '热量比维持高 10%，蛋白 1.6~2.2 g/kg；体重常见 +0.25~0.5%/周，涨秤会带一点脂肪。',
+    recomp: '小幅缺口 8%，蛋白 2.0~2.4 g/kg；体重可能缓降或不动，围度变化更慢。',
+    cut: '缺口 18%，蛋白 2.3~2.6 g/kg；常见 −0.5~1%/周，降太快容易掉肌肉。',
+    lean: '缺口 12% 碳循环：训练日接近维持、休息日吃缺口；蛋白 2.2~2.6 g/kg，每周 −0.5~0.7%，8~12 周一阶段。',
+    maintain: '按维持热量吃，蛋白 1.6~2.0 g/kg；体重目标稳定在 0~+0.25%/周。'
+  };
+  /** Onboarding values -> computeTargets input. 训练天数统一取「记录→训练计划」的偏好。 */
+  function targetInputFrom(values) {
+    return {
+      sex: values.sex,
+      weight: values.weight,
+      height: values.height,
+      age: values.age,
+      goal: values.goal,
+      training: plannedSessions(),
+      rules: values.rules
+    };
+  }
+  /** 体重取「那天及以前」的最后一次测量：补记旧日期时不能用今天的体重重算旧目标。 */
+  function latestWeight(date = null) {
+    const rows = (state.measurements || []).filter(row => number(row.weight) !== null && validDate(row.date) && (!date || row.date <= date)).sort((a, b) => a.date.localeCompare(b.date));
+    return rows.length ? rows[rows.length - 1].weight : null;
+  }
+  /** Reads the 口径 overrides currently typed into the profile form. */
+  function ruleOverridesFrom(form) {
+    const rules = {};
+    for (const key of RULE_KEYS) {
+      const field = form.elements[key];
+      if (!field) continue;
+      const value = number(field.value);
+      if (value !== null && value > 0) rules[key] = value;
+    }
+    return rules;
+  }
+  /** Reads the profile form into the raw input computeTargets expects (no silent defaults). */
+  function profileTargetInput(form, options = {}) {
+    const weightField = number(form.elements.weight.value);
+    return {
+      sex: form.elements.sex.value,
+      height: form.elements.height.value,
+      weight: weightField !== null ? weightField : latestWeight(),
+      age: form.elements.age.value,
+      goal: form.elements.goal.value,
+      training: plannedSessions(),
+      rules: ruleOverridesFrom(form)
+    };
+  }
+  /**
+   * Real maintenance calories from the user's own log: mean intake minus the energy implied by the
+   * weight change over the same window. This is the only maintenance number that is not an estimate.
+   *
+   * Deliberately works on dates that actually have records (no "today minus N days" arithmetic), so a
+   * timezone or a gap in logging cannot silently shift the window.
+   */
+  function calibratedTdee(maxDays = 21) {
+    const meals = Array.isArray(state.meals) ? state.meals : [];
+    const byDay = new Map();
+    const countByDay = new Map();
+    for (const meal of meals) {
+      const date = String(meal.date || '');
+      if (!validDate(date)) continue;
+      const kcal = number(meal.calories);
+      if (kcal === null) continue;
+      byDay.set(date, (byDay.get(date) || 0) + kcal);
+      countByDay.set(date, (countByDay.get(date) || 0) + 1);
+    }
+    const allDays = [...byDay.keys()].sort().slice(-maxDays);
+    if (allDays.length < 14) {
+      return {ok: false, reason: `有热量的记录只有 ${allDays.length} 天，至少需要 14 天`};
+    }
+    // 校准分账：只把「那天吃得基本记全」的日子纳入平均摄入。
+    // 只记一两餐的日子会把平均摄入拉低，最后被读成「代谢低」——那其实是少记，不是代谢。
+    // 完整日门槛按这个人自己的中位餐数算（0.8 倍，至少 1 餐），一天只吃一顿的人也不会被误杀。
+    const counts = allDays.map(date => countByDay.get(date) || 1).sort((a, b) => a - b);
+    const typicalMeals = counts[Math.floor(counts.length / 2)];
+    const completeFloor = Math.max(1, Math.ceil(typicalMeals * 0.8));
+    const intakeDays = allDays.filter(date => (countByDay.get(date) || 1) >= completeFloor);
+    // 内部口径（1.4.58）：那天记录可信度低（只记一餐、普遍没标用油）不进平均摄入，
+    // 免得把「少记」算成「代谢低」。只影响计算，界面上不提示。
+    const trustedDays = typeof intakeConfidenceLevelFor === 'function'
+      ? intakeDays.filter(date => intakeConfidenceLevelFor(date) !== 'low')
+      : intakeDays;
+    const skippedDays = allDays.length - trustedDays.length;
+    if (trustedDays.length < 14) {
+      return {ok: false, reason: `记录基本完整的天只有 ${trustedDays.length} 天（另有 ${skippedDays} 天只记了一部分或可信度偏低），至少需要 14 天`};
+    }
+    const from = trustedDays[0], to = trustedDays[trustedDays.length - 1];
+    const points = (Array.isArray(state.measurements) ? state.measurements : [])
+      .filter(row => validDate(String(row.date)) && number(row.weight) !== null && String(row.date) >= from && String(row.date) <= to)
+      .map(row => ({date: String(row.date), weight: number(row.weight)}))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    if (points.length < 2) {
+      return {ok: false, reason: `窗口内只有 ${points.length} 次体重记录，至少需要 2 次`};
+    }
+    const spanDays = Math.max(1, Math.round((Date.parse(points[points.length - 1].date) - Date.parse(points[0].date)) / 86400000));
+    const deltaKg = points[points.length - 1].weight - points[0].weight;
+    // 只加完整日的摄入：以前把「只吃了一餐的那天」也当整天算，等于替用户少算热量。
+    const meanIntake = trustedDays.reduce((sum, date) => sum + (byDay.get(date) || 0), 0) / trustedDays.length;
+    const tdee = Math.round(meanIntake - deltaKg * 7700 / spanDays);
+    return {
+      ok: true,
+      tdee,
+      meanIntake: Math.round(meanIntake),
+      deltaKg: Math.round(deltaKg * 10) / 10,
+      spanDays,
+      days: trustedDays.length,
+      skippedDays,
+      typicalMeals,
+      completeFloor,
+      from, to
+    };
+  }
+  /**
+   * 薄肌 is an 8~12 week block, not a permanent setting. The start date is stamped when the goal is
+   * saved, and the plan says which week it is and when to review.
+   */
+  function leanPhase(goal, startedAt) {
+    if (goal !== 'lean') return null;
+    const start = validDate(String(startedAt || '')) ? String(startedAt) : '';
+    if (!start) return {weeks: 0, start: null, due: false, text: '薄肌是 8~12 周一个阶段：保存档案后开始计时。'};
+    const days = Math.max(0, Math.round((Date.parse(localDate()) - Date.parse(start)) / 86400000));
+    const weeks = Math.floor(days / 7) + 1;
+    return {
+      weeks, start, due: weeks >= 8,
+      text: weeks >= 8
+        ? `薄肌阶段第 ${weeks} 周（起点 ${start}），已满 8 周：用实测维持热量重算，并考虑安排 1~2 周维持或换阶段`
+        : `薄肌阶段第 ${weeks} 周（起点 ${start}），第 8~12 周复盘`
+    };
+  }
+  /** Writes computed targets back into the profile form and reports the basis. */
+  async function recalcProfileTargets(options = {}) {
+    const form = $('#profile-form');
+    const status = $('#profile-target-status');
+    const input = profileTargetInput(form, options);
+    const result = computeTargets(input);
+    if (result.incomplete) {
+      status.className = 'target-status empty';
+      status.textContent = result.lines.join('\n');
+      return result;
+    }
+    // The saved number is the rest-day ceiling; the training-day range is shown alongside it so a
+    // single figure is never mistaken for "the" target.
+    form.elements.calorieTarget.value = result.trainingDay.max;
+    form.elements.referenceCalories.value = result.tdee;
+    form.elements.proteinMin.value = result.proteinMin;
+    form.elements.proteinMax.value = result.proteinMax;
+    form.elements.fatMin.value = result.fatMin;
+    form.elements.fatMax.value = result.fatMax;
+    // The formula TDEE is a starting point; the log-derived one is what the plan should trust.
+    const calibration = calibratedTdee();
+    const gapKcal = calibration.ok ? calibration.tdee - result.tdee : 0;
+    const gapPercent = calibration.ok && result.tdee > 0 ? Math.round(Math.abs(gapKcal) / result.tdee * 100) : 0;
+    const calibrationLine = calibration.ok
+      ? `实测维持热量：约 ${calibration.tdee} kcal（${calibration.days} 天完整记录，平均摄入 ${calibration.meanIntake}，${calibration.spanDays} 天体重变化 ${calibration.deltaKg} kg`
+        + (calibration.skippedDays > 0 ? `；另有 ${calibration.skippedDays} 天只记了一部分，未计入` : '') + '）'
+        + (gapPercent >= 10
+          ? `；与公式值 ${result.tdee} 相差 ${gapKcal > 0 ? '+' : ''}${gapKcal} kcal（${gapPercent}%）——差这么多通常是摄入记录不全（少记了油、零食或饮料），先补全几天的记录再决定信哪个`
+          : Math.abs(gapKcal) >= 120 ? `；与公式值 ${result.tdee} 相差 ${gapKcal > 0 ? '+' : ''}${gapKcal} kcal，以实测为准` : '；与公式值一致')
+      : `还测不出实测维持热量：${calibration.reason}（记录满 2~3 周再回来看）`;
+    status.className = 'target-status';
+    const phase = leanPhase(result.goal, state.profile && state.profile.leanPhaseStartedAt);
+    status.textContent = [options.auto ? '已按当前选择自动重算（未保存，点「保存档案」生效）：' : '已按「' + (GOAL_LABEL[result.goal] || '增肌同时减脂') + '」与你的口径测算：']
+      .concat(result.lines)
+      .concat(phase ? [phase.text] : [])
+      .concat([calibrationLine])
+      .concat(result.warnings.map(text => '⚠ ' + text))
+      .concat(['这是起点而非结论，用 2~4 周真实记录校准更可靠。'])
+      .join('\n');
+    // Weight doubles as the first measurement so the trend chart has a starting point.
+    if (options.saveMeasurement !== false && number(input.weight) !== null) {
+      const today = localDate();
+      const exists = (state.measurements || []).some(row => row.date === today && number(row.weight) !== null);
+      if (!exists) {
+        try {await api('/api/measurements', {date: today, weight: number(input.weight)});}
+        catch {notice('目标已测算，但体重起始记录保存失败；可稍后手动补记。', true);}
+      }
+    }
+    return result;
+  }
+  /**
+   * Changing weekly training frequency (or the goal) changes TDEE, so every derived target is
+   * recalculated at once: calorie ranges, protein, fat, carbs and the weekly average. Nothing is
+   * written until 保存档案, and the status line says so.
+   */
+  function installProfileAutoRecalc() {
+    const form = $('#profile-form');
+    if (!form) return;
+    const fields = ['goal', 'weight', 'height', 'age'];
+    form.addEventListener('change', event => {
+      const name = event.target && event.target.name;
+      if (!fields.includes(name)) return;
+      recalcProfileTargets({saveMeasurement: false, auto: true}).catch(() => {});
+    });
+  }
+  async function persistProfile(extra) {
+    const form = $('#profile-form');
+    const goal = form.elements.goal.value;
+    // 区间随档案一起落库，原生层的问答/推送上下文才能拿到同一套目标。
+    const plan = computeTargets(profileTargetInput(form));
+    const payload = {
+      sex: form.elements.sex.value,
+      height: number(form.elements.height.value),
+      age: number(form.elements.age.value),
+      goal,
+      // Stamping the start date here is what makes the 8~12 week review possible at all.
+      ...(goal === 'lean' && !(state.profile && state.profile.leanPhaseStartedAt) ? {leanPhaseStartedAt: localDate()} : {}),
+      training: plannedSessions(),
+      ...(plan && !plan.incomplete ? {
+        trainingDayMin: plan.trainingDay.min, trainingDayMax: plan.trainingDay.max,
+        restDayMin: plan.restDay.min, restDayMax: plan.restDay.max
+      } : {}),
+      ...ruleOverridesFrom(form),
+      ...extra
+    };
+    for (const key of ['calorieTarget', 'referenceCalories', 'proteinMin', 'proteinMax', 'fatMin', 'fatMax']) {
+      const value = number(form.elements[key].value);
+      if (value !== null) payload[key] = value;
+    }
+    return api('/api/profile', payload);
+  }
+/**
+ * 用量与余额：只统计 token，不记录问题与回答。
+ *
+ * 账本由原生侧在每次调用后追加（/api/usage），金额在这里按可改单价估算；
+ * 余额走 /api/balance（目前只实现 DeepSeek），充值只打开服务商控制台，不在应用内收款。
+ */
+  const USAGE_PRICE_KEY = 'qingheng.usagePrice';
+  function usagePrice() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(USAGE_PRICE_KEY) || 'null');
+      return {in: Number(raw && raw.in) >= 0 ? Number(raw.in) : 2, out: Number(raw && raw.out) >= 0 ? Number(raw.out) : 8};
+    } catch { return {in: 2, out: 8}; }
+  }
+  function saveUsagePrice(price) {
+    try { localStorage.setItem(USAGE_PRICE_KEY, JSON.stringify(price)); } catch { }
+  }
+  function usageDayKey(time) {
+    const d = new Date(Number(time) || Date.now());
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function usageTokens(n) {
+    const value = Number(n) || 0;
+    if (value >= 1000000) return (value / 1000000).toFixed(2) + 'M';
+    if (value >= 1000) return (value / 1000).toFixed(1) + 'k';
+    return String(Math.round(value));
+  }
+  function usageMoney(rows, price) {
+    const tokensIn = rows.reduce((sum, row) => sum + (Number(row.in) || 0), 0);
+    const tokensOut = rows.reduce((sum, row) => sum + (Number(row.out) || 0), 0);
+    const cost = tokensIn / 1e6 * price.in + tokensOut / 1e6 * price.out;
+    return {tokensIn, tokensOut, tokens: tokensIn + tokensOut, cost};
+  }
+  function usageMoneyText(cost) {
+    if (!(cost > 0)) return '¥0.00';
+    return '¥' + (cost < 0.01 ? cost.toFixed(4) : cost.toFixed(2));
+  }
+  function renderUsagePanel(data) {
+    const rows = Array.isArray(data && data.log) ? data.log : [];
+    const price = usagePrice();
+    const today = usageDayKey(Date.now());
+    const month = today.slice(0, 7);
+    const todayRows = rows.filter(row => usageDayKey(row.t) === today);
+    const monthRows = rows.filter(row => usageDayKey(row.t).slice(0, 7) === month);
+    const d1 = usageMoney(todayRows, price), d2 = usageMoney(monthRows, price);
+    const set = (id, text) => { const node = $('#' + id); if (node) node.textContent = text; };
+    set('usage-today', usageTokens(d1.tokens) + ' tokens');
+    set('usage-today-cost', usageMoneyText(d1.cost) + ' · ' + todayRows.length + ' 次');
+    set('usage-month', usageTokens(d2.tokens) + ' tokens');
+    set('usage-month-cost', usageMoneyText(d2.cost) + ' · ' + monthRows.length + ' 次');
+    const tag = $('#usage-tag');
+    if (tag) tag.textContent = (data && data.provider) === 'deepseek' ? 'DeepSeek' : (data && data.provider) || '本机';
+  }
+  async function refreshUsage() {
+    try {
+      const data = await api('/api/usage');
+      renderUsagePanel(data);
+    } catch (error) {
+      const note = $('#usage-note');
+      if (note) note.textContent = '用量账本暂时读不到：' + (error && error.message ? error.message : '未知错误');
+    }
+  }
+  async function refreshBalance() {
+    const node = $('#usage-balance'), note = $('#usage-balance-note');
+    if (node) node.textContent = '查询中…';
+    try {
+      const data = await api('/api/balance');
+      const money = data && data.total ? String(data.total) : '—';
+      if (node) node.textContent = money;
+      if (note) note.textContent = data && data.total
+        ? ((data.currency || '') + ' · 可用余额，服务商为准') : '没有返回余额字段';
+    } catch (error) {
+      if (node) node.textContent = '—';
+      if (note) note.textContent = (error && error.message ? error.message : '余额查询失败');
+    }
+  }
+  function installUsagePanel() {
+    const card = $('#usage-card');
+    if (!card || card.dataset.wired) return;
+    card.dataset.wired = '1';
+    const price = usagePrice();
+    const pin = $('#price-in'), pout = $('#price-out');
+    if (pin) pin.value = String(price.in);
+    if (pout) pout.value = String(price.out);
+    const savePrice = () => {
+      const next = {in: Math.max(0, Number(pin && pin.value) || 0), out: Math.max(0, Number(pout && pout.value) || 0)};
+      saveUsagePrice(next);
+      refreshUsage();
+    };
+    if (pin) pin.addEventListener('change', savePrice);
+    if (pout) pout.addEventListener('change', savePrice);
+    const refresh = $('#usage-refresh');
+    if (refresh) refresh.addEventListener('click', () => { refreshBalance(); refreshUsage(); });
+    const topup = $('#usage-topup');
+    if (topup) topup.addEventListener('click', () => {
+      const url = 'https://platform.deepseek.com/top_up';
+      if (window.QinghengNative && typeof window.QinghengNative.openExternal === 'function') {
+        if (!window.QinghengNative.openExternal(url)) notice('打不开浏览器，请手动访问 platform.deepseek.com', true);
+      } else {
+        window.open(url, '_blank');
+      }
+    });
+    const clear = $('#usage-clear');
+    if (clear) clear.addEventListener('click', async () => {
+      const go = await askConfirm('清空本机的用量账本？只删 token 记录，不影响任何饮食或训练数据。', {title: '清空用量', ok: '清空', cancel: '先不清'});
+      if (!go) return;
+      try { await api('/api/usage', {}); } catch (error) { notice('清空失败：' + (error && error.message ? error.message : '未知错误'), true); return; }
+      refreshUsage();
+      notice('已清空用量账本。');
+    });
+    document.addEventListener('click', event => {
+      if (event.target.closest && event.target.closest('[data-subpage-open="model"]')) {
+        setTimeout(() => { refreshUsage(); refreshBalance(); }, 50);
+      }
+    });
+    refreshUsage();
   }
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */

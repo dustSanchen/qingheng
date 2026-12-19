@@ -337,7 +337,7 @@ let fail = 0;
 const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
 const read = path => fs.readFileSync(path, 'utf8');
 const app = read('app/src/main/assets/app.js');
-const targets = read('app/src/fragments/40-targets.fragment.js');
+const targets = read('app/src/fragments/92-targets.fragment.js');
 
 // --- the shared colour ramp --------------------------------------------------------------------------
 // goalColor 曾在全文件只有声明、没有调用；颜色现在由下面的 dietBarColor/rateGoalColor 各自负责。
@@ -692,9 +692,14 @@ check('the receiver uses the shared helpers', alarm.includes('cn.qingheng.health
 check('the receiver no longer sums by hand', !/double calories = 0, protein = 0, fat = 0/.test(alarm));
 
 // --- the split is documented ------------------------------------------------------------------------------
-const doc = read('D:/AI/codex/qingheng-1.0.16-progress-20261017.md');
-check('the delivery doc explains the fragment workflow', doc.includes('片段') && doc.includes('one-off'));
-check('the architecture note names the remaining splits', doc.includes('桥方法转薄'));
+// 避免硬编码仓库外本机绝对路径（CI/沙盒/其他克隆环境无该文件）；改为校验仓内权威文档，
+// 若本机历史进度文档存在则顺带核对。
+const docPath = 'D:/AI/codex/qingheng-1.0.16-progress-20261017.md';
+const agentsDoc = read('AGENTS.md');
+check('the delivery doc explains the fragment workflow', agentsDoc.includes('片段') && (agentsDoc.includes('one-off') || agentsDoc.includes('assemble')));
+let legacyDoc = null;
+try { legacyDoc = read(docPath); } catch {}
+check('the architecture note names the remaining splits', legacyDoc !== null ? legacyDoc.includes('桥方法转薄') : fs.existsSync('app/src/main/java/cn/qingheng/health/bridge/MetaRoutes.java') && fs.existsSync('app/src/main/java/cn/qingheng/health/bridge/RecordsRoutes.java'));
 ;return typeof fail === 'number' ? fail : 0;
 });
 
@@ -1313,6 +1318,37 @@ const htmlText = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 check('no legacy glyph/caret arrows remain; voice, meal and plan-sheet arrows share the mask', !appText.includes('▾') && !appText.includes('▴') && !appText.includes("M9.4 6.2") && !css.includes('border-right:1.4px solid currentColor') && appText.includes('<span class="collapse-icon" aria-hidden="true"></span>') && appText.includes('<span class="meal-slot-caret" aria-hidden="true"></span>') && htmlText.includes('计划说明<span class="plan-explain-arrow" aria-hidden="true"></span>') && appText.includes("if (trigger) $(trigger)?.setAttribute('aria-expanded', 'true');") && appText.includes("if (trigger) $(trigger)?.setAttribute('aria-expanded', 'false');"));
 check('text affordances stay text', css.includes(".card-fold>summary::after{content:'展开'"));
 ;return typeof fail === 'number' ? fail : 0;
+});
+
+await __run("review-fixes-guard", async () => {
+let fail = 0;
+const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
+const syncDb = fs.readFileSync('app/src/main/java/cn/qingheng/health/SyncDatabase.java', 'utf8');
+const txEnd = syncDb.indexOf('db.setTransactionSuccessful();');
+const metaPut = syncDb.indexOf('db.insertWithOnConflict(MIRROR_META');
+check('SyncDatabase.queryRecent reads start_time/end_time columns', syncDb.includes('getColumnIndexOrThrow("start_time")') && syncDb.includes('getColumnIndexOrThrow("end_time")') && !syncDb.includes('getColumnIndexOrThrow("startTime")') && !syncDb.includes('getColumnIndexOrThrow("endTime")'));
+check('SyncDatabase.mirrorAll updates mirror_meta inside the transaction', metaPut > 0 && txEnd > metaPut);
+
+const indexHtml = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
+const csp = (indexHtml.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/) || ['', ''])[1];
+check('index.html enforces local script-src CSP without unsafe-inline/eval', csp.includes("script-src 'self'") && !csp.includes("'unsafe-eval'") && !/script-src[^;]*'unsafe-inline'/.test(csp) && csp.includes("object-src 'none'") && csp.includes("base-uri 'none'"), csp);
+
+const desktopApp = fs.readFileSync('tools/desktop-app.mjs', 'utf8');
+check('desktop-app serves external flag script compatible with strict CSP', desktopApp.includes("const DESKTOP_FLAG_PATH = '/__qingheng_desktop.js'") && desktopApp.includes('<script src="${DESKTOP_FLAG_PATH}"></script>') && !desktopApp.includes('<script>window.__QINGHENG_DESKTOP__=true;</script>'));
+
+const manifest = fs.readFileSync('app/src/main/AndroidManifest.xml', 'utf8');
+const mainJava = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+check('AndroidManifest declares Android 14+ VIEW_PERMISSION_USAGE health rationale alias', manifest.includes('android.intent.action.VIEW_PERMISSION_USAGE') && manifest.includes('android.intent.category.HEALTH_PERMISSIONS') && manifest.includes('android.permission.START_VIEW_PERMISSION_USAGE'));
+check('MainActivity handles both legacy and Android 14+ health rationale intents', mainJava.includes('Intent.ACTION_VIEW_PERMISSION_USAGE.equals(action)') && mainJava.includes('intent.hasCategory("android.intent.category.HEALTH_PERMISSIONS")'));
+
+check('/api/import merges prefs key-by-key instead of replacing wholesale', mainJava.includes('JSONObject mergedPrefs = next.optJSONObject("prefs") instanceof JSONObject') && mainJava.includes('mergedPrefs.put(key, value)'));
+
+const leftoverBaks = [
+  ...fs.readdirSync('app/src/fragments').filter(name => /\.bak/i.test(name)),
+  ...fs.readdirSync('tests').filter(name => /\.bak/i.test(name))
+];
+check('no .bak files remain in fragments or tests', leftoverBaks.length === 0, leftoverBaks.join(', '));
+return fail;
 });
 
 console.log('\nFAIL total: ' + __fail);

@@ -111,7 +111,7 @@ await __run("lean-targets", async () => {
 let fail = 0;
 const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
 
-const source = fs.readFileSync('app/src/fragments/40-targets.fragment.js', 'utf8').replace(/\r\n/g, '\n');
+const source = fs.readFileSync('app/src/fragments/92-targets.fragment.js', 'utf8').replace(/\r\n/g, '\n');
 const start = source.indexOf('  const TARGET_RULES = {');
 const end = source.indexOf('  /** Onboarding values -> computeTargets input');
 if (start < 0 || end < 0) throw new Error('fragment slice markers not found');
@@ -186,7 +186,7 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const read = path => fs.readFileSync(path, 'utf8');
 
 const head = read('app/src/fragments/00-head.fragment.js') + read('app/src/fragments/42-diet-domain.fragment.js');
-const targetOffer = read('app/src/fragments/20-permissions-backup.fragment.js') + read('app/src/fragments/45-diet-ui.fragment.js');
+const targetOffer = read('app/src/fragments/72-permissions-backup.fragment.js') + read('app/src/fragments/45-diet-ui.fragment.js');
 const rest = read('app/src/fragments/70-rest.fragment.js') + read('app/src/fragments/45-diet-ui.fragment.js') + read('app/src/fragments/90-trends-settings.fragment.js');
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
 
@@ -391,7 +391,7 @@ await __run("tdee-calibration", async () => {
 let fail = 0;
 const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
 
-const source = fs.readFileSync('app/src/fragments/40-targets.fragment.js', 'utf8').replace(/\r\n/g, '\n');
+const source = fs.readFileSync('app/src/fragments/92-targets.fragment.js', 'utf8').replace(/\r\n/g, '\n');
 const start = source.indexOf('  function calibratedTdee(');
 const end = source.indexOf('  /** Writes computed targets back into the profile form');
 if (start < 0 || end < 0) throw new Error('calibratedTdee slice markers not found');
@@ -481,12 +481,12 @@ const omad = calibratedTdee();
 check('one-meal-a-day users still calibrate', omad.ok && omad.days === 21 && typeof omad.typicalMeals === 'number', omad.ok ? `meals ${omad.typicalMeals}` : omad.reason);
 
 // --- 3c. 差额过大时的文案：提示摄入记录不全，而不是直接说“以实测为准” ----------------------------------
-const targetsSource = fs.readFileSync('app/src/fragments/40-targets.fragment.js', 'utf8');
+const targetsSource = fs.readFileSync('app/src/fragments/92-targets.fragment.js', 'utf8');
 check('a >10% gap is explained as under-recording', targetsSource.includes('差这么多通常是摄入记录不全'));
 check('the big-gap branch runs before the "trust the measured" branch', targetsSource.indexOf('gapPercent >= 10') < targetsSource.indexOf('以实测为准'));
 
 // --- 4. the four-session lever is inside the floor -----------------------------------------------------
-const targets = fs.readFileSync('app/src/fragments/40-targets.fragment.js', 'utf8');
+const targets = fs.readFileSync('app/src/fragments/92-targets.fragment.js', 'utf8');
 check('the lean plan names the training-frequency lever', targets.includes('训练频率杠杆'));
 check('the lever is computed from a real activity factor', targets.includes('const altFactor = activityFactorFor(4);'));
 check('the lever no longer claims a hard floor', !targets.includes('硬底线'));

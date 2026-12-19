@@ -62,7 +62,7 @@ const chatNativeBody=(body,image)=>({
   webSearch:body?.webSearch===true,
   ...(image?{image}:{})
 });
-  const healthOnly=data=>({profile:data?.profile && typeof data.profile==='object'?copy(data.profile):{},measurements:Array.isArray(data?.measurements)?copy(data.measurements):[],meals:Array.isArray(data?.meals)?copy(data.meals):[],habits:Array.isArray(data?.habits)?copy(data.habits):[],chats:Array.isArray(data?.chats)?copy(data.chats):[],...(Array.isArray(data?.estimateDrafts)?{estimateDrafts:copy(data.estimateDrafts)}:{}),...(Array.isArray(data?.activities)?{activities:copy(data.activities)}:{}),...(Array.isArray(data?.healthConnectRecords)?{healthConnectRecords:copy(data.healthConnectRecords)}:{}),...(data?.healthConnect && typeof data.healthConnect==='object'?{healthConnect:copy(data.healthConnect)}:{}) ,...(data?.temporaryTargets && typeof data.temporaryTargets==='object'?{temporaryTargets:copy(data.temporaryTargets)}:{})});
+  const healthOnly=data=>({...(typeof data?.onboardingDone==='boolean'?{onboardingDone:data.onboardingDone}:{}),profile:data?.profile && typeof data.profile==='object'?copy(data.profile):{},measurements:Array.isArray(data?.measurements)?copy(data.measurements):[],meals:Array.isArray(data?.meals)?copy(data.meals):[],habits:Array.isArray(data?.habits)?copy(data.habits):[],chats:Array.isArray(data?.chats)?copy(data.chats):[],...(Array.isArray(data?.estimateDrafts)?{estimateDrafts:copy(data.estimateDrafts)}:{}),...(Array.isArray(data?.activities)?{activities:copy(data.activities)}:{}),...(Array.isArray(data?.healthConnectRecords)?{healthConnectRecords:copy(data.healthConnectRecords)}:{}),...(data?.healthConnect && typeof data.healthConnect==='object'?{healthConnect:copy(data.healthConnect)}:{}) ,...(data?.temporaryTargets && typeof data.temporaryTargets==='object'?{temporaryTargets:copy(data.temporaryTargets)}:{})});
   function mergePush(data) {
     const enabled=data?.enabled===true;
     pushSettings={enabled,morningTime:HHMM.test(data?.morningTime||'')?data.morningTime:pushSettings.morningTime,eveningTime:HHMM.test(data?.eveningTime||'')?data.eveningTime:pushSettings.eveningTime,analysisEnabled:enabled && data?.analysisEnabled===true,canScheduleExact:data?.canScheduleExact===true,notificationsGranted:data?.notificationsGranted===true};
@@ -121,7 +121,13 @@ const chatNativeBody=(body,image)=>({
     if(path==='/api/health-connect/sync') throw new Error('Health Connect 同步需要已安装的 APK。');
     if(path==='/api/state')return {...copy(state),settings:copy(settings)};
     if(path==='/api/export')return {...copy(state),version:1};
-    if(path==='/api/profile' && method!=='GET') {state.profile={...state.profile,...body};save();return copy(state.profile);}
+    if(path==='/api/profile' && method!=='GET') {
+      // 原生 /api/profile 把 onboardingDone 存在 state 顶层，不写进 profile；演示模式同样分流，
+      // 并由 healthOnly 持久化，否则点「跳过引导」或走完向导后刷新会再次回到欢迎页。
+      const patch={...body};
+      if(typeof patch.onboardingDone==='boolean') {state.onboardingDone=patch.onboardingDone;delete patch.onboardingDone;}
+      state.profile={...state.profile,...patch};save();return copy(state.profile);
+    }
     if(path==='/api/target-adjustment') {
       if(method==='GET') return state.temporaryTargets ? {...copy(state.temporaryTargets),active:true} : {active:false};
       if(body?.action==='clear') {delete state.temporaryTargets;save();return {active:false,removed:true};}

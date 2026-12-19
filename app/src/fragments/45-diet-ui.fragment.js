@@ -454,6 +454,8 @@
     notice('已带入餐食描述；生成估算预览并确认后才会保存。');
     revealField('meal-text', {focus: false, block: 'start'});
   }
+  // 快速记录弹窗在 45 的模块装配期就要用它渲染餐次按钮；定义必须早于 45 安装函数执行（72 归档后加载已太晚）。
+  const QUICK_MEAL_TYPES = [['breakfast', '早餐'], ['lunch', '午餐'], ['dinner', '晚餐'], ['snack', '加餐']];
   function installQuickRecordControls() {
     const heading = $('.energy-card .card-heading');
     if (heading && !$('#quick-record')) {

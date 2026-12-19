@@ -419,7 +419,7 @@
   const BODY_PART_RULES = [
     ['legs', /深蹲|硬拉|腿举|提踵|臀|保加利亚|分腿蹲/],
     ['pull', /引体|划船|下拉|弯举|面拉|直臂/],
-    ['push', /卧推|肩推|侧平举|下压|臂屈伸|飞鸟/]
+    ['push', /卧推|肩推|侧平举|下压|臂屈伸|飞鸟|俯卧撑/]
   ];
   function exerciseBodyPart(name) {
     const text = String(name || '');
@@ -431,7 +431,7 @@
   const PLAN_PART_PATTERNS = {
     legs: /深蹲|硬拉|腿|臀|提踵/,
     pull: /划船|引体|下拉|弯举|面拉/,
-    push: /卧推|肩推|飞鸟|下压|臂屈伸|侧平举/,
+    push: /卧推|肩推|飞鸟|下压|臂屈伸|侧平举|俯卧撑/,
     other: /.*/
   };
   /** 从「今天按周计划应练：推日」这类整句里认出部位。 */
@@ -583,7 +583,7 @@
     const last = number(row && row.weight);
     if (!(last > 0)) return null;
     const step = LOWER_BODY.test(String(name || '')) ? 5 : 2.5;
-    const reps = number(row.reps);
+    const reps = number(row.reps), rir = number(row && row.rir);
     const lastDate = String(row.date || '');
     let gap = 0;
     if (validDate(lastDate) && validDate(activeDate)) {
@@ -592,7 +592,9 @@
     if (gap > 60) return reduceLoadableWeightKg(name, last * 0.95, last);
     if (gap > 21) return typeof loadableWeightKg === 'function' ? loadableWeightKg(name, last) : last;
     if (reps !== null && reps > 0 && reps <= 5) return reduceLoadableWeightKg(name, last - step, last);
-    const kg = reps !== null && reps >= 8 ? Math.min(last * 1.1, last + step) : last;
+    // RIR 明确为 0（硬磨力竭无余量）时保守持平，不盲目加档；未填 RIR 保持原有双进阶。
+    const canAdd = reps !== null && reps >= 8 && !(rir !== null && rir <= 0);
+    const kg = canAdd ? Math.min(last * 1.1, last + step) : last;
     const loadable = typeof loadableWeightKg === 'function' ? loadableWeightKg(name, kg) : Math.round(kg * 2) / 2;
     return loadable && loadable > 0 ? loadable : null;
   }
@@ -749,6 +751,53 @@
    * 重量：有历史 ×1.025（减载 ×0.9）、无历史按体重推算并标「约」、自重留空按次数进阶。
    * 选动作五规则：器械匹配 → 部位覆盖 → 同角度不重复 → 可加重优先 → 有历史先继承。
    */
+  /** 读取规范动作目录条目（含 jointStress / substitutes），未命中返回 null。 */
+  function exerciseCatalogMeta(name) {
+    const catalog = (typeof window !== 'undefined' && window.TRAINING_PRINCIPLES && Array.isArray(window.TRAINING_PRINCIPLES.exerciseCatalog)) ? window.TRAINING_PRINCIPLES.exerciseCatalog : [];
+    const target = typeof canonicalMoveName === 'function' ? canonicalMoveName(name) : String(name || '').trim();
+    return catalog.find(entry => entry.name === target) || null;
+  }
+  /** 按器械与关节约束查找闭环替代动作；没有合适替代返回 null。 */
+  function substituteForMove(name, opts = {}) {
+    const meta = exerciseCatalogMeta(name);
+    if (!meta || !Array.isArray(meta.substitutes)) return null;
+    const gearKey = String(opts.gear || 'mixed');
+    const avoidJoints = opts.avoidJoints instanceof Set ? opts.avoidJoints : new Set(Array.isArray(opts.avoidJoints) ? opts.avoidJoints : []);
+    const blocked = opts.blocked || (() => false);
+    for (const subName of meta.substitutes) {
+      if (!subName || blocked(subName)) continue;
+      const subMeta = exerciseCatalogMeta(subName);
+      if (!subMeta) continue;
+      const subGear = subMeta.equipment === 'cable' ? 'machine' : subMeta.equipment;
+      if (gearKey !== 'mixed' && subGear !== gearKey) continue;
+      if (Array.isArray(subMeta.jointStress) && subMeta.jointStress.some(tag => avoidJoints.has(tag))) continue;
+      return subMeta;
+    }
+    return null;
+  }
+  /** 4–6 周中周期与减载触发状态（纯本地，不造总分）：综合连续训练周数、近期 tooMuch 体感与 ACWR。 */
+  function computeMesocycleState(habits, refDate, acwrFlag) {
+    const defaults = (typeof window !== 'undefined' && window.TRAINING_PRINCIPLES && window.TRAINING_PRINCIPLES.mesocycleDefaults) || {};
+    const cycleWeeks = Number(defaults.cycleWeeks) || 5, overloadAt = 3, streakLimit = Number(defaults.tooMuchStreakForDeload) || 2;
+    const rows = (Array.isArray(habits) ? habits : []).filter(r => r && validDate(r.date) && (!refDate || r.date <= refDate) && (r.training || (Array.isArray(r.exercises) && r.exercises.length)));
+    const weekSet = new Set();
+    const refMs = validDate(refDate) ? new Date(refDate + 'T00:00:00').getTime() : 0;
+    for (const row of rows) {
+      const diff = refMs ? Math.floor((refMs - new Date(row.date + 'T00:00:00').getTime()) / 604800000) : 0;
+      if (diff >= 0 && diff < 8) weekSet.add(diff);
+    }
+    let consecutiveWeeks = 0;
+    for (let w = 0; w < 8; w++) { if (weekSet.has(w)) consecutiveWeeks++; else if (w > 0) break; }
+    const sorted = rows.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    let tooMuchStreak = 0;
+    for (const row of sorted) { if (row.effort === 'tooMuch') tooMuchStreak++; else if (row.effort) break; }
+    const activeWeek = consecutiveWeeks ? ((consecutiveWeeks - 1) % cycleWeeks) + 1 : 1;
+    const deloadReason = acwrFlag === 'high' ? 'acwr' : tooMuchStreak >= streakLimit ? 'fatigue' : consecutiveWeeks > 0 && activeWeek === cycleWeeks ? 'cycle' : null;
+    const phase = deloadReason ? 'deload' : activeWeek >= overloadAt ? 'overload' : 'build';
+    const label = phase === 'deload' ? '减载周' : phase === 'overload' ? '渐进期' : '积蓄期';
+    return {phase, label, weekInCycle: activeWeek,
+      consecutiveWeeks, tooMuchStreak, deloadReason, volumeScale: phase === 'deload' ? (Number(defaults.deloadVolumeScale) || 0.65) : 1};
+  }
   function generateWeekPlan(input) {
     const src = input || {};
     const start = String(src.startDate || '');
@@ -862,6 +911,23 @@
     const excludedMove = item => !!item && (bannedAngles.has(item.angle)
       || bannedNameRe.some(re => re.test(item.name))
       || bannedWords.some(word => word && (item.name.includes(word) || word.includes(item.name))));
+    // 关节压力标签约束：从训练要求里识别不适/避让部位，确定性排除高压力动作并尝试用替代链补位。
+    const stressedJoints = new Set();
+    const jointClause = /(?:肩|腰|下背|背|膝|肘|腕|髋)[^。；，,\n]{0,10}(?:不舒服|疼|痛|伤|发炎|拉伤)|(?:别|不要|避免|避开|护)[^。；，,\n]{0,10}(?:肩|腰|下背|膝|肘|腕|髋)/g;
+    for (const match of request.matchAll(jointClause)) {
+      const seg = match[0];
+      if (/肩/.test(seg)) stressedJoints.add('shoulder');
+      if (/腰|下背/.test(seg)) stressedJoints.add('lower-back');
+      if (/膝/.test(seg)) stressedJoints.add('knee');
+      if (/肘/.test(seg)) stressedJoints.add('elbow');
+      if (/腕/.test(seg)) stressedJoints.add('wrist');
+      if (/髋/.test(seg)) stressedJoints.add('hip');
+    }
+    const moveHasStress = name => {
+      if (!stressedJoints.size) return false;
+      const meta = typeof exerciseCatalogMeta === 'function' ? exerciseCatalogMeta(name) : null;
+      return !!(meta && Array.isArray(meta.jointStress) && meta.jointStress.some(tag => stressedJoints.has(tag)));
+    };
     const moves = minutes <= 30 ? 3 : minutes <= 45 ? 4 : minutes <= 60 ? 5 : 6;
     const setCap = minutes <= 30 ? 3 : minutes <= 60 ? 4 : 5;
     const budget = Math.max(8, Math.round(minutes / 3.5));
@@ -873,7 +939,13 @@
     };
     // Spread the sessions over the week: Mon/Tue/Thu/Fri/Sat pattern.
     const slots = [[0], [0, 3], [0, 2, 4], [0, 1, 3, 5], [0, 1, 2, 4, 5], [0, 1, 2, 3, 4, 6]][sessions - 1];
-    const deload = src.acwrFlag === 'high';
+    const defaults = (typeof window !== 'undefined' && window.TRAINING_PRINCIPLES && window.TRAINING_PRINCIPLES.mesocycleDefaults) || {};
+    const mesocycle = src.mesocycle || (Array.isArray(src.habits) && typeof computeMesocycleState === 'function' ? computeMesocycleState(src.habits, start, src.acwrFlag) : null);
+    const deloadReason = src.acwrFlag === 'high' ? 'acwr'
+      : (mesocycle && mesocycle.deloadReason) ? mesocycle.deloadReason
+      : Number(src.tooMuchStreak) >= (Number(defaults.tooMuchStreakForDeload) || 2) ? 'fatigue'
+      : Number(src.consecutiveTrainingWeeks) >= (Number(defaults.cycleWeeks) || 5) ? 'cycle' : null;
+    const deload = !!deloadReason || !!(mesocycle && mesocycle.phase === 'deload');
     const goal = String(src.goal || '');
     // 组次与 RIR 只取这一张表，不另造数字（27 号证据表 §1）。
     const goalPreset = typeof GOAL_PRESETS === 'object' ? GOAL_PRESETS[goal] : null;
@@ -900,19 +972,20 @@
       const weight = Number(row.weight);
       const lastReps = Number(row.reps) || null;
       const lastSets = Math.max(0, Math.round(Number(row.sets) || 0));
+      const lastRir = row.rir !== undefined && row.rir !== null && row.rir !== '' && Number.isFinite(Number(row.rir)) ? Number(row.rir) : null;
       let next = null;
       if (!bodyweight && Number.isFinite(weight) && weight > 0 && typeof loadableWeightKg === 'function') {
         if (deload) {
           // 减载周重量向下取一档可装重量；组数再由 setsFor(deload) 减一。
           next = typeof reduceLoadableWeightKg === 'function' ? reduceLoadableWeightKg(name, weight * 0.9, weight) : loadableWeightKg(name, weight * 0.9);
-        } else if (lastReps !== null && lastReps >= repsRange[1]) {
-          // 次数已摸到目标区间上沿：加重一档，次数回到区间下沿重新积累。
+        } else if (lastReps !== null && lastReps >= repsRange[1] && !(lastRir !== null && lastRir <= 0)) {
+          // 次数已摸到目标区间上沿且未到零余量力竭：加重一档，次数回到区间下沿重新积累。
           next = loadableWeightKg(name, weight + 2.5);
           if (next === null || next <= weight) next = loadableWeightKg(name, weight + 5);
           if (next === null || next <= weight) next = weight;
         } else next = weight;
       }
-      history.set(name, {sets: lastSets, reps: lastReps, lastWeight: Number.isFinite(weight) ? weight : null, weight: next, bodyweight});
+      history.set(name, {sets: lastSets, reps: lastReps, rir: lastRir, lastWeight: Number.isFinite(weight) ? weight : null, weight: next, bodyweight});
     }
 
     const isBodyweight = name => typeof isBodyweightMove === 'function' ? isBodyweightMove(name) : false;
@@ -1016,8 +1089,19 @@
       }
       const shape = (PLAN_SHAPES[template] || []).slice(0, Math.max(1, light ? moves - 1 : moves));
       if (!pool.length || !shape.length) return {exercises: [], suggested: false};
-      // 用户写了「别安排 X」就先把这些动作剔掉；剔完还有动作才生效，避免一句话把整天排空。
-      const allowed = pool.filter(item => !excludedMove(item));
+      // 器械/关节替代链：遇受限动作时优先从闭环 substitutes 补位同部位安全动作。
+      const subPool = [];
+      for (const item of pool) {
+        if (!moveHasStress(item.name) && (gearKey === 'mixed' || item.gear === gearKey)) continue;
+        const sub = typeof substituteForMove === 'function' ? substituteForMove(item.name, {gear: gearKey, avoidJoints: stressedJoints, blocked: name => avoidMove(name) || excludedMove({name, angle: ''})}) : null;
+        if (sub && !pool.some(row => row.name === sub.name) && !subPool.some(row => row.name === sub.name)) {
+          const sGear = sub.equipment === 'cable' ? 'machine' : sub.equipment;
+          subPool.push({name: sub.name, role: item.role || sub.role, gear: sGear, angle: sub.id, family: item.family || sub.bodyPart, substitutedFrom: item.name});
+        }
+      }
+      if (subPool.length) pool = pool.concat(subPool);
+      // 用户写了「别安排 X」或关节不适就先把这些动作剔掉；剔完还有动作才生效，避免把整天排空。
+      const allowed = pool.filter(item => !excludedMove(item) && !moveHasStress(item.name));
       if (allowed.length) pool = allowed;
       const taken = new Set(), usedAngles = new Set(), exercises = [];
       let beneficialUsed = false;
@@ -1137,15 +1221,19 @@
     const prefNote = (likedTokens.length ? ' 已优先你的常练/喜欢动作：' + likedTokens.slice(0, 6).join('、') + '。' : '')
       + (avoidTokens.length ? ' 已避开不想练动作：' + avoidTokens.slice(0, 6).join('、') + '。' : '');
     const approxCount = days.reduce((sum, day) => sum + day.exercises.filter(item => item.weightApprox).length, 0);
-    return {startDate: start, sessions, deload, days, reasons, goal: goal || null,
+    const deloadText = deloadReason === 'fatigue' ? '近期连续两次反馈「太累」，按减载周安排：负重 ×0.9、组数 −1。'
+      : deloadReason === 'cycle' ? '已连续训练达到一个中周期，按减载周安排：负重 ×0.9、组数 −1。'
+      : '本周负荷偏高（ACWR > 1.5），按减载周安排：负重 ×0.9、组数 −1。';
+    const stressNote = stressedJoints.size ? ' 已避开关节高压力动作（' + [...stressedJoints].join('/') + '）并优先替代。' : '';
+    return {startDate: start, sessions, deload, deloadReason, mesocycle, days, reasons, goal: goal || null,
       // 生成时真正用上的参数：给「这周这样排」弹窗与「为什么这样排」用，避免界面再猜一遍。
       applied: {minutes, moves, setCap, gear: gearKey, split, startTemplate: templates[startAt] || templates[0],
-        bannedWords: bannedWords.slice(0, 6), likedMoves: likedTokens, avoidMoves: avoidTokens, frequentMoves: frequentTokens.slice(0, 12)},
+        bannedWords: bannedWords.slice(0, 6), stressedJoints: [...stressedJoints], likedMoves: likedTokens, avoidMoves: avoidTokens, frequentMoves: frequentTokens.slice(0, 12)},
       prescription: {reps: repsRange, rir: rirRange},
       note: deload
-        ? '本周负荷偏高（ACWR > 1.5），按减载周安排：负重 ×0.9、组数 −1。'
+        ? deloadText + stressNote
         : '按双进阶安排：上次做到目标次数上沿就加重一档、次数回到下沿；未到上沿则保持重量把目标次数 +1；自重动作不加重，按次数进阶（次数到上沿再加 1 组）；另留一次可选轻有氧（跑步 20 分钟，可跳过）；'
-          + (approxCount ? approxCount + ' 个动作没有历史，重量是按体重推算的起步值（带「约」），练完一次按实际校准。' : '重量按你最近 14 天的记录安排。') + prefNote};
+          + (approxCount ? approxCount + ' 个动作没有历史，重量是按体重推算的起步值（带「约」），练完一次按实际校准。' : '重量按你最近 14 天的记录安排。') + prefNote + stressNote};
   }
 
   function trainingLibrary() {

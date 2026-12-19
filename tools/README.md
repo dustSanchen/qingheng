@@ -16,12 +16,13 @@
 | `tools/usda-catalogue.json` | 生成食材条目的来源目录（fdc_id、别名、基准、份量） |
 | `tools/usda-ingredients.resolved.json` | 生成器解析 USDA 后的中间清单 |
 | `tools/build-vendor.mjs` | 重建 `assets/motion.min.js` 并做哈希/预算校验 |
+| `tools/desktop-app.mjs`（根目录 `轻衡电脑版.cmd` 启动） | 电脑本地版：只读托管 `app/src/main/assets`、仅监听 127.0.0.1，用独立 Chrome/Edge 应用窗口打开；数据落 `.browser-profile/`（已忽略）；无构建步骤、无第三方依赖；`--no-open` 只起服务不拉窗口 |
 
 ## 校验、审计、测试与设备
 
 | 入口 | 用途 |
 | --- | --- |
-| `tools/test-all.mjs` | 架构体检 + 13 个测试套件（当前 2,728 条断言） |
+| `tools/test-all.mjs` | 架构体检 + 13 个测试套件（当前 2,813 条断言） |
 | `tools/check-architecture.mjs` | 片段分层编号、`*-domain` 零 DOM、app.js 与片段一致、无 DOM 下 `window.QH` 可执行 |
 | `tools/verify-all.ps1` | 测试 + 构建 + 打包校验（不碰设备） |
 | `tools/verify-training-library.mjs` | 训练知识库 schema、引用、模板与目录校验 |

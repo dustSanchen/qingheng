@@ -170,7 +170,6 @@
   let quickRecordSelected = 0;
   let quickRecordOpener = null;
   let quickRecordType = 'snack';
-  const QUICK_MEAL_TYPES = [['breakfast', '早餐'], ['lunch', '午餐'], ['dinner', '晚餐'], ['snack', '加餐']];
   /** The meal type used to be a native <select>; inside the dialog layer WebView draws its popup
    *  behind the scrim, so only a stray cancel bar showed and the type could not be changed. Same
    *  fix as the source list: four in-dialog chips, 44px targets, aria-checked as the state. */
@@ -211,4 +210,3 @@
     if (quickRecordOpener && typeof quickRecordOpener.focus === 'function') quickRecordOpener.focus();
     quickRecordOpener = null;
   }
-

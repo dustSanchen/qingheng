@@ -826,7 +826,9 @@
     renderPlanNote();
     renderPlanTiming();
     const plan = aiPlanStore(activeDate);
-    const hasPlan = !!(plan && plan.length);
+    // 没有 AI 清单时 aiPlanStore 返回 null（不是空数组）；启动同步控件不能因此中断首屏渲染。
+    const planItems = Array.isArray(plan) ? plan : [];
+    const hasPlan = planItems.length > 0;
     const ask = $("#ai-plan-ask");
     if (ask) {
       ask.textContent = hasPlan ? "重排今天" : "AI 排今天";
@@ -837,8 +839,8 @@
       const savedToday = typeof exercisesFor === "function" ? exercisesFor(activeDate) : [];
       const week = typeof cachedWeekPlan === "function" ? cachedWeekPlan() : null;
       const weekDay = week && Array.isArray(week.days) ? week.days.find(day => day && day.date === activeDate) : null;
-      const hasPendingAI = plan.some(item => item && item.done !== true);
-      const hasDoneAI = plan.some(item => item && item.done === true);
+      const hasPendingAI = planItems.some(item => item && item.done !== true);
+      const hasDoneAI = planItems.some(item => item && item.done === true);
       const hasPendingWeek = !!(weekDay && Array.isArray(weekDay.exercises) && weekDay.exercises.length);
       postpone.hidden = savedToday.length > 0 || hasDoneAI || !(hasPendingAI || hasPendingWeek);
     }

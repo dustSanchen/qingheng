@@ -46,11 +46,6 @@ export const BANDS = [
  * 迁移时把对应文件改名，并从这张表里删掉一行；`--strict-bands` 会把这些也当失败。
  */
 export const LEGACY_BAND_MISMATCH = {
-  '20-permissions-backup.fragment.js': '权限/备份属于 70-79 全局辅助',
-  '30-voice.fragment.js': '语音属于 80-89 AI 问答',
-  '40-targets.fragment.js': '目标预设属于 90-99 趋势与设置',
-  '50-onboarding.fragment.js': '首次引导属于 20-29 今天页',
-  '55-usage.fragment.js': '用量统计属于 90-99 趋势与设置',
   '99-boot.fragment.js': '启动装配属于 00-09 核心基座，但必须排在最后收尾 IIFE'
 };
 
@@ -188,15 +183,20 @@ export function checkArchitecture(options = {}) {
     else fail('domain layer stays DOM-free: ' + name, hits.slice(0, 6).join('; '));
   }
 
-  // ---- 2b. 防回潮：单文件体积上限 + 大列表渲染上限（2026-11-27 Phase 3）-----------------------
+  // ---- 2b. 防回潮：单文件体积双水位（软水位 1000 行 WARN / 硬水位 1500 行）+ 大列表渲染上限 --------
+  const SOFT_FRAGMENT_LINES = 1000;
   const MAX_FRAGMENT_LINES = 1500;
   const oversized = [];
+  const nearCap = [];
   for (const name of names) {
     const lineCount = fs.readFileSync(path.join(fragmentDir, name), 'utf8').split(/\r?\n/).length;
     if (lineCount > MAX_FRAGMENT_LINES) oversized.push(name + ' (' + lineCount + ' 行)');
+    else if (lineCount > SOFT_FRAGMENT_LINES) nearCap.push(name + ' (' + lineCount + ' 行)');
   }
   if (oversized.length) warn('fragment over ' + MAX_FRAGMENT_LINES + ' lines', oversized.join(', '));
   else pass('every fragment stays under ' + MAX_FRAGMENT_LINES + ' lines');
+  if (nearCap.length) warn('fragment over soft cap ' + SOFT_FRAGMENT_LINES + ' lines', nearCap.join(', '));
+  else pass('every fragment stays under soft cap ' + SOFT_FRAGMENT_LINES + ' lines');
 
   // 大列表渲染保护：问答历史与记录流默认就要有上限，长周期使用不会无限堆 DOM。
   if (assembled.includes('CHAT_PAGE_SIZE')) {

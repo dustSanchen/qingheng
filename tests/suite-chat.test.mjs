@@ -256,6 +256,18 @@ assert(app.includes(String.raw`\*\*([^*\n]{1,160})\*\*`));
 assert.match(html, /<label>年龄<input name="age"/);
 assert(!/advice-content[^>]*>[^<]*(?:基于你的已记录|不代替专业)/.test(html));
 
+// 电脑本地版 / 浏览器演示：引导完成标记必须和原生一样存 state 顶层、经 healthOnly 落盘，刷新后才能留在主界面。
+const desktop = environment({version: 1, onboardingDone: false, profile: {}, measurements: [], meals: [], habits: [], chats: []});
+result = await request(desktop.ctx, '/api/profile', {onboardingDone: true, height: 175});
+assert.equal(result.ok, true);
+const desktopSaved = JSON.parse(desktop.saved.get('qingheng-android-browser-demo-v1'));
+assert.equal(desktopSaved.onboardingDone, true, 'demo profile update persists onboardingDone at top level');
+assert.equal(desktopSaved.profile.height, 175, 'demo profile still merges ordinary profile fields');
+assert(!Object.prototype.hasOwnProperty.call(desktopSaved.profile, 'onboardingDone'), 'onboardingDone is not duplicated inside profile');
+const reopenedDesktop = environment(desktopSaved);
+result = await request(reopenedDesktop.ctx, '/api/state');
+assert.equal(result.data.onboardingDone, true, 'a fresh demo session reads the persisted onboardingDone back');
+
 console.log('PASS advice/targets: body-aware actionable advice, bold-safe output, one-day target proposal preserves base values, and expiry restores the original target.');
 ;return typeof fail === 'number' ? fail : 0;
 });
@@ -385,7 +397,7 @@ check('it defers to the app plan when present', prompts.includes('直接引用�
 check('the goal is in the chat context', main.includes('context.put("goal", goal)') && main.includes('.put("goalLabel", goalText(profile))') );
 
 // --- 薄肌 target mode -------------------------------------------------------------------------------
-const targets = read('app/src/fragments/40-targets.fragment.js');
+const targets = read('app/src/fragments/92-targets.fragment.js');
 check('a lean preset exists in the app', targets.includes('lean:     {deficitPercent: 12'));
 check('lean is a selectable goal', read('app/src/main/assets/index.html').includes('name="goal" value="lean"'));
 check('lean has a native label', main.includes('raw.equals("lean")'));
@@ -426,7 +438,7 @@ function grab(startMarker, endMarkers) {
 // 2026-11-23 Phase 2：纯函数按名取（55 领域层 + 60 文案层），不再按相邻函数切标记。
 const chat60 = fs.readFileSync('app/src/fragments/60-training-copy.fragment.js', 'utf8').replace(/\r\n/g, '\n');
 const domain = fs.readFileSync('app/src/fragments/55-training-domain.fragment.js', 'utf8').replace(/\r\n/g, '\n');
-const targets = fs.readFileSync('app/src/fragments/40-targets.fragment.js', 'utf8').replace(/\r\n/g, '\n');
+const targets = fs.readFileSync('app/src/fragments/92-targets.fragment.js', 'utf8').replace(/\r\n/g, '\n');
 const dietDomain = fs.readFileSync('app/src/fragments/42-diet-domain.fragment.js', 'utf8').replace(/\r\n/g, '\n');
 const pureSource = [
   constSource(chat60, 'DRAFT_MOVES'),

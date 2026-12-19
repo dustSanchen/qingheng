@@ -234,7 +234,7 @@ const read = path => fs.readFileSync(path, 'utf8');
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
 const adapter = read('app/src/main/assets/native-adapter.js');
 const app = read('app/src/main/assets/app.js');
-const targets = read('app/src/fragments/40-targets.fragment.js');
+const targets = read('app/src/fragments/92-targets.fragment.js');
 
 // --- P1-4 answers -----------------------------------------------------------------------------------
 check('citations are persisted with the answer', main.includes('Citations are saved with the answer') && main.includes('.put("sources", sources)'));

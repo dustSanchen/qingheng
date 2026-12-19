@@ -494,7 +494,7 @@ const chat = read('app/src/main/java/cn/qingheng/health/ChatCompletion.java');
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
 const html = read('app/src/main/assets/index.html');
 const app = read('app/src/main/assets/app.js');
-const usage = read('app/src/fragments/55-usage.fragment.js');
+const usage = read('app/src/fragments/93-usage.fragment.js');
 
 check('buffered responses carry usage', chat.includes('response.optJSONObject("usage")') && chat.includes('out.put("usage", usage)'));
 check('streaming asks DeepSeek for usage', chat.includes('stream_options') && chat.includes('include_usage') && chat.includes('contains("deepseek")'));
@@ -531,8 +531,8 @@ const read = path => fs.readFileSync(path, 'utf8');
 
 const css = read('app/src/main/assets/styles.css');
 const app = read('app/src/main/assets/app.js');
-const perms = read('app/src/fragments/20-permissions-backup.fragment.js');
-const onboarding = read('app/src/fragments/50-onboarding.fragment.js');
+const perms = read('app/src/fragments/72-permissions-backup.fragment.js');
+const onboarding = read('app/src/fragments/22-onboarding.fragment.js');
 
 // --- the action bar is its own fixed layer ----------------------------------------------------------
 check('the wizard actions are pinned to the bottom', css.includes('.onboarding-actions{position:fixed'));

@@ -534,7 +534,8 @@
       return {volume, sessions};
     };
     const thisWeek = windowOf(0), lastWeek = windowOf(-7);
-    const planDays = number(typeof planPrefs === 'function' ? planPrefs().days : null);
+    // 未保存训练偏好时 planPrefs() 返回 null；首屏「本周概况」照常渲染，只是没有计划天数。
+    const planDays = number(typeof planPrefs === 'function' ? (planPrefs() || {}).days : null);
     const volumeDelta = lastWeek.volume > 0 && thisWeek.volume > 0
       ? Math.round((thisWeek.volume - lastWeek.volume) / lastWeek.volume * 100) : null;
 
@@ -568,7 +569,8 @@
         sub: thisWeek.sessions ? `容量 ${fmt(thisWeek.volume, 0)} kg${volumeDelta === null ? '' : ` · 较上周 ${volumeDelta >= 0 ? '+' : '−'}${Math.abs(volumeDelta)}%`}` : '先记一节',
         progress: planDays ? Math.min(1, thisWeek.sessions / planDays) : null, focus: 'training-form'},
       {label: '身体', value: currentWeight !== null ? `${fmt(currentWeight, 1)} kg` : '—',
-        sub: bodySub || '还没有体重记录', progress: null, focus: 'measurement-weight'}
+        // 只有一条实测体重、尚无目标区间或七日对比时，bodySub 为空；不能反过来写成「还没有体重记录」。
+        sub: bodySub || (currentWeight !== null ? '已记录体重' : '还没有体重记录'), progress: null, focus: 'measurement-weight'}
     ];
     box.innerHTML = cards.map(card =>
       `<button type="button" class="peek-card" data-go="records" data-focus="${card.focus}" role="listitem">`

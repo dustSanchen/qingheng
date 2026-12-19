@@ -26,8 +26,18 @@ const css = readFileSync(CSS, "utf8");
 const html = existsSync(HTML) ? readFileSync(HTML, "utf8") : "";
 const lines = css.split(/\r?\n/);
 
+// 棘轮基线（只减不增，2026-12-19 固化）：超过基线直接 FAIL，低于或等于基线维持 WARN/INFO/PASS。
+const RATCHET = {
+  outsideHex: 86,
+  shadowCard: 4,
+  fontSizes: 23,
+  accentDecls: 11,
+};
+
 const findings = [];
 const add = (level, rule, detail) => findings.push({ level, rule, detail });
+const ratchetLevel = (value, base, warnThreshold) =>
+  value > base ? "FAIL" : value > warnThreshold ? "WARN" : value > 0 ? "INFO" : "PASS";
 
 function lineOf(index) {
   return css.slice(0, index).split(/\r?\n/).length;
@@ -43,7 +53,8 @@ if (outsideHex > 0) {
     .filter((m) => !tokenBlock || m.index > tokenBlock.index + tokenBlock[0].length)
     .slice(0, 3)
     .map((m) => "L" + lineOf(m.index) + " " + m[0]);
-  add(outsideHex > 12 ? "WARN" : "INFO", "色值全部来自 token", outsideHex + " 处 token 外硬编码（" + samples.join("；") + "）");
+  const level = ratchetLevel(outsideHex, RATCHET.outsideHex, 12);
+  add(level, "色值全部来自 token", outsideHex + " 处 token 外硬编码（基线 ≤" + RATCHET.outsideHex + "；" + samples.join("；") + "）");
 } else {
   add("PASS", "色值全部来自 token", "0 处越界");
 }
@@ -63,7 +74,8 @@ const shadowCard = lines
   .map((l, i) => ({ l, i: i + 1 }))
   .filter((x) => /\.card[^{]*\{/.test(x.l) && /box-shadow/.test(x.l));
 if (shadowCard.length) {
-  add("WARN", "静态卡片不加阴影", shadowCard.length + " 处 .card 带 box-shadow（L" + shadowCard[0].i + "）");
+  const level = shadowCard.length > RATCHET.shadowCard ? "FAIL" : "WARN";
+  add(level, "静态卡片不加阴影", shadowCard.length + " 处 .card 带 box-shadow（基线 ≤" + RATCHET.shadowCard + "；L" + shadowCard[0].i + "）");
 } else {
   add("PASS", "静态卡片不加阴影", "未发现");
 }
@@ -71,7 +83,8 @@ if (shadowCard.length) {
 // 4) 字号是否只有少数几级
 const sizes = [...new Set([...css.matchAll(/font-size:\s*([\d.]+)px/g)].map((m) => Number(m[1])))].sort((a, b) => b - a);
 if (sizes.length > 8) {
-  add("WARN", "字号阶梯封顶", sizes.length + " 种字号：" + sizes.join(" / "));
+  const level = sizes.length > RATCHET.fontSizes ? "FAIL" : "WARN";
+  add(level, "字号阶梯封顶", sizes.length + " 种字号（基线 ≤" + RATCHET.fontSizes + "）：" + sizes.join(" / "));
 } else {
   add("PASS", "字号阶梯封顶", sizes.length + " 种：" + sizes.join(" / "));
 }
@@ -103,7 +116,7 @@ add(ledgerSelectors > 0 ? "PASS" : "WARN", "账本作用域", ledgerSelectors + 
 
 // 9) 强调色使用面（粗略：统计强调 token 在非 :root 中的声明次数）
 const accentDecls = [...css.matchAll(/--accent[-\w]*\s*:/g)].length;
-add(accentDecls > 6 ? "WARN" : "INFO", "强调色收敛", accentDecls + " 处 accent token 声明");
+add(accentDecls > RATCHET.accentDecls ? "FAIL" : accentDecls > 6 ? "WARN" : "INFO", "强调色收敛", accentDecls + " 处 accent token 声明（基线 ≤" + RATCHET.accentDecls + "）");
 
 const fails = findings.filter((f) => f.level === "FAIL");
 

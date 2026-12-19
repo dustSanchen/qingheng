@@ -114,7 +114,12 @@ import java.util.concurrent.Executors;
      * short, states the read-only scope, and makes clear that nothing is uploaded or written back.
      */
     private void maybeShowHealthRationale(Intent intent) {
-        if (intent == null || !"androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE".equals(intent.getAction())) return;
+        if (intent == null) return;
+        String action = intent.getAction();
+        boolean legacy = "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE".equals(action);
+        boolean android14 = Intent.ACTION_VIEW_PERMISSION_USAGE.equals(action)
+                && intent.hasCategory("android.intent.category.HEALTH_PERMISSIONS");
+        if (!legacy && !android14) return;
         try {
             new AlertDialog.Builder(this)
                     .setTitle("为什么需要这些健康数据")
@@ -1844,8 +1849,21 @@ import java.util.concurrent.Executors;
             JSONObject imported = cleanState(incoming), next = new JSONObject(state.toString());
             JSONObject profile = next.getJSONObject("profile"), incomingProfile = imported.getJSONObject("profile");
             Iterator<String> profileKeys = incomingProfile.keys(); while (profileKeys.hasNext()) { String key = profileKeys.next(); profile.put(key, incomingProfile.get(key)); }
-            // 迁移包/备份里带偏好时整体带入：换新手机后周计划偏好与 AI 排课不丢。
-            if (imported.opt("prefs") instanceof JSONObject) next.put("prefs", imported.getJSONObject("prefs"));
+            // 迁移包/备份里带偏好时按字段合并：换新手机保留全部偏好，导入旧备份也不会冲掉本机新增偏好。
+            if (imported.opt("prefs") instanceof JSONObject) {
+                JSONObject mergedPrefs = next.optJSONObject("prefs") instanceof JSONObject
+                        ? new JSONObject(next.getJSONObject("prefs").toString())
+                        : new JSONObject();
+                JSONObject incomingPrefs = imported.getJSONObject("prefs");
+                Iterator<String> prefKeys = incomingPrefs.keys();
+                while (prefKeys.hasNext()) {
+                    String key = prefKeys.next();
+                    Object value = incomingPrefs.opt(key);
+                    if (value == null || value == JSONObject.NULL) mergedPrefs.remove(key);
+                    else mergedPrefs.put(key, value);
+                }
+                next.put("prefs", mergedPrefs);
+            }
             // 这两项不在四集合里，以前换机会静默丢失：用户自维护的估算锚点与临时目标也要带走。
             if (imported.opt("foodAnchors") instanceof JSONObject) next.put("foodAnchors", imported.getJSONObject("foodAnchors"));
             if (imported.opt("temporaryTargets") instanceof JSONObject) next.put("temporaryTargets", imported.getJSONObject("temporaryTargets"));

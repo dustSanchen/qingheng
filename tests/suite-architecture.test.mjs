@@ -50,8 +50,15 @@ try {
   const legacyWarnings = live.warnings.filter(warning => warning.startsWith('legacy '));
   const sizeWarnings = live.warnings.filter(warning => warning.startsWith('fragment over '));
   check('unmigrated band deviations are warnings, not errors',
-    live.ok && legacyWarnings.length === 6 && live.warnings.length === legacyWarnings.length + sizeWarnings.length,
+    live.ok && legacyWarnings.length === 1 && live.warnings.length === legacyWarnings.length + sizeWarnings.length,
     live.warnings.join(' | '));
+  const dietUi = fs.readFileSync('app/src/fragments/45-diet-ui.fragment.js', 'utf8');
+  const permissionsBackup = fs.readFileSync('app/src/fragments/72-permissions-backup.fragment.js', 'utf8');
+  const assembledApp = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
+  check('quick-record meal labels are initialized before 45-diet-ui installs the dialog (no cross-fragment TDZ)',
+    dietUi.includes('const QUICK_MEAL_TYPES =') && !permissionsBackup.includes('const QUICK_MEAL_TYPES =')
+      && assembledApp.indexOf('const QUICK_MEAL_TYPES =') >= 0
+      && assembledApp.indexOf('const QUICK_MEAL_TYPES =') < assembledApp.indexOf('installQuickRecordControls();'));
 
   // --- 3. 迁移开关：存量偏差在 --strict-bands 下必须变红 ----------------------------------------
   const strict = checkArchitecture({quiet: true, strictBands: true});

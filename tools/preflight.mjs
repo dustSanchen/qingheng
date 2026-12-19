@@ -102,6 +102,12 @@ function checkTests() {
   record("测试", run.ok ? "PASS" : "FAIL", tail || "无输出");
 }
 
+function checkDocs() {
+  const run = tryRun(process.execPath, ["tools/check-docs.mjs"]);
+  const tail = (run.out || "").trim().split(/\r?\n/).pop() || "无输出";
+  record("文档", run.ok ? "PASS" : "WARN", tail);
+}
+
 function checkVersion(online) {
   const dist = join(ROOT, "dist");
   if (!existsSync(dist)) {
@@ -132,6 +138,7 @@ function checkVersion(online) {
 
 checkPaths();
 checkBaks();
+checkDocs();
 const online = checkAdb();
 checkTests();
 checkVersion(online);

@@ -41,7 +41,7 @@ const checks = {
   'search controls absent from page': !has('search-form') && !has('search-test'),
   'chat context carries the analysed day': has('selectedDate') && ascii('recordPolicy'),
   'chat context reports per-day meal counts': ascii('mealCount'),
-  'packaged page exposes the editable meal date': has('estimate-date') && has('estimate-photo-time'),
+  'packaged page exposes the editable meal date': has('estimate-date') && has('estimate-meal-type') && !has('estimate-photo-time'),
   'packaged page separates capture time from the meal date': has('拍摄时间不等于进餐日期'),
   'photo provenance is whitelisted in dex': ascii('photoTimeSource') && ascii('exif-local'),
 };

@@ -131,7 +131,7 @@ const app = read('app/src/main/assets/app.js');
 const html = read('app/src/main/assets/index.html');
 const prompts = read('app/src/main/java/cn/qingheng/health/ai/Prompts.java');
 const alarm = read('app/src/main/java/cn/qingheng/health/AlarmReceiver.java');
-const targets = read('app/src/fragments/40-targets.fragment.js');
+const targets = read('app/src/fragments/92-targets.fragment.js');
 
 // --- the habit jump opens the collapsed group --------------------------------------------------------
 check('a reveal helper exists', app.includes('function revealField(id, options = {})'));
@@ -234,7 +234,7 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const readSrc = path => fs.readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 const rest = readSrc('app/src/fragments/68-training-log.fragment.js') + readSrc('app/src/fragments/70-rest.fragment.js') + readSrc('app/src/fragments/80-ai-chat.fragment.js');
 const training = readSrc('app/src/fragments/60-training-copy.fragment.js');
-const onboarding = readSrc('app/src/fragments/68-training-log.fragment.js') + readSrc('app/src/fragments/50-onboarding.fragment.js');
+const onboarding = readSrc('app/src/fragments/68-training-log.fragment.js') + readSrc('app/src/fragments/22-onboarding.fragment.js');
 // 2026-11-23 Phase 2：自重判定 / 可装重量 / 重量记忆 / 渐进全部收进 55-training-domain，
 // 直接整份喂进沙箱（这一层是零 DOM 的纯函数），不再按相邻函数切标记。
 const domain = readSrc(DOMAIN_FILE);
@@ -1051,7 +1051,7 @@ const read = path => fs.readFileSync(path, 'utf8');
 const app = read('app/src/main/assets/app.js');
 const html = read('app/src/main/assets/index.html');
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
-const onboarding = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/50-onboarding.fragment.js');
+const onboarding = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/22-onboarding.fragment.js');
 const training = read(DOMAIN_FILE) + read('app/src/fragments/60-training-copy.fragment.js');
 
 // ① 自重能存
@@ -1711,7 +1711,7 @@ const read = path => fs.readFileSync(path, 'utf8');
 
 const app = read('app/src/main/assets/app.js');
 const html = read('app/src/main/assets/index.html');
-const onboarding = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/50-onboarding.fragment.js');
+const onboarding = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/22-onboarding.fragment.js');
 const rest = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js');
 
 // --- presets per body part ---------------------------------------------------------------------------
@@ -1971,7 +1971,7 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const read = path => fs.readFileSync(path, 'utf8');
 
 const appJs = read('app/src/main/assets/app.js');
-const onboarding = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/50-onboarding.fragment.js');
+const onboarding = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/22-onboarding.fragment.js');
 const training = read(DOMAIN_FILE) + read('app/src/fragments/60-training-copy.fragment.js');
 const rest = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + read('app/src/fragments/80-ai-chat.fragment.js');
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
@@ -1985,7 +1985,7 @@ check('不再用选不到的 input[name=weight]', !fillBlock.includes('input[nam
 // ② 周计划重排必须带上「训练要求」 ----------------------------------------------------------------
 // 锚点要落在 renderWeekPlan 里：文件更早处 weekPlanToday 也有一处 generateWeekPlan 调用（它本来就传 request）。
 const planCallStart = training.indexOf('plan = generateWeekPlan({', training.indexOf('function renderWeekPlan'));
-const planCall = training.slice(planCallStart, planCallStart + 700);
+const planCall = training.slice(planCallStart, planCallStart + 900);
 check('renderWeekPlan 传了 request', planCallStart > 0 && planCall.includes('request: planPref.request'));
 check('weekPlanToday 仍传 request', training.includes('request: pref.request'));
 
@@ -2181,4 +2181,261 @@ console.log('FAIL total: ' + fail);
 __fail += fail;
 process.exitCode = __fail ? 1 : 0;
 ;return typeof fail === 'number' ? fail : 0;
+});
+
+await __run("empty-plan-boot", async () => {
+/**
+ * 空档首启回归（2026-12-18）。
+ * aiPlanStore 在当天没有 AI 清单时返回 null，planPrefs 在没保存过训练偏好时返回 null。
+ * 首屏同步控件曾对两者直接读属性，导致新装/换天时「这一屏没能画出来」。
+ */
+let fail = 0;
+const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
+const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
+
+// 1) renderTodayPeek：没有训练偏好、没有记录时照常画出「本周训练 / 身体」两格。
+const box = {innerHTML: ''};
+const peekState = {habits: [], measurements: []};
+const peekSrc = functionSource(app, 'renderTodayPeek');
+const peek = new Function('$', 'activeDate', 'state', 'validDate', 'trainingVolumeOf', 'number', 'latestField', 'effectiveProfileForDate', 'fmt', 'esc', 'planPrefs',
+  peekSrc + '\nreturn renderTodayPeek;')(
+  () => box, '2026-12-18', peekState,
+  value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')), () => 0,
+  value => { const n = Number(value); return value === null || value === undefined || value === '' || !Number.isFinite(n) ? null : n; },
+  (rows, field) => rows.find(row => row && row[field] !== undefined && row[field] !== null) || null,
+  () => ({}), value => String(value), value => String(value ?? ''), () => null);
+let peekError = null;
+try { peek(); } catch (error) { peekError = error; }
+check('renderTodayPeek tolerates planPrefs() === null and renders weekly peek', peekError === null && box.innerHTML.includes('本周训练') && box.innerHTML.includes('还没练') && box.innerHTML.includes('还没有体重记录'), peekError ? peekError.message : box.innerHTML.slice(0, 80));
+box.innerHTML = '';
+peekState.measurements.push({date: '2026-12-18', weight: 70.5});
+let weightPeekError = null;
+try { peek(); } catch (error) { weightPeekError = error; }
+check('renderTodayPeek shows a recorded weight instead of claiming none exists', weightPeekError === null && box.innerHTML.includes('70.5 kg') && box.innerHTML.includes('已记录体重') && !box.innerHTML.includes('还没有体重记录'), weightPeekError ? weightPeekError.message : box.innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+
+// 2) syncAiPlanControls：aiPlanStore() === null 时不抛错，按钮落回初始文案，顺延按钮隐藏。
+const syncSrc = functionSource(app, 'syncAiPlanControls');
+const makeSync = new Function('renderPlanNote', 'renderPlanTiming', 'aiPlanStore', 'activeDate', '$', 'exercisesFor', 'cachedWeekPlan',
+  syncSrc + '\nreturn syncAiPlanControls;');
+const runSync = (plan, week) => {
+  const ask = {textContent: '', attrs: {}, setAttribute(key, value) { this.attrs[key] = value; }};
+  const postpone = {hidden: null};
+  const $ = selector => selector === '#ai-plan-ask' ? ask : selector === '#ai-plan-postpone' ? postpone : null;
+  makeSync(() => {}, () => {}, () => plan, '2026-12-18', $, () => [], () => week)();
+  return {ask, postpone};
+};
+let syncError = null, emptyResult = null, pendingResult = null;
+try {
+  emptyResult = runSync(null, null);
+  pendingResult = runSync([{name: '卧推', done: false}], null);
+} catch (error) { syncError = error; }
+check('syncAiPlanControls tolerates a null AI plan on a fresh day', syncError === null && emptyResult.ask.textContent === 'AI 排今天' && emptyResult.postpone.hidden === true, syncError ? syncError.message : JSON.stringify(emptyResult));
+check('syncAiPlanControls still exposes postpone when a pending AI plan exists', syncError === null && pendingResult.ask.textContent === '重排今天' && pendingResult.postpone.hidden === false, syncError ? syncError.message : JSON.stringify(pendingResult));
+
+console.log('FAIL total: ' + fail);
+__fail += fail;
+process.exitCode = __fail ? 1 : 0;
+;return typeof fail === 'number' ? fail : 0;
+});
+
+await __run("ai-training-contract-vm", async () => {
+/**
+ * 2026-12-19 审查修复：在真实 VM 中执行 81-ai-training-contract，覆盖结构化解析容错、
+ * 有氧/力量判定、越界夹取、去重限流、XSS 转义与本机存取契约。
+ */
+let fail = 0;
+const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
+const coreSrc = fs.readFileSync('app/src/fragments/05-core-runtime.fragment.js', 'utf8');
+const contractSrc = fs.readFileSync('app/src/fragments/81-ai-training-contract.fragment.js', 'utf8');
+const store = new Map();
+const sandbox = {
+  window: {},
+  console,
+  localStorage: {
+    getItem: key => store.has(key) ? store.get(key) : null,
+    setItem: (key, value) => { store.set(key, String(value)); }
+  },
+  localDate: () => '2026-12-19',
+  esc: value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch])),
+  planMoveName: name => String(name || '').trim(),
+  isCardioName: name => /跑步|慢跑|骑车|椭圆机/.test(String(name || '')),
+  isBodyweightMove: name => /俯卧撑|引体向上|平板支撑/.test(String(name || '')),
+  loadableWeightKg: (_name, kg) => Math.round(kg / 2.5) * 2.5,
+  parseExercisesFromText: text => /卧推/.test(String(text || '')) ? [{name: '卧推', sets: 3, reps: 10}] : []
+};
+vm.createContext(sandbox);
+vm.runInContext(coreSrc + '\n' + contractSrc, sandbox, {filename: '81-ai-training-contract.vm.js'});
+const api = sandbox.window.QH.require('aiTraining');
+
+// 1) 标记 JSON 与仅 JSON（无正文不泄露原始标记/JSON）
+const markerReply = api.parseStructuredReply('先热身 5 分钟\n<<<QINGHENG_TRAINING_JSON>>>\n{"actions":[{"name":"卧推","sets":4,"reps":8,"weight":61}]}');
+check('marker JSON parses prose and snaps weight', markerReply.source === 'json' && markerReply.prose === '先热身 5 分钟' && markerReply.actions.length === 1 && markerReply.actions[0].weight === 60, JSON.stringify(markerReply));
+
+const jsonOnly = api.parseStructuredReply('<<<QINGHENG_TRAINING_JSON>>>{"actions":[{"name":"深蹲","sets":5,"reps":5}]}');
+check('JSON-only reply keeps prose empty without leaking marker', jsonOnly.prose === '' && jsonOnly.actions.length === 1 && jsonOnly.actions[0].name === '深蹲', JSON.stringify(jsonOnly));
+
+// 2) 畸形 JSON 安全回退到文本解析
+const brokenJson = api.parseStructuredReply('今天做杠铃卧推 3x10\n<<<QINGHENG_TRAINING_JSON>>>{bad json');
+check('malformed JSON falls back to prose parsing', brokenJson.source === 'text' && brokenJson.actions.length === 1 && brokenJson.actions[0].name === '卧推', JSON.stringify(brokenJson));
+
+// 3) 越界夹取、去重、上限 12 项、力量带 durationMin 不误判有氧、有氧正确识别
+const rows = [
+  {name: '哑铃推举', sets: 99, reps: 999, weight: 21, durationMin: 15},
+  {name: '哑铃推举', sets: 3, reps: 10, weight: 15},
+  {name: '慢跑', durationMin: 900, distanceKm: 5.555},
+  {name: '引体向上', sets: 4, reps: 8, weight: 20}
+];
+for (let i = 0; i < 15; i++) rows.push({name: '动作' + i, sets: 3, reps: 10});
+const normalized = api.normalizeActions(rows);
+check('strength row with durationMin stays strength and clamps bounds', normalized[0].cardio !== true && normalized[0].sets === 6 && normalized[0].reps === 50 && normalized[0].weight === 20, JSON.stringify(normalized[0]));
+check('duplicate names are removed and total actions capped at 12', normalized.filter(x => x.name === '哑铃推举').length === 1 && normalized.length === 12, 'len=' + normalized.length);
+check('cardio row clamps durationMin and rounds distanceKm', normalized[1].cardio === true && normalized[1].durationMin === 300 && normalized[1].distanceKm === 5.56, JSON.stringify(normalized[1]));
+check('bodyweight move drops weight', normalized[2].bodyweight === true && normalized[2].weight === null, JSON.stringify(normalized[2]));
+
+// 4) HTML 转义防 XSS + 本机存取
+const html = api.actionsHtml([{name: '<img src=x onerror=alert(1)>', sets: 3, reps: 8, weight: 40}], {source: 'json'});
+check('actionsHtml escapes HTML payloads in exercise name', !html.includes('<img ') && html.includes('&lt;img src=x onerror=alert(1)&gt;'), html.slice(0, 120));
+api.saveLastAdvice('练什么？', '先做卧推', [{name: '卧推', sets: 3, reps: 8}], 'json', '2026-12-19');
+const saved = api.readLastAdvice();
+check('saveLastAdvice/readLastAdvice round-trips structured data', saved && saved.date === '2026-12-19' && saved.actions.length === 1, JSON.stringify(saved));
+
+return fail;
+});
+
+await __run("golden-plan-scenarios-vm", async () => {
+/**
+ * 2026-12-19 方案内核升级：纯 VM 黄金场景测试（覆盖动作替代链、关节压力避让、
+ * 4–6 周中周期/减载触发、RIR 感知双进阶、多分化/多器械/偏好约束与周容量上限）。
+ */
+let fail = 0;
+const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
+const libSrc = fs.readFileSync('app/src/main/assets/training-principles.js', 'utf8');
+const domainSrc = readDomain();
+const sandbox = {
+  window: {},
+  console,
+  activeDate: '2026-12-19',
+  state: {profile: {weight: 70, goal: 'gain'}, habits: []},
+  GOAL_PRESETS: {
+    gain: {reps: [6, 10], rir: [1, 2], muscleSetsPerWeek: [10, 20]},
+    cut: {reps: [8, 12], rir: [2, 3], muscleSetsPerWeek: [8, 16]},
+    recomp: {reps: [8, 12], rir: [1, 3], muscleSetsPerWeek: [10, 18]},
+    maintain: {reps: [8, 12], rir: [2, 3], muscleSetsPerWeek: [6, 14]}
+  },
+  validDate: value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')),
+  number: value => {
+    if (value === null || value === undefined || value === '') return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  },
+  localStorage: {getItem: () => null, setItem: () => {}},
+  shiftDay: (iso, delta) => {
+    const d = new Date(iso + 'T00:00:00');
+    d.setDate(d.getDate() + delta);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+};
+sandbox.window = sandbox;
+vm.createContext(sandbox);
+vm.runInContext(libSrc, sandbox, {filename: 'training-principles.js'});
+vm.runInContext(domainSrc, sandbox, {filename: '55-training-domain.fragment.js'});
+const {generateWeekPlan, computeMesocycleState, substituteForMove, progressiveWeightKg, exerciseCatalogMeta, exerciseBodyPart} = sandbox;
+
+const allStrengthMoves = plan => plan.days.filter(d => d.template !== 'cardio').flatMap(d => d.exercises);
+const weeklySetsByPart = (plan, part) => allStrengthMoves(plan).filter(ex => exerciseBodyPart(ex.name) === part).reduce((s, ex) => s + ex.sets, 0);
+const hasStressedJoint = (plan, joint) => allStrengthMoves(plan).some(ex => {
+  const m = exerciseCatalogMeta(ex.name);
+  return m && Array.isArray(m.jointStress) && m.jointStress.includes(joint);
+});
+
+// --- A. 替代链与关节压力避让 ---
+const subBenchDb = substituteForMove('杠铃卧推', {gear: 'dumbbell'});
+check('substituteForMove picks dumbbell press when barbell bench is restricted to dumbbell', subBenchDb && subBenchDb.equipment === 'dumbbell', JSON.stringify(subBenchDb && subBenchDb.name));
+const subBenchShoulder = substituteForMove('杠铃卧推', {gear: 'mixed', avoidJoints: ['shoulder']});
+check('substituteForMove skips shoulder-stressing bench alternatives', subBenchShoulder && !subBenchShoulder.jointStress.includes('shoulder'), JSON.stringify(subBenchShoulder && subBenchShoulder.name));
+const subRdlLowBack = substituteForMove('罗马尼亚硬拉', {gear: 'mixed', avoidJoints: ['lower-back']});
+check('substituteForMove picks lower-back-safe hinge substitute', subRdlLowBack && !subRdlLowBack.jointStress.includes('lower-back'), JSON.stringify(subRdlLowBack && subRdlLowBack.name));
+const subSquatKneeBody = substituteForMove('深蹲', {gear: 'body', avoidJoints: ['knee']});
+check('substituteForMove picks bodyweight knee-safe substitute for squat', subSquatKneeBody && subSquatKneeBody.name === '臀桥', JSON.stringify(subSquatKneeBody && subSquatKneeBody.name));
+const subBlocked = substituteForMove('杠铃卧推', {gear: 'dumbbell', blocked: name => name === '哑铃卧推' || name === '上斜哑铃卧推'});
+check('substituteForMove returns null when all matching substitutes are blocked', subBlocked === null, String(subBlocked));
+
+// --- B. 训练要求识别关节并确定性避让 ---
+const shoulderPlan = generateWeekPlan({startDate: '2026-12-21', sessions: 3, split: 'ppl', gear: 'mixed', minutes: 45, goal: 'cut', request: '右肩不舒服，别安排过头推举'});
+check('shoulder discomfort parses shoulder joint stress', shoulderPlan && shoulderPlan.applied.stressedJoints.includes('shoulder'), JSON.stringify(shoulderPlan && shoulderPlan.applied.stressedJoints));
+check('shoulder discomfort plan avoids shoulder-stressing catalog actions when safe moves exist', shoulderPlan && !hasStressedJoint(shoulderPlan, 'shoulder'), JSON.stringify(allStrengthMoves(shoulderPlan).map(x => x.name)));
+
+const backPlan = generateWeekPlan({startDate: '2026-12-21', sessions: 3, split: 'ppl', gear: 'mixed', minutes: 45, goal: 'maintain', request: '下背有点疼，避免伤腰'});
+check('lower-back discomfort parses lower-back stress and avoids RDL/back-extension/barbell-row', backPlan && backPlan.applied.stressedJoints.includes('lower-back') && !hasStressedJoint(backPlan, 'lower-back'), JSON.stringify(allStrengthMoves(backPlan).map(x => x.name)));
+
+const kneePlan = generateWeekPlan({startDate: '2026-12-21', sessions: 2, split: 'ul', gear: 'dumbbell', minutes: 45, goal: 'cut', request: '护膝，避开压膝动作'});
+check('knee discomfort parses knee stress and avoids knee-heavy moves on lower day', kneePlan && kneePlan.applied.stressedJoints.includes('knee') && !hasStressedJoint(kneePlan, 'knee'), JSON.stringify(allStrengthMoves(kneePlan).map(x => x.name)));
+
+// --- C. 4–6 周中周期与减载触发 ---
+const buildHabits = [{date: '2026-12-18', training: true, effort: 'justRight'}, {date: '2026-12-12', training: true, effort: 'justRight'}];
+const mesoBuild = computeMesocycleState(buildHabits, '2026-12-19', 'ok');
+check('mesocycle reports build phase at 2 consecutive weeks', mesoBuild.phase === 'build' && mesoBuild.consecutiveWeeks === 2 && mesoBuild.deloadReason === null, JSON.stringify(mesoBuild));
+
+const overloadHabits = [0, 7, 14].map(d => ({date: sandbox.shiftDay('2026-12-19', -d), training: true, effort: 'tired'}));
+const mesoOverload = computeMesocycleState(overloadHabits, '2026-12-19', 'ok');
+check('mesocycle reports overload phase at 3 consecutive weeks', mesoOverload.phase === 'overload' && mesoOverload.consecutiveWeeks === 3, JSON.stringify(mesoOverload));
+
+const cycleHabits = [0, 7, 14, 21, 28].map(d => ({date: sandbox.shiftDay('2026-12-19', -d), training: true, effort: 'justRight'}));
+const mesoCycle = computeMesocycleState(cycleHabits, '2026-12-19', 'ok');
+check('mesocycle triggers deload at 5 consecutive weeks', mesoCycle.phase === 'deload' && mesoCycle.deloadReason === 'cycle', JSON.stringify(mesoCycle));
+const nextCycleHabits = [0, 7, 14, 21, 28, 35].map(d => ({date: sandbox.shiftDay('2026-12-19', -d), training: true, effort: 'justRight'}));
+const mesoNextCycle = computeMesocycleState(nextCycleHabits, '2026-12-19', 'ok');
+check('mesocycle starts a new build week after the deload week instead of staying deload forever', mesoNextCycle.phase === 'build' && mesoNextCycle.weekInCycle === 1 && mesoNextCycle.deloadReason === null && mesoNextCycle.consecutiveWeeks === 6, JSON.stringify(mesoNextCycle));
+const secondCycleHabits = Array.from({length: 10}, (_, i) => ({date: sandbox.shiftDay('2026-12-19', -7 * i), training: true, effort: 'justRight'}));
+const mesoSecondCycle = computeMesocycleState(secondCycleHabits, '2026-12-19', 'ok');
+check('mesocycle triggers the next deload at week 10', mesoSecondCycle.phase === 'deload' && mesoSecondCycle.weekInCycle === 5 && mesoSecondCycle.deloadReason === 'cycle', JSON.stringify(mesoSecondCycle));
+
+const fatigueHabits = [{date: '2026-12-18', training: true, effort: 'tooMuch'}, {date: '2026-12-15', training: true, effort: 'tooMuch'}];
+const mesoFatigue = computeMesocycleState(fatigueHabits, '2026-12-19', 'ok');
+check('mesocycle triggers deload on 2 consecutive tooMuch sessions', mesoFatigue.phase === 'deload' && mesoFatigue.deloadReason === 'fatigue' && mesoFatigue.tooMuchStreak === 2, JSON.stringify(mesoFatigue));
+
+const mesoAcwr = computeMesocycleState(buildHabits, '2026-12-19', 'high');
+check('mesocycle prioritizes acwr deload reason when acwrFlag is high', mesoAcwr.phase === 'deload' && mesoAcwr.deloadReason === 'acwr', JSON.stringify(mesoAcwr));
+
+const normalWeek = generateWeekPlan({startDate: '2026-12-21', sessions: 3, split: 'ppl', gear: 'mixed', minutes: 60, goal: 'gain', acwrFlag: 'ok', lastByExercise: {'杠铃卧推': {sets: 4, reps: 10, weight: 60}}});
+const fatigueDeloadWeek = generateWeekPlan({startDate: '2026-12-21', sessions: 3, split: 'ppl', gear: 'mixed', minutes: 60, goal: 'gain', acwrFlag: 'ok', habits: fatigueHabits, lastByExercise: {'杠铃卧推': {sets: 4, reps: 10, weight: 60}}});
+check('fatigue-triggered deload reduces volume and drops weight', fatigueDeloadWeek.deload === true && fatigueDeloadWeek.deloadReason === 'fatigue' && fatigueDeloadWeek.note.includes('太累') && allStrengthMoves(fatigueDeloadWeek).reduce((s, x) => s + x.sets, 0) < allStrengthMoves(normalWeek).reduce((s, x) => s + x.sets, 0), JSON.stringify({normal: allStrengthMoves(normalWeek).reduce((s, x) => s + x.sets, 0), deload: allStrengthMoves(fatigueDeloadWeek).reduce((s, x) => s + x.sets, 0)}));
+const benchDeload = allStrengthMoves(fatigueDeloadWeek).find(x => x.name === '杠铃卧推');
+check('deload week reduces bench weight below 60 kg', benchDeload && benchDeload.weight < 60, JSON.stringify(benchDeload));
+
+// --- D. RIR 感知的双进阶 ---
+const holdZeroRir = progressiveWeightKg('杠铃卧推', {date: '2026-12-16', weight: 60, reps: 8, rir: 0});
+check('progressiveWeightKg holds weight when rir === 0 at 8 reps', holdZeroRir === 60, String(holdZeroRir));
+const holdZeroRirAtTop = progressiveWeightKg('杠铃卧推', {date: '2026-12-16', weight: 60, reps: 12, rir: 0});
+check('progressiveWeightKg also holds weight when rir === 0 at 12 reps (no silent overload)', holdZeroRirAtTop === 60, String(holdZeroRirAtTop));
+const advanceNoRirAtTop = progressiveWeightKg('杠铃卧推', {date: '2026-12-16', weight: 60, reps: 12});
+check('progressiveWeightKg still advances at 12 reps when rir is omitted', advanceNoRirAtTop > 60, String(advanceNoRirAtTop));
+const advanceRir3 = progressiveWeightKg('杠铃卧推', {date: '2026-12-16', weight: 60, reps: 8, rir: 3});
+check('progressiveWeightKg advances weight when rir >= 3 at 8 reps', advanceRir3 > 60, String(advanceRir3));
+const advanceNoRir = progressiveWeightKg('杠铃卧推', {date: '2026-12-16', weight: 60, reps: 8});
+check('progressiveWeightKg keeps legacy behavior when rir is omitted', advanceNoRir > 60, String(advanceNoRir));
+
+const rirHoldPlan = generateWeekPlan({startDate: '2026-12-21', sessions: 3, split: 'ppl', gear: 'mixed', minutes: 45, goal: 'gain', lastByExercise: {'杠铃卧推': {sets: 4, reps: 10, weight: 60, rir: 0}}});
+const benchRirHold = allStrengthMoves(rirHoldPlan).find(x => x.name === '杠铃卧推');
+check('generateWeekPlan holds weight when last set hit top reps at RIR 0', benchRirHold && benchRirHold.weight === 60, JSON.stringify(benchRirHold));
+const benchNormalProg = allStrengthMoves(normalWeek).find(x => x.name === '杠铃卧推');
+check('generateWeekPlan advances weight when top reps hit without RIR 0', benchNormalProg && benchNormalProg.weight > 60, JSON.stringify(benchNormalProg));
+
+// --- E. 多分化 / 器械 / 偏好 / 容量上限黄金矩阵 ---
+const goldenConfigs = [
+  {name: 'beginner-fb-3-dumbbell', sessions: 3, split: 'fb', gear: 'dumbbell', minutes: 45, goal: 'recomp'},
+  {name: 'cut-ul-4-machine', sessions: 4, split: 'ul', gear: 'machine', minutes: 60, goal: 'cut', avoidMoves: ['腿举']},
+  {name: 'gain-ppl-6-mixed', sessions: 6, split: 'ppl', gear: 'mixed', minutes: 60, goal: 'gain', likedMoves: ['高位下拉']},
+  {name: 'body-fb-3-short', sessions: 3, split: 'fb', gear: 'body', minutes: 30, goal: 'maintain'}
+];
+for (const cfg of goldenConfigs) {
+  const plan = generateWeekPlan({startDate: '2026-12-21', ...cfg});
+  const cap = sandbox.GOAL_PRESETS[cfg.goal].muscleSetsPerWeek[1];
+  const withinCap = ['push', 'pull', 'legs'].every(part => weeklySetsByPart(plan, part) <= cap);
+  const noAvoid = !(cfg.avoidMoves || []).some(tok => allStrengthMoves(plan).some(ex => ex.name.includes(tok)));
+  const hasStrength = allStrengthMoves(plan).length > 0;
+  check(`golden scenario [${cfg.name}] respects weekly cap (${cap}), avoid list, and stays non-empty`, !!plan && hasStrength && withinCap && noAvoid, JSON.stringify({push: weeklySetsByPart(plan, 'push'), pull: weeklySetsByPart(plan, 'pull'), legs: weeklySetsByPart(plan, 'legs')}));
+}
+
+return fail;
 });

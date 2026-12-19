@@ -34,7 +34,21 @@ for (const key of ['push', 'pull', 'legs', 'upper', 'lower', 'full']) {
 }
 need(lib.moves && Array.isArray(lib.moves.other) && lib.moves.other.length >= 4, 'moves.other: need >=4 entries');
 need(Array.isArray(lib.exerciseCatalog) && lib.exerciseCatalog.length >= 17, 'exerciseCatalog: need >=17 canonical actions');
-for (const entry of lib.exerciseCatalog || []) need(entry.name && entry.id && entry.equipment && entry.bodyPart && entry.role, `catalog ${entry.id || '?'}: incomplete`);
+const catalogNames = new Set((lib.exerciseCatalog || []).map(entry => entry.name));
+const validJointTags = new Set(Array.isArray(lib.jointStressTags) ? lib.jointStressTags : []);
+need(validJointTags.size >= 4, 'jointStressTags: need >=4 declared tags');
+for (const entry of lib.exerciseCatalog || []) {
+  need(entry.name && entry.id && entry.equipment && entry.bodyPart && entry.role, `catalog ${entry.id || '?'}: incomplete`);
+  need(Array.isArray(entry.jointStress), `catalog ${entry.id}: jointStress must be an array`);
+  for (const tag of entry.jointStress || []) need(validJointTags.has(tag), `catalog ${entry.id}: unknown jointStress tag (${tag})`);
+  need(Array.isArray(entry.substitutes) && entry.substitutes.length >= 1, `catalog ${entry.id}: substitutes must be non-empty`);
+  for (const sub of entry.substitutes || []) {
+    need(sub !== entry.name, `catalog ${entry.id}: substitutes must not reference itself`);
+    need(catalogNames.has(sub), `catalog ${entry.id}: substitute not found in exerciseCatalog (${sub})`);
+  }
+}
+const meso = lib.mesocycleDefaults;
+need(meso && Number(meso.cycleWeeks) >= 4 && Number(meso.cycleWeeks) <= 8 && Number(meso.deloadVolumeScale) > 0 && Number(meso.deloadVolumeScale) < 1 && Number(meso.tooMuchStreakForDeload) >= 2, 'mesocycleDefaults: invalid bounds');
 for (const [alias, canonical] of Object.entries(lib.actionAliases || {})) {
   need((lib.exerciseCatalog || []).some(entry => entry.name === canonical), `alias ${alias}: canonical action not found (${canonical})`);
 }

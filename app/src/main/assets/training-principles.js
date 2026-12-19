@@ -1516,3 +1516,84 @@ window.TRAINING_PRINCIPLES.evidencePolicy = {
     return !!norm(a && a.claim) && norm(a && a.claim) === norm(b && b.claim);
   }
 };
+
+// 2026-12-19 方案内核升级（v2026-12-19.1）：补齐器械替代链、关节压力标签与中周期/减载默认参数。
+(function enrichCatalogSubstitutesAndStress(lib) {
+  if (!lib || !Array.isArray(lib.exerciseCatalog)) return;
+  const extras = [
+    {id: 'dumbbell-bench-press', name: '哑铃卧推', aliases: [], equipment: 'dumbbell', bodyPart: 'push', role: 'compound', tags: ['common', 'compound']},
+    {id: 'machine-chest-press', name: '器械卧推', aliases: [], equipment: 'machine', bodyPart: 'push', role: 'compound', tags: ['common', 'machine']},
+    {id: 'push-up', name: '俯卧撑', aliases: [], equipment: 'body', bodyPart: 'push', role: 'compound', tags: ['common', 'bodyweight']},
+    {id: 'dumbbell-shoulder-press', name: '哑铃肩推', aliases: [], equipment: 'dumbbell', bodyPart: 'push', role: 'isolate', tags: ['common']},
+    {id: 'triceps-pushdown', name: '绳索下压', aliases: [], equipment: 'cable', bodyPart: 'push', role: 'isolate', tags: ['common', 'machine']},
+    {id: 'lat-pulldown', name: '高位下拉', aliases: [], equipment: 'cable', bodyPart: 'pull', role: 'main', tags: ['common', 'machine']},
+    {id: 'barbell-row', name: '杠铃划船', aliases: [], equipment: 'barbell', bodyPart: 'pull', role: 'compound', tags: ['common', 'compound']},
+    {id: 'dumbbell-row', name: '哑铃划船', aliases: [], equipment: 'dumbbell', bodyPart: 'pull', role: 'compound', tags: ['common', 'compound']},
+    {id: 'face-pull', name: '面拉', aliases: [], equipment: 'cable', bodyPart: 'pull', role: 'isolate', tags: ['beneficial-uncommon', 'machine']},
+    {id: 'dumbbell-curl', name: '哑铃弯举', aliases: [], equipment: 'dumbbell', bodyPart: 'pull', role: 'isolate', tags: ['common']},
+    {id: 'back-squat', name: '深蹲', aliases: [], equipment: 'barbell', bodyPart: 'legs', role: 'main', tags: ['common', 'compound']},
+    {id: 'deadlift', name: '硬拉', aliases: [], equipment: 'barbell', bodyPart: 'legs', role: 'compound', tags: ['common', 'compound']},
+    {id: 'leg-press', name: '腿举', aliases: [], equipment: 'machine', bodyPart: 'legs', role: 'compound', tags: ['common', 'machine']},
+    {id: 'leg-curl', name: '腿弯举', aliases: [], equipment: 'machine', bodyPart: 'legs', role: 'isolate', tags: ['common', 'machine']},
+    {id: 'glute-bridge', name: '臀桥', aliases: [], equipment: 'body', bodyPart: 'legs', role: 'core', tags: ['common', 'bodyweight']},
+    {id: 'plank', name: '平板支撑', aliases: [], equipment: 'body', bodyPart: 'legs', role: 'core', tags: ['common', 'bodyweight']}
+  ];
+  const existingIds = new Set(lib.exerciseCatalog.map(item => item.id));
+  for (const entry of extras) {
+    if (!existingIds.has(entry.id)) {
+      lib.exerciseCatalog.push(entry);
+      existingIds.add(entry.id);
+      if (lib.actionAliases) lib.actionAliases[entry.name] = entry.name;
+    }
+  }
+  const graph = {
+    'barbell-bench-press': {jointStress: ['shoulder', 'elbow'], substitutes: ['器械卧推', '哑铃卧推', '上斜哑铃卧推', '俯卧撑']},
+    'incline-dumbbell-press': {jointStress: ['shoulder', 'elbow'], substitutes: ['器械卧推', '哑铃卧推', '俯卧撑']},
+    'parallel-bar-dip': {jointStress: ['shoulder', 'elbow'], substitutes: ['俯卧撑', '仰卧臂屈伸', '器械卧推']},
+    'skull-crusher': {jointStress: ['elbow'], substitutes: ['绳索下压', '俯卧撑']},
+    'lateral-raise': {jointStress: ['shoulder'], substitutes: ['面拉', '胸托划船']},
+    'dumbbell-bench-press': {jointStress: ['shoulder'], substitutes: ['器械卧推', '俯卧撑', '上斜哑铃卧推']},
+    'machine-chest-press': {jointStress: ['elbow'], substitutes: ['哑铃卧推', '俯卧撑', '杠铃卧推']},
+    'push-up': {jointStress: ['wrist'], substitutes: ['器械卧推', '哑铃卧推', '上斜哑铃卧推']},
+    'dumbbell-shoulder-press': {jointStress: ['shoulder', 'elbow'], substitutes: ['侧平举', '面拉', '上斜哑铃卧推']},
+    'triceps-pushdown': {jointStress: ['elbow'], substitutes: ['俯卧撑', '仰卧臂屈伸']},
+    'single-arm-cable-pulldown': {jointStress: ['shoulder', 'elbow'], substitutes: ['对握高位下拉', '高位下拉', '哑铃划船']},
+    'neutral-grip-lat-pulldown': {jointStress: ['shoulder'], substitutes: ['高位下拉', '哑铃划船', '单手器械划船']},
+    'lat-pulldown': {jointStress: ['shoulder'], substitutes: ['对握高位下拉', '哑铃划船', '单手器械划船']},
+    'single-arm-machine-row': {jointStress: ['elbow'], substitutes: ['胸托划船', '坐姿划船', '哑铃划船']},
+    'seated-row': {jointStress: ['lower-back'], substitutes: ['胸托划船', '单手器械划船', '哑铃划船']},
+    'barbell-row': {jointStress: ['lower-back'], substitutes: ['胸托划船', '单手器械划船', '哑铃划船']},
+    'dumbbell-row': {jointStress: [], substitutes: ['胸托划船', '单手器械划船', '坐姿划船']},
+    'chest-supported-row': {jointStress: [], substitutes: ['坐姿划船', '单手器械划船', '哑铃划船']},
+    'face-pull': {jointStress: [], substitutes: ['胸托划船', '坐姿划船']},
+    'cable-curl': {jointStress: ['elbow', 'wrist'], substitutes: ['哑铃弯举', '坐姿划船']},
+    'dumbbell-curl': {jointStress: ['elbow'], substitutes: ['绳索弯举', '哑铃划船']},
+    'single-leg-dumbbell-rdl': {jointStress: ['lower-back', 'hip'], substitutes: ['臀桥', '腿弯举', '罗马尼亚硬拉']},
+    'bulgarian-split-squat': {jointStress: ['knee', 'hip'], substitutes: ['臀桥', '高脚杯深蹲', '腿举']},
+    'goblet-squat': {jointStress: ['knee'], substitutes: ['腿举', '臀桥', '罗马尼亚硬拉']},
+    'front-squat': {jointStress: ['knee', 'wrist', 'lower-back'], substitutes: ['高脚杯深蹲', '腿举', '保加利亚分腿蹲', '臀桥']},
+    'back-squat': {jointStress: ['knee', 'lower-back'], substitutes: ['腿举', '高脚杯深蹲', '保加利亚分腿蹲', '臀桥']},
+    'deadlift': {jointStress: ['lower-back', 'hip'], substitutes: ['罗马尼亚硬拉', '臀桥', '腿弯举']},
+    'romanian-deadlift': {jointStress: ['lower-back', 'hip'], substitutes: ['臀桥', '单腿哑铃硬拉', '腿弯举']},
+    'leg-press': {jointStress: ['knee'], substitutes: ['高脚杯深蹲', '臀桥', '罗马尼亚硬拉']},
+    'leg-curl': {jointStress: [], substitutes: ['臀桥', '单腿哑铃硬拉']},
+    'back-extension': {jointStress: ['lower-back'], substitutes: ['臀桥', '平板支撑']},
+    'glute-bridge': {jointStress: [], substitutes: ['平板支撑', '腿弯举']},
+    'plank': {jointStress: [], substitutes: ['臀桥']}
+  };
+  for (const entry of lib.exerciseCatalog) {
+    const info = graph[entry.id] || {jointStress: [], substitutes: []};
+    entry.jointStress = info.jointStress.slice();
+    entry.substitutes = info.substitutes.slice();
+  }
+  lib.jointStressTags = ['shoulder', 'elbow', 'wrist', 'lower-back', 'knee', 'hip'];
+  lib.mesocycleDefaults = {cycleWeeks: 5, overloadWeeks: 2, deloadVolumeScale: 0.65, deloadWeightScale: 0.9, tooMuchStreakForDeload: 2};
+  lib.version = '2026-12-19.1';
+  lib.updatedAt = '2026-12-19';
+  if (!Array.isArray(lib.changelog)) lib.changelog = [];
+  lib.changelog.unshift({
+    version: '2026-12-19.1',
+    date: '2026-12-19',
+    changes: ['扩展 exerciseCatalog 至 33 个规范动作', '补齐 jointStress 关节压力标签与 substitutes 闭环替代链', '新增 mesocycleDefaults 周期与减载默认参数']
+  });
+})(window.TRAINING_PRINCIPLES);

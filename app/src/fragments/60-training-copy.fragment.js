@@ -390,6 +390,7 @@
         const sessions = Math.max(1, Math.min(6, Math.round(number(pref.days) || number(effectiveProfileForDate(activeDate).training) || 3)));
         const flag = (acwrFromDailyLoads(dailyLoads(28), activeDate) || {}).flag || "ok";
         plan = generateWeekPlan({startDate: weekStart, sessions, lastByExercise: baselines, acwrFlag: flag,
+          mesocycle: typeof computeMesocycleState === 'function' ? computeMesocycleState(state.habits || [], weekStart, flag) : null,
           goal: (state.profile || {}).goal, split: pref.split, gear: pref.gear, minutes: pref.minutes,
           request: pref.request, startTemplate: typeof nextStartTemplate === "function" ? nextStartTemplate(pref.split) : ""});
         if (plan) writeWeekPlanCache(weekStart, {plan, fingerprint: weekPlanFingerprint(prefsForPlan(), baselines, sessions), savedAt: Date.now()});
@@ -953,6 +954,7 @@
       plan = cached.plan; // 指纹没变：照用上次的结果，计划是被「约定」过的
     } else {
       plan = generateWeekPlan({startDate, sessions, lastByExercise, acwrFlag: stats ? stats.flag : 'ok',
+        mesocycle: typeof computeMesocycleState === 'function' ? computeMesocycleState(state.habits || [], startDate, stats ? stats.flag : 'ok') : null,
         goal: (state.profile || {}).goal, split: planPref.split, gear: planPref.gear, minutes: planPref.minutes,
         likedMoves: Array.isArray(planPref.likedMoves) ? planPref.likedMoves : [],
         avoidMoves: Array.isArray(planPref.avoidMoves) ? planPref.avoidMoves : [],

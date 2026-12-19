@@ -107,14 +107,14 @@ public final class SyncDatabase extends SQLiteOpenHelper {
                 try { while (ids.moveToNext()) { String id = ids.getString(0); if (!wantedIds.contains(id)) gone.add(id); } } finally { ids.close(); }
                 for (String id : gone) db.delete(MIRROR, "collection=? AND record_id=?", new String[]{collection, id});
             }
+            ContentValues meta = new ContentValues();
+            meta.put("key", "lastMirroredAt");
+            meta.put("value", String.valueOf(System.currentTimeMillis()));
+            db.insertWithOnConflict(MIRROR_META, null, meta, SQLiteDatabase.CONFLICT_REPLACE);
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
         }
-        ContentValues meta = new ContentValues();
-        meta.put("key", "lastMirroredAt");
-        meta.put("value", String.valueOf(System.currentTimeMillis()));
-        db.insertWithOnConflict(MIRROR_META, null, meta, SQLiteDatabase.CONFLICT_REPLACE);
     }
 
     public long lastMirroredAt() {
@@ -171,8 +171,8 @@ public final class SyncDatabase extends SQLiteOpenHelper {
                 row.put("sourceId", cursor.getString(cursor.getColumnIndexOrThrow("source_id")));
                 row.put("type", cursor.getString(cursor.getColumnIndexOrThrow("record_type")));
                 row.put("date", cursor.getString(cursor.getColumnIndexOrThrow("record_date")));
-                if (!cursor.isNull(cursor.getColumnIndexOrThrow("startTime"))) row.put("startTime", cursor.getLong(cursor.getColumnIndexOrThrow("startTime")));
-                if (!cursor.isNull(cursor.getColumnIndexOrThrow("endTime"))) row.put("endTime", cursor.getLong(cursor.getColumnIndexOrThrow("endTime")));
+                if (!cursor.isNull(cursor.getColumnIndexOrThrow("start_time"))) row.put("startTime", cursor.getLong(cursor.getColumnIndexOrThrow("start_time")));
+                if (!cursor.isNull(cursor.getColumnIndexOrThrow("end_time"))) row.put("endTime", cursor.getLong(cursor.getColumnIndexOrThrow("end_time")));
                 if (!cursor.isNull(cursor.getColumnIndexOrThrow("value"))) row.put("value", cursor.getDouble(cursor.getColumnIndexOrThrow("value")));
                 row.put("unit", cursor.getString(cursor.getColumnIndexOrThrow("unit")));
                 row.put("title", cursor.getString(cursor.getColumnIndexOrThrow("title")));

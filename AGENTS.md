@@ -7,7 +7,7 @@ Android 本地优先的健康记录 app：单 Activity + WebView，无服务端�
 
 - **前端**：`app/src/fragments/` 32 个编号片段拼成 `app/src/main/assets/app.js`（单 IIFE）；入口页 `assets/index.html`，样式 `assets/styles.css`，双皮肤 `paper/ledger`，模块走 `QH.define`。领域片段 `42-diet-domain` / `55-training-domain` 零 DOM；训练回答解析/存取契约在 `81-ai-training-contract`（`QH.define('aiTraining')`）；训练概览与容量周表在 `69-training-overview`（`QH.define('trainingOverview')`）；餐食历史/今日时间线/常吃的一餐渲染在 `46-diet-history`（`QH.define('dietHistory')`）；照片元数据/口语时间与视觉识读统一校验在 `06-head-photo-vision`（`QH.define('photoVision')`）。
 - **原生 Java**：`MainActivity`（WebView 宿主/状态/API 路由/导出导入）+ `bridge/*`；`AlarmScheduler/AlarmReceiver/BootReceiver/PushService/PushNotify` 每日提醒；`ChatCompletion/DeepSeekWebSearch/OpenFoodFacts/WebSearch` 可选外部 AI；`SecretStore`（Keystore）；`SyncDatabase`（SQLite 镜像）；`HealthConnectSync`；`ai/Prompts`；`store/NutritionMath、RecordMath`；`AdviceText`、`PublicError`。
-- **数据与知识库**：`state.json` + SQLite 镜像保存记录；`assets/training-principles.js` 为本地训练知识库（18 来源、105 规则、6 模板、17 动作目录、`evidencePolicy` 仅内部使用）；`food-models.js/anchors.js/calc.js` 为本地营养估算/计算。
+- **数据与知识库**：`state.json` + SQLite 镜像保存记录；`assets/training-principles.js` 为本地训练知识库（v2026-12-19.1，18 来源、105 规则、6 模板、33 动作目录、`evidencePolicy` 仅内部使用，含 `jointStress`/`substitutes` 闭环图谱与 `mesocycleDefaults`）；`food-models.js/anchors.js/calc.js` 为本地营养估算/计算。
 - **构建与质量**：`build.ps1` 用仓库自带 JDK/Android build-tools 直接 `javac + d8 + aapt2 + apksigner`，无 Gradle/第三方运行时依赖；`tools/test-all.mjs` 跑架构体检 + 13 套件；`tools/verify-training-library.mjs` 校验知识库；`tools/dev-loop.ps1` 同步版本→构建→装机；`tools/publish-pages.ps1` 刷新展示页。`tools/README.md` 是现役工具权威清单；2026-12-16 P2 已把旧 `tools/one-off/` 整体归档到 `tools/archive/one-off/`（939 文件只读参考，不执行），共用 `tools/lib/patch.mjs` 移至 `tools/archive/lib/patch.mjs`；现役 `tools/` 顶层不再有 `one-off/` 或 `lib/`，新工具不得再回填历史补丁目录。
 
 ## 权威路径（不要猜）
@@ -29,19 +29,22 @@ Android 本地优先的健康记录 app：单 Activity + WebView，无服务端�
 # 开工第一步：形状/工具/adb/测试/版本 一次校验（--fast 跳过测试）
 node tools/preflight.mjs
 
-# 审美静态审计（改完样式跑一次；只报告不修改）
+# 审美静态审计（改完样式跑一次；含棘轮基线，只减不增，超基线 exit 1）
 node tools/aesthetic-audit.mjs
+
+# 文档口径体检（核对 README/AGENTS 的版本、片段数、套件数、训练库版本与代码一致）
+node tools/check-docs.mjs
 
 # 入口预算审计（同动作可点入口 ≤2、每页卡片 ≤8；只报告不修改，WARN 不阻断）
 node tools/entry-budget-audit.mjs
 
-# 全量测试（13 个套件 / 2,763 条断言，必须全绿；会先跑架构体检）
+# 全量测试（13 个套件 / 2,813 条断言，必须全绿；会先跑架构体检）
 node tools/test-all.mjs
 
 # 架构边境体检（分层编号 / 领域层零 DOM / window.QH 在无 DOM 环境可执行）
 node tools/check-architecture.mjs
 
-# 训练知识库 schema/引用校验（schemaVersion、topics、6 模板、17 动作目录、evidencePolicy）
+# 训练知识库 schema/引用校验（schemaVersion、topics、6 模板、33 动作目录、替代链/关节标签、evidencePolicy）
 node tools/verify-training-library.mjs
 
 # 片段 → app.js
@@ -71,7 +74,7 @@ adb shell dumpsys package cn.qingheng.health | Select-String 'versionName'
    - `localmirror` = `C:\qingheng-remote\qingheng.git`（C 盘 bare，全量备份）；`source` = GitHub 私有 `dustSanchen/qingheng-source`（全量备份）；`public` = GitHub 公开 `dustSanchen/qingheng`（源码公开，master 与本地一致）。三个远端都收全量 master：`git push localmirror master` + `git push source master` + `git push public master`。
    - 展示页：`tools\publish-pages.ps1 -Message "<摘要>"` 只刷新 `gh-pages` 分支（site/index.html），不动 master。
    - 发版：`dev-loop` 构建装机 → 推送三个远端 → `publish-pages.ps1` 刷新展示页 → Release 上传 `dist\qingheng-<版本>.apk`。
-   - 2026-11-19 的边界：用户先要求收紧到「仅二进制分发」，随后又要求「删除手表同步与 Health Connect，并开源代码」；当前状态是源码公开 + 许可禁止转售/再分发，安装包仍走 Release。
+   - 权限边界：源码公开 + 许可禁止转售/再分发，安装包走 Release；`HealthConnectSync` 自 1.5.08 起作为可选只读手表同步保留（已兼容 Android 14+ 权限说明别名），拒绝授权不影响本地记录。
    - OneDrive `qingheng-backup/` 的 bundle 与密钥副本为云冷备。回滚优先 `git checkout -- <文件>` / `git revert`；`backups/auto-*` 快照与文件旁 `.bak-rNN` 降级为补充手段。
 
 ## 已装护栏（2026-10-29，防复发）
@@ -100,7 +103,7 @@ adb shell dumpsys package cn.qingheng.health | Select-String 'versionName'
 5. **模块越界**（2026-11-24 起）。片段拼进同一个 IIFE 后任何一片都能摸别人的 DOM/state；现在
    `tools/check-architecture.mjs` 兜底：片段编号必须落在分层带宽、`*-domain.fragment.js` 出现 `document.` /
    `querySelector` / `innerHTML` 等直接 exit 1、app.js 与片段必须逐字节一致、`window.QH` 必须在无 DOM 的 vm 里
-  跑通。`test-all` 每次先跑它。当前为 53 checks / 6 warnings（全部是存量片段编号偏差，已无超 1500 行片段警告，记为 WARN）；改名迁移用 `--strict-bands` 验收。
+   跑通，并启用单片段双水位（软水位 1,000 行 WARN、硬水位 1,500 行）。`test-all` 每次先跑它。存量 5 个编号越界片段已于 2026-12-19 归位，仅保留 `99-boot.fragment.js` 作为收尾 IIFE 例外。
 
 ## 双皮肤约束
 

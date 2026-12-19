@@ -46,11 +46,20 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
-        <!-- Health Connect asks the app why it needs health data; Android 14+ expects this entry. -->
+        <!-- Health Connect asks the app why it needs health data; Android 13 uses the legacy action
+             and Android 14+ requires VIEW_PERMISSION_USAGE + HEALTH_PERMISSIONS guarded by START_VIEW_PERMISSION_USAGE. -->
         <activity-alias android:name=".HealthPermissionsRationale" android:exported="true" android:label="轻衡"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".ViewPermissionUsageActivity" android:exported="true" android:label="轻衡"
+            android:targetActivity=".MainActivity"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
             </intent-filter>
         </activity-alias>
         <!-- Daily push ticks come from our own AlarmScheduler, so the receiver stays unexported.

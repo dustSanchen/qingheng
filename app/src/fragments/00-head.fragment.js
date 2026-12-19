@@ -717,9 +717,9 @@
     const demo = loaded && !window.QinghengAdapter.hasNative();
     node.classList.toggle('offline', offline);
     // 常驻的「已保存到手机」没信息量（数据本来就在本机），刚好还会被误读成已备份到云。
-    // 只在「还没加载完」与「浏览器演示」这两种真需要说明的情况下才显示。
+    // 只在「还没加载完」与「非 APK 本地模式」这两种真需要说明的情况下才显示。
     node.hidden = !offline && !demo;
-    node.textContent = offline ? (loadFailed ? '本地记录加载失败：点上方的「重新加载」再试' : '正在加载本地记录') : demo ? '浏览器本地演示' : '';
+    node.textContent = offline ? (loadFailed ? '本地记录加载失败：点上方的「重新加载」再试' : '正在加载本地记录') : demo ? (window.__QINGHENG_DESKTOP__ ? '电脑本地版' : '浏览器本地演示') : '';
   }
   function populate(form, values) {for (const [key, value] of Object.entries(values || {})) {const control = form.elements.namedItem(key); if (!control || control.type === 'password' || control.type === 'checkbox') continue; control.value = value ?? '';}}
   let selectedProvider = 'deepseek';
