@@ -1058,9 +1058,9 @@ check('a valid date clears the flag', main.includes('if (validDay(recordDate(mea
 
 // --- Draft box and payload preview -------------------------------------------------------------
 check('the draft box route exists', main.includes('path.equals("/api/drafts")') && main.includes('path.startsWith("/api/drafts/")'));
-check('drafts are capped', main.includes('private static final int DRAFT_LIMIT = 5;'));
+check('drafts are capped', fs.readFileSync('app/src/main/java/cn/qingheng/health/store/DraftStore.java', 'utf8').includes('public static final int LIMIT = 5;'));
 check('a stored draft re-arms its id for confirmation', main.includes('!storedDraftExists(draftId)'));
-check('confirming a meal clears its draft atomically', main.includes('next.put(DRAFTS, withoutDraft(next.optJSONArray(DRAFTS), draftId));'));
+check('confirming a meal clears its draft atomically', main.includes('next.put(DraftStore.KEY, DraftStore.without(next.optJSONArray(DraftStore.KEY), draftId));'));
 check('drafts are scrubbed before storage', /saveStoredDraft[\s\S]{0,500}scrub\(draft\)/.test(main));
 check('the preview route exists and shares the builders', main.includes('private JSONObject contextPreview(JSONObject b)') && main.includes('.put("system", adviceSystemPrompt() + preferenceSuffix(b)).put("user", adviceInput(day))'));
 check('chat and advice share one system prompt each', main.includes('private static String adviceSystemPrompt()') && main.includes('chatSystemPrompt()'));
@@ -1133,7 +1133,7 @@ check('entering a sub-page pushes history for the system back button', app.inclu
 check('restoring the tab ignores the sub-page', /function restoreTab\(\) \{\s*const fromHash = parseHash\(\)\.tab;/.test(app));
 check('hub summaries are refreshed from state', app.includes('function renderHub()') && app.includes('renderHub();'));
 check('the storage panel is driven by the new route', app.includes("api(remirror ? '/api/storage-remirror' : '/api/storage-status'"));
-check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.85'"));
+check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.86'"));
 check('the shown version matches the build script', (() => {
   const shown = /const APP_VERSION = '([0-9.]+)'/.exec(app);
   const built = /\$Version='([0-9.]+)'/.exec(fs.readFileSync('build.ps1', 'utf8'));
@@ -1332,7 +1332,7 @@ check('the list is capped at eight', main.includes('i < 8; i++') && main.include
 check('the prompt tells the model to name the food', prompts.includes('必须点名到具体食物'));
 
 // --- export ------------------------------------------------------------------------------------------
-check('markdown export lists items', main.includes('append("  - ").append(cell(optionalText(item, "name")))'));
+check('markdown export lists items', fs.readFileSync('app/src/main/java/cn/qingheng/health/export/MarkdownExporter.java', 'utf8').includes('append("  - ").append(cell(optionalText(item, "name")))'));
 
 // --- ui ----------------------------------------------------------------------------------------------
 check('each meal shows a breakdown toggle', app.includes('data-meal-items=') && app.includes('查看每项热量'));
@@ -1742,7 +1742,7 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const appNow = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 const mainNow = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8').replace(/\r\n/g, '\n');
 const adapterNow = fs.readFileSync('app/src/main/assets/native-adapter.js', 'utf8');
-check('native meal idempotency is gated on creating (no existing id) — confirmation retries still dedupe', mainNow.includes('boolean creating = post && id.isEmpty();') && mainNow.includes('if (creating && collection.equals("meals") && !draftId.isEmpty()) {') && mainNow.includes('if (creating && collection.equals("meals") && !draftId.isEmpty())\n                next.put(DRAFTS, withoutDraft(next.optJSONArray(DRAFTS), draftId));') && mainNow.includes('if (creating && collection.equals("meals") && !draftId.isEmpty()) {\n                drafts.remove(draftId); confirmedDrafts.put(draftId, record);'));
+check('native meal idempotency is gated on creating (no existing id) — confirmation retries still dedupe', mainNow.includes('boolean creating = post && id.isEmpty();') && mainNow.includes('if (creating && collection.equals("meals") && !draftId.isEmpty()) {') && mainNow.includes('if (creating && collection.equals("meals") && !draftId.isEmpty())\n                next.put(DraftStore.KEY, DraftStore.without(next.optJSONArray(DraftStore.KEY), draftId));') && mainNow.includes('if (creating && collection.equals("meals") && !draftId.isEmpty()) {\n                drafts.remove(draftId); confirmedDrafts.put(draftId, record);'));
 check('native still refuses an unknown draft only on create', (() => { const at = mainNow.indexOf('boolean creating = post && id.isEmpty();'); const block = at < 0 ? '' : mainNow.slice(at, at + 900); return block.includes('if (creating && collection.equals("meals") && !draftId.isEmpty()) {') && block.includes('throw fail("估算草稿已失效，请重新估算");'); })());
 check('editing a saved meal drops the creation-only estimateId/draftId before posting by id', appNow.includes('const editing = editingFound ? (({estimateId, draftId, ...rest}) => rest)(editingFound) : null;') && appNow.includes("if (editing) await api('/api/meals',{...editing,id:editing.id,...values});") && appNow.includes("else await api('/api/meals',{estimateId:draft.id,...values});"));
 check('favouriting an estimated meal sends only an update (no stale estimateId/draftId)', appNow.includes("if (kind !== 'chat') {delete next.estimateId; delete next.draftId;}") && appNow.includes("api(kind === 'chat' ? '/api/chats' : '/api/meals', next)"));

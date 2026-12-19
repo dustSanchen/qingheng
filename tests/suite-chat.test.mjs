@@ -353,7 +353,7 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const read = path => fs.readFileSync(path, 'utf8');
 
 const completion = read('app/src/main/java/cn/qingheng/health/ChatCompletion.java');
-const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
+const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java') + read('app/src/main/java/cn/qingheng/health/export/MarkdownExporter.java');
 const prompts = read('app/src/main/java/cn/qingheng/health/ai/Prompts.java');
 const adapter = read('app/src/main/assets/native-adapter.js');
 const app = read('app/src/main/assets/app.js');
@@ -394,7 +394,7 @@ check('it names the myths', prompts.includes('局部减脂不成立') && prompts
 check('it defers to the app plan when present', prompts.includes('直接引用其中的区间与速率'));
 
 // --- the goal mode travels with the question -----------------------------------------------------------
-check('the goal is in the chat context', main.includes('context.put("goal", goal)') && main.includes('.put("goalLabel", goalText(profile))') );
+check('the goal is in the chat context', main.includes('context.put("goal", goal)') && main.includes('.put("goalLabel", MarkdownExporter.goalText(profile))') );
 
 // --- 薄肌 target mode -------------------------------------------------------------------------------
 const targets = read('app/src/fragments/92-targets.fragment.js');
