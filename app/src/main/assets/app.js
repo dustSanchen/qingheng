@@ -7237,15 +7237,16 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   function computeMesocycleState(habits, refDate, acwrFlag) {
     const defaults = (typeof window !== 'undefined' && window.TRAINING_PRINCIPLES && window.TRAINING_PRINCIPLES.mesocycleDefaults) || {};
     const cycleWeeks = Number(defaults.cycleWeeks) || 5, overloadAt = 3, streakLimit = Number(defaults.tooMuchStreakForDeload) || 2;
+    const lookbackWeeks = Math.max(8, cycleWeeks * 2);
     const rows = (Array.isArray(habits) ? habits : []).filter(r => r && validDate(r.date) && (!refDate || r.date <= refDate) && (r.training || (Array.isArray(r.exercises) && r.exercises.length)));
     const weekSet = new Set();
     const refMs = validDate(refDate) ? new Date(refDate + 'T00:00:00').getTime() : 0;
     for (const row of rows) {
       const diff = refMs ? Math.floor((refMs - new Date(row.date + 'T00:00:00').getTime()) / 604800000) : 0;
-      if (diff >= 0 && diff < 8) weekSet.add(diff);
+      if (diff >= 0 && diff < lookbackWeeks) weekSet.add(diff);
     }
     let consecutiveWeeks = 0;
-    for (let w = 0; w < 8; w++) { if (weekSet.has(w)) consecutiveWeeks++; else if (w > 0) break; }
+    for (let w = 0; w < lookbackWeeks; w++) { if (weekSet.has(w)) consecutiveWeeks++; else if (w > 0) break; }
     const sorted = rows.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
     let tooMuchStreak = 0;
     for (const row of sorted) { if (row.effort === 'tooMuch') tooMuchStreak++; else if (row.effort) break; }
@@ -9705,91 +9706,7 @@ function metricIcon(label) {
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
 
-
-  // ---------------------------------------------------------------------------------------------
-  // 训练日志：动作行 / 组次 / 草稿 / 保存弹窗 / 课后总结 / 训练概览 / 容量表 / 事件绑定
-  // 视图与它自己的交互放在一处；纯计算在 55-training-domain，计划与清单在 60，休息计时在 70。
-  // ---------------------------------------------------------------------------------------------
-
-  /** Common lifts per template, ordered the way most people train them. */
-  const EXERCISE_PRESETS = {
-    push: ['卧推', '器械卧推', '上斜哑铃卧推', '哑铃肩推', '侧平举', '绳索下压', '双杠臂屈伸'],
-    pull: ['引体向上', '杠铃划船', '高位下拉', '面拉', '哑铃弯举', '直臂下压'],
-    legs: ['深蹲', '硬拉', '腿举', '保加利亚分腿蹲', '罗马尼亚硬拉', '提踵', '卷腹', '平板支撑'],
-    other: ['农夫行走', '壶铃摇摆', '有氧 20 分钟', '拉伸 10 分钟']
-  };
-
-  /**
-    * 训练表单只活在 DOM 里，但趋势页等路径会重建它（renderTrends → renderTrainingLog）。
-    * 这里按日期留一份内存草稿：输入/勾组就记，重建时优先还原，保存或清空后丢弃。
-    */
-  const trainingDrafts = new Map();
-
-  /**
-   * 「今天不再按计划播种」的标记：以前只写在 DOM（form.dataset.seedMuted），刷新就丢，
-   * 清空训练后重新打开又会把计划动作播回来。现在按日存一份「当时那份清单的动作名」，
-   * 只有清单没变时才抑制播种——换了新清单（重排今天 / 采纳周计划）就照常播。
-   */
-  function seedMutedKey(date = activeDate) { return 'qingheng.seedMuted.' + date; }
-
-  function seedMutedFor(plan) {
-    try {
-      const raw = localStorage.getItem(seedMutedKey());
-      if (!raw) return false;
-      const saved = JSON.parse(raw);
-      const names = (Array.isArray(plan) ? plan : []).filter(item => item && item.name).map(item => String(item.name));
-      return Array.isArray(saved) && saved.length === names.length && saved.every((name, index) => name === names[index]);
-    } catch { return false; }
-  }
-
-  function markSeedMuted(plan) {
-    try {
-      const names = (Array.isArray(plan) ? plan : []).filter(item => item && item.name).map(item => String(item.name));
-      localStorage.setItem(seedMutedKey(), JSON.stringify(names));
-    } catch {}
-  }
-  /** 撤销清空时把「今天不按计划走」也撤回，让计划动作重新播种。 */
-  function clearSeedMuted(date = activeDate) {
-    try { localStorage.removeItem(seedMutedKey(date)); } catch {}
-  }
-
-  /** 卡面右上角的极轻状态：草稿暂存 / 已记录（2026-11-23）。 */
-  function setDraftState(text) {
-    const node = $('#training-draft-state');
-    if (node) node.textContent = text || '';
-  }
-
-  // 清空的 4 秒撤销：只暂存当天 habit 行（清空不动 aiPlan），撤销时整条写回。
-  let undoClearTimer = 0, undoClearRow = null, undoClearDate = '';
-  function hideTrainingUndo() {
-    const node = $('#training-undo');
-    if (node) node.hidden = true;
-    if (undoClearTimer) { clearTimeout(undoClearTimer); undoClearTimer = 0; }
-    undoClearRow = null;
-    undoClearDate = '';
-  }
-  function showTrainingUndo(row) {
-    const node = $('#training-undo');
-    if (!node) return;
-    undoClearRow = row || null;
-    undoClearDate = activeDate;
-    node.hidden = false;
-    if (undoClearTimer) clearTimeout(undoClearTimer);
-    // 4 秒后自动收起；期间不做别的事情的渲染不会打断它。
-    undoClearTimer = setTimeout(hideTrainingUndo, 4000);
-  }
-  async function undoClearTraining() {
-    const row = undoClearRow;
-    hideTrainingUndo();
-    if (!row) { notice('没有可恢复的训练记录。'); return; }
-    try {
-      await api('/api/habits', {...row, date: activeDate});
-      await loadState({quiet: true});
-      clearSeedMuted();
-      renderTrainingLog();
-      notice('已恢复清空前的训练记录。');
-    } catch (error) { notice(error.message, true); }
-  }
+  // 训练日志渲染与表单读取：动作行/组次、草稿、保存后总结。纯搬家自 68，行为保持不变。
 
   /** 一组一条：旧记录没有 setDetails 时，用 sets/次/负重复制出同样多组。 */
   function trainingSetDetails(item) {
@@ -10235,6 +10152,10 @@ function metricIcon(label) {
       + `<p class="fine-print">${next}</p>`;
     box.hidden = false;
   }
+/* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
+ * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
+
+  // 训练会话计时与结束训练保存弹窗：只为本机训练日志提供视图与默认值。纯搬家自 68。
 
   /**
    * 训练计时（2026-11-22）：第一次把某组标记完成时记下起点，「结束训练」时给出实际耗时的默认值。
@@ -10325,6 +10246,95 @@ function metricIcon(label) {
       if (target && typeof target.focus === 'function') { target.scrollIntoView({block: 'center'}); target.focus({preventScroll: true}); }
     });
   }
+/* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
+ * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
+
+
+  // ---------------------------------------------------------------------------------------------
+  // 训练日志：动作行 / 组次 / 草稿 / 保存弹窗 / 课后总结 / 训练概览 / 容量表 / 事件绑定
+  // 视图与它自己的交互放在一处；纯计算在 55-training-domain，计划与清单在 60，休息计时在 70。
+  // ---------------------------------------------------------------------------------------------
+
+  /** Common lifts per template, ordered the way most people train them. */
+  const EXERCISE_PRESETS = {
+    push: ['卧推', '器械卧推', '上斜哑铃卧推', '哑铃肩推', '侧平举', '绳索下压', '双杠臂屈伸'],
+    pull: ['引体向上', '杠铃划船', '高位下拉', '面拉', '哑铃弯举', '直臂下压'],
+    legs: ['深蹲', '硬拉', '腿举', '保加利亚分腿蹲', '罗马尼亚硬拉', '提踵', '卷腹', '平板支撑'],
+    other: ['农夫行走', '壶铃摇摆', '有氧 20 分钟', '拉伸 10 分钟']
+  };
+
+  /**
+    * 训练表单只活在 DOM 里，但趋势页等路径会重建它（renderTrends → renderTrainingLog）。
+    * 这里按日期留一份内存草稿：输入/勾组就记，重建时优先还原，保存或清空后丢弃。
+    */
+  const trainingDrafts = new Map();
+
+  /**
+   * 「今天不再按计划播种」的标记：以前只写在 DOM（form.dataset.seedMuted），刷新就丢，
+   * 清空训练后重新打开又会把计划动作播回来。现在按日存一份「当时那份清单的动作名」，
+   * 只有清单没变时才抑制播种——换了新清单（重排今天 / 采纳周计划）就照常播。
+   */
+  function seedMutedKey(date = activeDate) { return 'qingheng.seedMuted.' + date; }
+
+  function seedMutedFor(plan) {
+    try {
+      const raw = localStorage.getItem(seedMutedKey());
+      if (!raw) return false;
+      const saved = JSON.parse(raw);
+      const names = (Array.isArray(plan) ? plan : []).filter(item => item && item.name).map(item => String(item.name));
+      return Array.isArray(saved) && saved.length === names.length && saved.every((name, index) => name === names[index]);
+    } catch { return false; }
+  }
+
+  function markSeedMuted(plan) {
+    try {
+      const names = (Array.isArray(plan) ? plan : []).filter(item => item && item.name).map(item => String(item.name));
+      localStorage.setItem(seedMutedKey(), JSON.stringify(names));
+    } catch {}
+  }
+  /** 撤销清空时把「今天不按计划走」也撤回，让计划动作重新播种。 */
+  function clearSeedMuted(date = activeDate) {
+    try { localStorage.removeItem(seedMutedKey(date)); } catch {}
+  }
+
+  /** 卡面右上角的极轻状态：草稿暂存 / 已记录（2026-11-23）。 */
+  function setDraftState(text) {
+    const node = $('#training-draft-state');
+    if (node) node.textContent = text || '';
+  }
+
+  // 清空的 4 秒撤销：只暂存当天 habit 行（清空不动 aiPlan），撤销时整条写回。
+  let undoClearTimer = 0, undoClearRow = null, undoClearDate = '';
+  function hideTrainingUndo() {
+    const node = $('#training-undo');
+    if (node) node.hidden = true;
+    if (undoClearTimer) { clearTimeout(undoClearTimer); undoClearTimer = 0; }
+    undoClearRow = null;
+    undoClearDate = '';
+  }
+  function showTrainingUndo(row) {
+    const node = $('#training-undo');
+    if (!node) return;
+    undoClearRow = row || null;
+    undoClearDate = activeDate;
+    node.hidden = false;
+    if (undoClearTimer) clearTimeout(undoClearTimer);
+    // 4 秒后自动收起；期间不做别的事情的渲染不会打断它。
+    undoClearTimer = setTimeout(hideTrainingUndo, 4000);
+  }
+  async function undoClearTraining() {
+    const row = undoClearRow;
+    hideTrainingUndo();
+    if (!row) { notice('没有可恢复的训练记录。'); return; }
+    try {
+      await api('/api/habits', {...row, date: activeDate});
+      await loadState({quiet: true});
+      clearSeedMuted();
+      renderTrainingLog();
+      notice('已恢复清空前的训练记录。');
+    } catch (error) { notice(error.message, true); }
+  }
+
 
   /** Saves the log onto the day's habit row, preserving every other field it already carries. */
   async function saveTrainingLog() {
@@ -11410,7 +11420,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.84';
+  const APP_VERSION = '1.5.85';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}

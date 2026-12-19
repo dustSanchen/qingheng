@@ -5,7 +5,7 @@ Android 本地优先的健康记录 app：单 Activity + WebView，无服务端�
 
 ## 整体框架（2026-12-16 核对）
 
-- **前端**：`app/src/fragments/` 32 个编号片段拼成 `app/src/main/assets/app.js`（单 IIFE）；入口页 `assets/index.html`，样式 `assets/styles.css`，双皮肤 `paper/ledger`，模块走 `QH.define`。领域片段 `42-diet-domain` / `55-training-domain` 零 DOM；训练回答解析/存取契约在 `81-ai-training-contract`（`QH.define('aiTraining')`）；训练概览与容量周表在 `69-training-overview`（`QH.define('trainingOverview')`）；餐食历史/今日时间线/常吃的一餐渲染在 `46-diet-history`（`QH.define('dietHistory')`）；照片元数据/口语时间与视觉识读统一校验在 `06-head-photo-vision`（`QH.define('photoVision')`）。
+- **前端**：`app/src/fragments/` 34 个编号片段拼成 `app/src/main/assets/app.js`（单 IIFE）；入口页 `assets/index.html`，样式 `assets/styles.css`，双皮肤 `paper/ledger`，模块走 `QH.define`。领域片段 `42-diet-domain` / `55-training-domain` 零 DOM；训练回答解析/存取契约在 `81-ai-training-contract`（`QH.define('aiTraining')`）；训练概览与容量周表在 `69-training-overview`（`QH.define('trainingOverview')`）；餐食历史/今日时间线/常吃的一餐渲染在 `46-diet-history`（`QH.define('dietHistory')`）；照片元数据/口语时间与视觉识读统一校验在 `06-head-photo-vision`（`QH.define('photoVision')`）。
 - **原生 Java**：`MainActivity`（WebView 宿主/状态/API 路由/导出导入）+ `bridge/*`；`AlarmScheduler/AlarmReceiver/BootReceiver/PushService/PushNotify` 每日提醒；`ChatCompletion/DeepSeekWebSearch/OpenFoodFacts/WebSearch` 可选外部 AI；`SecretStore`（Keystore）；`SyncDatabase`（SQLite 镜像）；`HealthConnectSync`；`ai/Prompts`；`store/NutritionMath、RecordMath`；`AdviceText`、`PublicError`。
 - **数据与知识库**：`state.json` + SQLite 镜像保存记录；`assets/training-principles.js` 为本地训练知识库（v2026-12-19.1，18 来源、105 规则、6 模板、33 动作目录、`evidencePolicy` 仅内部使用，含 `jointStress`/`substitutes` 闭环图谱与 `mesocycleDefaults`）；`food-models.js/anchors.js/calc.js` 为本地营养估算/计算。
 - **构建与质量**：`build.ps1` 用仓库自带 JDK/Android build-tools 直接 `javac + d8 + aapt2 + apksigner`，无 Gradle/第三方运行时依赖；`tools/test-all.mjs` 跑架构体检 + 13 套件；`tools/verify-training-library.mjs` 校验知识库；`tools/dev-loop.ps1` 同步版本→构建→装机；`tools/publish-pages.ps1` 刷新展示页。`tools/README.md` 是现役工具权威清单；2026-12-16 P2 已把旧 `tools/one-off/` 整体归档到 `tools/archive/one-off/`（939 文件只读参考，不执行），共用 `tools/lib/patch.mjs` 移至 `tools/archive/lib/patch.mjs`；现役 `tools/` 顶层不再有 `one-off/` 或 `lib/`，新工具不得再回填历史补丁目录。
@@ -38,7 +38,7 @@ node tools/check-docs.mjs
 # 入口预算审计（同动作可点入口 ≤2、每页卡片 ≤8；只报告不修改，WARN 不阻断）
 node tools/entry-budget-audit.mjs
 
-# 全量测试（13 个套件 / 2,813 条断言，必须全绿；会先跑架构体检）
+# 全量测试（13 个套件 / 2,814 条断言，必须全绿；会先跑架构体检）
 node tools/test-all.mjs
 
 # 架构边境体检（分层编号 / 领域层零 DOM / window.QH 在无 DOM 环境可执行）

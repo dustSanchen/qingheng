@@ -779,15 +779,16 @@
   function computeMesocycleState(habits, refDate, acwrFlag) {
     const defaults = (typeof window !== 'undefined' && window.TRAINING_PRINCIPLES && window.TRAINING_PRINCIPLES.mesocycleDefaults) || {};
     const cycleWeeks = Number(defaults.cycleWeeks) || 5, overloadAt = 3, streakLimit = Number(defaults.tooMuchStreakForDeload) || 2;
+    const lookbackWeeks = Math.max(8, cycleWeeks * 2);
     const rows = (Array.isArray(habits) ? habits : []).filter(r => r && validDate(r.date) && (!refDate || r.date <= refDate) && (r.training || (Array.isArray(r.exercises) && r.exercises.length)));
     const weekSet = new Set();
     const refMs = validDate(refDate) ? new Date(refDate + 'T00:00:00').getTime() : 0;
     for (const row of rows) {
       const diff = refMs ? Math.floor((refMs - new Date(row.date + 'T00:00:00').getTime()) / 604800000) : 0;
-      if (diff >= 0 && diff < 8) weekSet.add(diff);
+      if (diff >= 0 && diff < lookbackWeeks) weekSet.add(diff);
     }
     let consecutiveWeeks = 0;
-    for (let w = 0; w < 8; w++) { if (weekSet.has(w)) consecutiveWeeks++; else if (w > 0) break; }
+    for (let w = 0; w < lookbackWeeks; w++) { if (weekSet.has(w)) consecutiveWeeks++; else if (w > 0) break; }
     const sorted = rows.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
     let tooMuchStreak = 0;
     for (const row of sorted) { if (row.effort === 'tooMuch') tooMuchStreak++; else if (row.effort) break; }

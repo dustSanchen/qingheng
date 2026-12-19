@@ -27,7 +27,7 @@ const read = path => fs.readFileSync(path, 'utf8');
 
 const html = read('app/src/main/assets/index.html');
 const app = read('app/src/main/assets/app.js');
-const rest = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + read('app/src/fragments/80-ai-chat.fragment.js') + read('app/src/fragments/25-today-hub.fragment.js') + read('app/src/fragments/31-body.fragment.js');
+const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + read('app/src/fragments/80-ai-chat.fragment.js') + read('app/src/fragments/25-today-hub.fragment.js') + read('app/src/fragments/31-body.fragment.js');
 // 2026-11-27：问答外围接线（快捷胶囊/分段/上下文预览）收口到 80-ai-chat 专属层。
 const aiChat = read('app/src/fragments/80-ai-chat.fragment.js');
 const head = read('app/src/fragments/00-head.fragment.js');
@@ -232,9 +232,9 @@ let fail = 0;
 const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
 
 const readSrc = path => fs.readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
-const rest = readSrc('app/src/fragments/68-training-log.fragment.js') + readSrc('app/src/fragments/70-rest.fragment.js') + readSrc('app/src/fragments/80-ai-chat.fragment.js');
+const rest = (readSrc('app/src/fragments/66-training-render.fragment.js') + readSrc('app/src/fragments/67-training-save-dialog.fragment.js') + readSrc('app/src/fragments/68-training-log.fragment.js')) + readSrc('app/src/fragments/70-rest.fragment.js') + readSrc('app/src/fragments/80-ai-chat.fragment.js');
 const training = readSrc('app/src/fragments/60-training-copy.fragment.js');
-const onboarding = readSrc('app/src/fragments/68-training-log.fragment.js') + readSrc('app/src/fragments/22-onboarding.fragment.js');
+const onboarding = (readSrc('app/src/fragments/66-training-render.fragment.js') + readSrc('app/src/fragments/67-training-save-dialog.fragment.js') + readSrc('app/src/fragments/68-training-log.fragment.js')) + readSrc('app/src/fragments/22-onboarding.fragment.js');
 // 2026-11-23 Phase 2：自重判定 / 可装重量 / 重量记忆 / 渐进全部收进 55-training-domain，
 // 直接整份喂进沙箱（这一层是零 DOM 的纯函数），不再按相邻函数切标记。
 const domain = readSrc(DOMAIN_FILE);
@@ -406,7 +406,7 @@ const read = path => fs.readFileSync(path, 'utf8');
 
 const app = read('app/src/main/assets/app.js');
 const training = read(DOMAIN_FILE) + read('app/src/fragments/60-training-copy.fragment.js');
-const rest = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + read('app/src/fragments/80-ai-chat.fragment.js');
+const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + read('app/src/fragments/80-ai-chat.fragment.js');
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
 
 // --- P0 部位单一来源 -----------------------------------------------------------------------------
@@ -1051,7 +1051,7 @@ const read = path => fs.readFileSync(path, 'utf8');
 const app = read('app/src/main/assets/app.js');
 const html = read('app/src/main/assets/index.html');
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
-const onboarding = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/22-onboarding.fragment.js');
+const onboarding = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/22-onboarding.fragment.js');
 const training = read(DOMAIN_FILE) + read('app/src/fragments/60-training-copy.fragment.js');
 
 // ① 自重能存
@@ -1066,7 +1066,7 @@ check('the draft is captured on input and on set toggles', onboarding.includes("
   onboarding.includes("event.target.closest('[data-set-done], [data-set-add], [data-exercise-remove]')"));
 check('a rebuild prefers the draft over saved rows', onboarding.includes('draft && draft.length ? draft :'));
 check('the draft is dropped after saving and after clearing', onboarding.includes('forgetTrainingDraft();') &&
-  read('app/src/fragments/68-training-log.fragment.js').includes('forgetTrainingDraft()'));
+  (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')).includes('forgetTrainingDraft()'));
 check('set rows restore their done state', onboarding.includes('set && set.done ? \' is-done\'') && onboarding.includes('done: set.done === true'));
 
 // ③ 计划说明
@@ -1711,8 +1711,8 @@ const read = path => fs.readFileSync(path, 'utf8');
 
 const app = read('app/src/main/assets/app.js');
 const html = read('app/src/main/assets/index.html');
-const onboarding = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/22-onboarding.fragment.js');
-const rest = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js');
+const onboarding = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/22-onboarding.fragment.js');
+const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js');
 
 // --- presets per body part ---------------------------------------------------------------------------
 check('presets are declared once', (app.match(/const EXERCISE_PRESETS/g) || []).length === 1);
@@ -1918,7 +1918,7 @@ const read = path => fs.readFileSync(path, 'utf8');
 
 const app = read('app/src/main/assets/app.js');
 const training = read(DOMAIN_FILE) + read('app/src/fragments/60-training-copy.fragment.js');
-const rest = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js');
+const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js');
 
 // ① 点日期不跳页 -------------------------------------------------------------------------------
 // 固定长度的窗口：用「到 const prefs」切片会撞上文件里更早出现的同名片段，切出空串。
@@ -1971,9 +1971,9 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const read = path => fs.readFileSync(path, 'utf8');
 
 const appJs = read('app/src/main/assets/app.js');
-const onboarding = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/22-onboarding.fragment.js');
+const onboarding = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/22-onboarding.fragment.js');
 const training = read(DOMAIN_FILE) + read('app/src/fragments/60-training-copy.fragment.js');
-const rest = read('app/src/fragments/68-training-log.fragment.js') + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + read('app/src/fragments/80-ai-chat.fragment.js');
+const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + read('app/src/fragments/80-ai-chat.fragment.js');
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
 
 // ① 杠铃总重回填：负重框是 [data-set="weight"]，没有 name 属性 --------------------------------------
@@ -2029,7 +2029,7 @@ const read = path => fs.readFileSync(path, 'utf8');
 const app = read('app/src/main/assets/app.js');
 const html = read('app/src/main/assets/index.html');
 const css = read('app/src/main/assets/styles.css');
-const log = read('app/src/fragments/68-training-log.fragment.js');
+const log = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js'));
 const domain = readDomain();
 
 // ① 模板自动匹配 ----------------------------------------------------------------------------
@@ -2123,7 +2123,9 @@ await __run("training-integrity", async () => {
 let fail = 0;
 const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
 const domain = fs.readFileSync('app/src/fragments/55-training-domain.fragment.js', 'utf8');
-const logSrc = fs.readFileSync('app/src/fragments/68-training-log.fragment.js', 'utf8');
+const logSrc = fs.readFileSync('app/src/fragments/66-training-render.fragment.js', 'utf8')
+  + fs.readFileSync('app/src/fragments/67-training-save-dialog.fragment.js', 'utf8')
+  + fs.readFileSync('app/src/fragments/68-training-log.fragment.js', 'utf8');
 const autoregSrc = fs.readFileSync('app/src/fragments/18-ui-training-autoreg.fragment.js', 'utf8');
 const number = v => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
 const stateObj = {habits: [{date: '2026-12-16', steps: 8000, exercises: [{id: 'e1', name: '杠铃卧推', sets: 3, reps: 5, weight: 80, fromPlan: true, planIndex: 2, weightApprox: true,

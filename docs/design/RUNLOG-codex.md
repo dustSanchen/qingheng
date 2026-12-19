@@ -2746,3 +2746,16 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - **审阅发现并修复 3（陈旧发布校验）**：`tests/verify-web-apk.mjs` 仍要求已按预览降噪契约移除的 `estimate-photo-time`，导致 `dev-loop` 打包校验失败；更新为要求 `estimate-date`+`estimate-meal-type` 且不存在 `estimate-photo-time`，使发布链路校验与 suite-visual-refresh 的现行契约一致。
 - 版本/文档：`tools/sync-version.mjs` 同步源码/build.ps1/suite-food 到 **1.5.84 / 584**；README 徽章/当前版本、AGENTS 测试数、tools/README 同步；README 补充训练计划关节避让/替代链与4–6周中周期自动减载的用户可感知说明；APK 徽章803 KB。全量 **13套件 / 2,813 PASS**；架构 54 checks / 2 warnings（仅99-boot例外+软水位清单）；审美棘轮 OK（存量WARN）；文档口径12项 PASS；verify-training-library PASS；verify-web-apk PACKAGED CHECK PASSED；git diff --check通过；真机 smoke installed 1.5.84 / js errors none。
 - 发布：最终生产构建 `dist/qingheng-1.5.84.apk` 822,493 B，SHA-256 `20F357DD92CC8987D9BC2139B47F9E4AC921573D8465504BC886F2136CAEC890`；`adb install -r` 到 3cba2bdc 成功，lastUpdateTime 2026-12-19 10:39:16，versionName 1.5.84 / versionCode 584（覆盖升级保留数据与 Keystore）。真机重启后今天页恢复历史体测63.7 kg/18.4%、本周训练1/4次、容量1,810kg，我的页 DeepSeek·已配置（含图片）；截图 build/final-1.5.84-today.png、build/final-1.5.84-profile.png。只本地提交，不推送/不发布Release。
+
+## 2026-12-19 1.5.85 / 585：承接 Antigravity 阶段2首项——拆分 68-training-log（纯搬家）
+
+- 用户要求把「逐动作实际 RIR 采集/传入」排进下一轮，并替 Antigravity 完成下一步任务。Antigravity 阶段2待办首项是拆分 68-training-log；本次完成该项，其余阶段2项（拆00-head、抽MarkdownExporter/DraftStore等）仍留待后续。
+- **前端拆分（不改行为，只搬函数声明）**：
+  - 新增 `app/src/fragments/66-training-render.fragment.js`（450行）：从原68行90–533整段搬出训练组渲染/有氧行/完成态刷新/预设/草稿/日志渲染/照上次练/读取训练表单/课后总结等渲染与表单读取辅助函数。
+  - 新增 `app/src/fragments/67-training-save-dialog.fragment.js`（95行）：从原68行535–623搬出按日训练计时 helper 与结束训练保存弹窗渲染/绑定。
+  - `68-training-log.fragment.js` 由 **1499 → 965 行**，低于1000行软水位；保留草稿/撤销/保存/清空/事件绑定/QH.training 对外契约/自调节/节次/体感/计划说明等。三段同属单 IIFE，函数声明可互调；66/67仅函数声明，无顶层立即执行副作用。
+  - 片段总数32→34，app.js 重新拼装（874,484字节，34 fragments）；README/AGENTS/工具说明同步34片段。
+- 测试适配：suite-training 与 suite-records 读取训练日志源码处统一拼接66+67+68（含 training-integrity 的 functionSource 输入）；suite-modular/visual-refresh 针对 QH 契约或仍在68的解析函数无需改。架构自动体检 **56 checks / 2 warnings**（仅99-boot例外与软水位清单；68已不在软水位清单）。
+- **复测额外发现并修复**：`computeMesocycleState` 的连续训练周回看固定只有8周，无法识别第二个5周周期（第10周）减载；上一轮新增的周10边界断言在本轮复跑中失败后，改为 `lookbackWeeks=Math.max(8,cycleWeeks*2)` 并同步weekSet收集与循环上界；现在第5/10周deload、第6周build边界均通过。
+- **下一轮任务（用户明确要求排入）**：逐动作实际 RIR 的 UI 采集与传入计划基线（当前手机只保存整体 effort，RIR-aware 双进阶只对历史行带 rir 生效，尚未进入日常记录闭环）。剩余阶段2：拆 `00-head.fragment.js`（放05-core-runtime之后、守TDZ）、从MainActivity抽 `MarkdownExporter` 与 `DraftStore`，随后更新测试/文档并验证。
+- 版本与发布：`sync-version` 对齐 **1.5.85 / 585**；README 徽章/当前版本与AGENTS测试数更新为2,814；aesthetic OK（存量WARN）；check-docs 12/12 PASS；verify-web-apk PASS；全量测试 **13套件 / 2,814 PASS**；`dev-loop` version sync/assemble/tests/build/install/smoke 六步全过（控制台中途显示断开但日志确认实际完成）。最终 `dist/qingheng-1.5.85.apk` 822,493 B，SHA-256 `6E0A9DADB65FEBC829844E37B39FF77A3D8FAFEA8D3E7A0CE931527BB56FFEE5`，3cba2bdc 覆盖安装成功 lastUpdateTime 2026-12-19 10:49:27，versionName 1.5.85/585；真机重启与切换正常，今天页63.7 kg/18.4%/本周1/4次1,810kg、我的页 DeepSeek已配置（含图片）保持；截图 build/release-1.5.85-today.png、build/release-1.5.85-profile.png。dist 旧1.5.84 APK已清，仅保留1.5.85；本地提交，未push/未发Release。
