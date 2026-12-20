@@ -135,12 +135,14 @@
     if (!form || form.dataset.bodyWired === '1') return;
     form.dataset.bodyWired = '1';
     installFieldClearControls(form);
-    // 身体数字按最宽值验：4 位以上（如 1450、500.0、16500）自动降一档字号，避免被固定宽度裁掉。
+    // 身体数字按最宽值验：5 位以上（如 500.0、16500）或带长单位（如 1450 kcal）自动降档，
+    // 给数字后面的计量单位留出位置，避免被紧凑三列裁掉。
     const fitMetricValue = input => {
       const card = input.closest('.metric-card');
       if (!card) return;
       const raw = String(input.value || '').replace(/^[+-]/, '');
-      card.classList.toggle('is-wide-value', raw.length >= 5);
+      const unit = card.querySelector('.metric-value small')?.textContent || '';
+      card.classList.toggle('is-wide-value', raw.length >= 5 || (raw.length >= 4 && unit.length >= 3));
     };
     form.addEventListener('input', event => {
       const input = event.target.closest?.('.metric-value input');

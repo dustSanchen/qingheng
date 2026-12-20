@@ -152,6 +152,10 @@ check('today habits render as value + slider rows, not jump buttons or ± steppe
 check('today slider updates the readout immediately and persists after input or change', app.includes('function installHabitSliders()') &&
   app.includes("box.addEventListener('input'") && app.includes("box.addEventListener('change'") &&
   app.includes("api('/api/habits'") && app.includes("slider.setAttribute('aria-valuetext'"));
+check('today slider success never reloads or rebuilds the page that owns the focused drag handle', app.includes('persisted.set(key, value);') &&
+  app.includes("// 成功只记住已落库基线，不重绘页面，滚动位置与滑块焦点原样保留。") &&
+  !app.includes("api('/api/habits', {...row, date: activeDate, [key]: value})\n        .then(() => loadState({quiet: true}))") &&
+  app.includes('if (slider) paint(slider, before ?? null);'));
 check('slider chrome is 44px tall with a token-coloured fill and no ± rules left', css.includes('.habit-slider{') &&
   css.includes('height:44px') && css.includes('var(--slider-fill)') && css.includes('.habit-slider::-webkit-slider-thumb') &&
   !css.includes('.habit-step{') && !css.includes('.habit-cell-steps{') && !css.includes('.habit-row-actions{'));

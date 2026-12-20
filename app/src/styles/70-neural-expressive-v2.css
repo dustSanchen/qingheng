@@ -174,31 +174,35 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .state-block-skeleton i:nth-child(3){width:56%}
 
 /* V10–V11 record islands + pointer targets */
-/* 身体数字可读性优先：单手手机两列（≥520px 再回到三列），给 4–6 位大数字与“清空”留足宽度； */
-/* 窄屏不再让标签逐字折行，数值也不会被三列卡片挤到裁切。 */
-#view-records .metric-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-/* 三个指标时第一项独占整行（体重 / 腰围做主读数），其余两项并排，避免最后一行空半格。 */
-@media (max-width:519px){#view-records .metric-cards>.metric-card:first-child:nth-last-child(odd){grid-column:span 2}}
-@media (min-width:520px){#view-records .metric-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
-[data-skin="paper"] #view-records .metric-cards{gap:8px;padding:0 0 8px;border-bottom:0}
-[data-skin="paper"] #view-records .metric-card{padding:12px;border:1px solid transparent;border-radius:var(--radius-field);background:var(--surface-soft);gap:3px}
+/* 身体指标紧凑三列：单位跟在大数字后面，标签独占一行；清空改为绝对定位的44px热区，不挤标签不撑高卡片。 */
+#view-records .metric-cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+[data-skin="paper"] #view-records .metric-cards{gap:6px;padding:0 0 6px;border-bottom:0}
+[data-skin="paper"] #view-records .metric-card{padding:8px 9px 9px;border:1px solid transparent;border-radius:var(--radius-field);background:var(--surface-soft);gap:0}
 [data-skin="paper"] #view-records .metric-card+.metric-card::before{display:none}
-[data-skin="paper"] #view-records .metric-card:first-child{padding-left:12px}
-#view-records .metric-card{border-radius:var(--radius-field);transition:border-color var(--dur-base),box-shadow var(--dur-base)}
+[data-skin="paper"] #view-records .metric-card:first-child{padding-left:9px}
+#view-records .metric-card{padding:6px 8px;border-radius:var(--radius-field);transition:border-color var(--dur-base),box-shadow var(--dur-base)}
 #view-records .metric-card:focus-within{border-color:color-mix(in srgb,var(--accent) 36%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 14%,transparent)}
 #view-records .metric-card.is-filled{box-shadow:none}
-#view-records .metric-card .metric-value input{width:100%;min-width:0;max-width:none;field-sizing:fixed;font-size:28px;letter-spacing:-.02em}
-#view-records .metric-card .metric-value{width:100%;min-width:0}
-/* 数字完整优先：5 位以上降一档；窄屏 370 以下统一给 4 位大数留足宽度，不再被输入框固定宽度裁切。 */
+#view-records .metric-card .metric-value{display:flex;align-items:baseline;gap:3px;width:100%;min-width:0;line-height:1}
+#view-records .metric-card .metric-value input{width:100%;min-width:0;max-width:none;flex:1 1 0%;field-sizing:fixed;font-size:28px;letter-spacing:-.02em;line-height:1.05}
+#view-records .metric-card .metric-value small{font-size:var(--text-xs);line-height:1;color:var(--muted);flex:0 0 auto;white-space:nowrap}
+/* 数字完整优先：5 位以上或带长单位降一档；窄屏 370 以下常规20px、宽值17px，让数字与单位都留在卡片内。 */
 #view-records .metric-card.is-wide-value .metric-value input{font-size:24px}
 @media (max-width:370px){
-  #view-records .metric-card .metric-value input{font-size:24px}
-  #view-records .metric-card.is-wide-value .metric-value input{font-size:20px}
+  #view-records .metric-card .metric-value input{font-size:20px}
+  #view-records .metric-card.is-wide-value .metric-value input{font-size:17px}
 }
-#view-records .metric-head{align-items:center;margin-bottom:2px}
+#view-records .metric-head{align-items:center;min-height:18px;margin-bottom:0}
 .metric-name{font-size:var(--text-sm);color:var(--ink-soft);font-weight:500}
 .metric-name small{font-size:var(--text-xs);color:var(--muted);font-weight:400;margin-left:3px}
 .metric-clear,.habit-clear{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 6px;margin:-8px -6px -8px 0;border-radius:var(--radius-chip);font-size:var(--text-xs)}
+#view-records .metric-card .metric-clear{position:absolute;top:-2px;right:-4px;width:auto;min-width:44px;min-height:44px;margin:0;padding:0 4px;font-size:11px;line-height:1;z-index:1}
+/* 320px 级窄屏：四字指标名旁放不下“清空”二字，收成 × 图标（热区仍 44px）；清空后显示「已清空」反馈。 */
+@media (max-width:370px){
+  #view-records .metric-card .metric-clear{right:-9px;font-size:0;padding:0}
+  #view-records .metric-card .metric-clear::before{content:"×";font-size:17px;line-height:1;color:var(--muted)}
+  #view-records .metric-card .metric-clear[data-cleared="1"]::before{content:"已清空";font-size:11px;color:var(--accent)}
+}
 .metric-clear:hover,.habit-clear:hover{color:var(--ink-soft)}
 [data-skin="paper"] #view-records .habit-row{margin:6px 0;padding:8px 12px;border:1px solid transparent;border-radius:var(--radius-field);background:var(--surface-soft)}
 [data-skin="paper"] #view-records .habit-row:focus-within{border-color:color-mix(in srgb,var(--accent) 36%,transparent)}

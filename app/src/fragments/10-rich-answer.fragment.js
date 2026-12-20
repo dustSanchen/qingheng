@@ -209,66 +209,6 @@
     if (text) { text.textContent = ''; text.innerHTML = empty('这一屏没能画出来', '点「重新加载」通常就好（记录已保存在本机）。错误：' + (error && error.message ? error.message : '未知错误'), 'error'); }
     if (bar) bar.hidden = false;
   }
-  /**
-   * 今天页小习惯：拖动滑动条就地改值（2026-12-20）。
-   * 数字只负责显示，不再是跳页按钮；拖动时先更新读数，松手/停顿 350ms 后落库，失败回滚到真实值。
-   */
-  function installHabitSliders() {
-    const box = $('#habit-summary');
-    if (!box || box.dataset.sliderWired === '1') return;
-    box.dataset.sliderWired = '1';
-    const pending = new Map();
-    const unitOf = key => key === 'sleep' ? '小时' : key === 'water' ? 'ml' : '步';
-    const digitsOf = key => key === 'sleep' ? 1 : 0;
-    const write = (key, value) => {
-      const existing = (state.habits || []).find(item => item && item.date === activeDate) || {};
-      existing[key] = value;
-      api('/api/habits', {...existing, date: activeDate, [key]: value})
-        .then(() => loadState({quiet: true}))
-        .catch(error => {
-          notice((error && error.message) || '这次没记上，请重试。', true);
-          loadState({quiet: true}).catch(() => {});
-        });
-    };
-    const paint = (slider, value) => {
-      const key = slider.dataset.habitSlider;
-      const cell = slider.closest('.habit-cell');
-      const valueNode = cell?.querySelector('.habit-cell-value');
-      if (valueNode) {
-        valueNode.classList.remove('is-empty');
-        valueNode.textContent = fmt(value, digitsOf(key));
-        const small = document.createElement('small');
-        small.textContent = unitOf(key);
-        valueNode.appendChild(small);
-      }
-      const max = Number(slider.max) || 1;
-      slider.style.setProperty('--slider-fill', `${Math.max(0, Math.min(100, value / max * 100)).toFixed(1)}%`);
-      slider.setAttribute('aria-valuetext', `${fmt(value, digitsOf(key))} ${unitOf(key)}`);
-    };
-    box.addEventListener('input', event => {
-      const slider = event.target.closest?.('[data-habit-slider]');
-      if (!slider) return;
-      const key = slider.dataset.habitSlider;
-      const next = Number(slider.value);
-      const row = (state.habits || []).find(item => item && item.date === activeDate);
-      if (row) row[key] = next;
-      paint(slider, next);
-      clearTimeout(pending.get(key));
-      pending.set(key, setTimeout(() => {
-        pending.delete(key);
-        write(key, next);
-      }, 350));
-    });
-    box.addEventListener('change', event => {
-      const slider = event.target.closest?.('[data-habit-slider]');
-      if (!slider) return;
-      const key = slider.dataset.habitSlider;
-      if (!pending.has(key)) return;
-      clearTimeout(pending.get(key));
-      pending.delete(key);
-      write(key, Number(slider.value));
-    });
-  }
   function render() {
     if (!state) return; // nothing to draw yet; loadState() calls render() again
     try { renderBody(); if (typeof renderTrainingOverview === "function") renderTrainingOverview(); } catch (error) { showRenderError(error); }

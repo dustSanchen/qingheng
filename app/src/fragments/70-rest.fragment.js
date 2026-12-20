@@ -13,7 +13,7 @@
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.92';
+  const APP_VERSION = '1.5.94';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -610,6 +610,96 @@ feedback(message,'数据已导入。'+report);
     sleep: {label: '睡眠', unit: '小时', min: 0, max: 24, step: 0.5, digits: 1, color: 'var(--tone-sleep)'}
   };
   const HABIT_KEYS = ['steps', 'water', 'sleep'];
+  /**
+   * 今天页小习惯：拖动滑动条就地改值（2026-12-20）。
+   * 数字只负责显示，不再是跳页按钮；拖动时只做局部乐观更新，松手/停顿 350ms 后落库。
+   * 落库成功不回读整页：loadState→render 会重建整个小习惯 DOM，正在拖的滑块被移除焦点，页面就跳回顶端。
+   */
+  function installHabitSliders() {
+    const box = $('#habit-summary');
+    if (!box || box.dataset.sliderWired === '1') return;
+    box.dataset.sliderWired = '1';
+    const pending = new Map();
+    const persisted = new Map();
+    const writeToken = new Map();
+    const KEYS = ['steps', 'water', 'sleep'];
+    const unitOf = key => key === 'sleep' ? '小时' : key === 'water' ? 'ml' : '步';
+    const digitsOf = key => key === 'sleep' ? 1 : 0;
+    const rowFor = () => {
+      if (!Array.isArray(state.habits)) state.habits = [];
+      let row = state.habits.find(item => item && item.date === activeDate);
+      if (!row) { row = {date: activeDate}; state.habits.push(row); }
+      return row;
+    };
+    const existingRow = (state.habits || []).find(item => item && item.date === activeDate);
+    for (const key of KEYS) persisted.set(key, existingRow ? number(existingRow[key]) : null);
+    const write = (key, value) => {
+      const row = rowFor();
+      row[key] = value;
+      const token = (writeToken.get(key) || 0) + 1;
+      writeToken.set(key, token);
+      api('/api/habits', {...row, date: activeDate, [key]: value})
+        .then(() => {
+          // 成功只记住已落库基线，不重绘页面，滚动位置与滑块焦点原样保留。
+          persisted.set(key, value);
+        })
+        .catch(error => {
+          if (writeToken.get(key) !== token) return;
+          const current = rowFor();
+          const before = persisted.get(key);
+          if (before === null || before === undefined) delete current[key];
+          else current[key] = before;
+          const slider = box.querySelector(`[data-habit-slider="${key}"]`);
+          if (slider) paint(slider, before ?? null);
+          notice((error && error.message) || '这次没记上，请重试。', true);
+        });
+    };
+    const paint = (slider, value) => {
+      const key = slider.dataset.habitSlider;
+      const cell = slider.closest('.habit-cell');
+      const valueNode = cell?.querySelector('.habit-cell-value');
+      const numeric = value === null || value === undefined ? null : Number(value);
+      if (valueNode) {
+        valueNode.classList.toggle('is-empty', numeric === null);
+        if (numeric === null) {
+          valueNode.textContent = '—';
+        } else {
+          valueNode.textContent = fmt(numeric, digitsOf(key));
+          const small = document.createElement('small');
+          small.textContent = unitOf(key);
+          valueNode.appendChild(small);
+        }
+      }
+      const max = Number(slider.max) || 1;
+      const knob = numeric === null ? 0 : Math.max(0, Math.min(max, numeric));
+      slider.value = String(knob);
+      slider.style.setProperty('--slider-fill', `${Math.max(0, Math.min(100, knob / max * 100)).toFixed(1)}%`);
+      if (numeric === null) slider.setAttribute('aria-valuetext', '未记录');
+      else slider.setAttribute('aria-valuetext', `${fmt(numeric, digitsOf(key))} ${unitOf(key)}`);
+    };
+    box.addEventListener('input', event => {
+      const slider = event.target.closest?.('[data-habit-slider]');
+      if (!slider) return;
+      const key = slider.dataset.habitSlider;
+      const next = Number(slider.value);
+      rowFor()[key] = next;
+      paint(slider, next);
+      clearTimeout(pending.get(key));
+      pending.set(key, setTimeout(() => {
+        pending.delete(key);
+        write(key, next);
+      }, 350));
+    });
+    box.addEventListener('change', event => {
+      const slider = event.target.closest?.('[data-habit-slider]');
+      if (!slider) return;
+      const key = slider.dataset.habitSlider;
+      if (!pending.has(key)) return;
+      clearTimeout(pending.get(key));
+      pending.delete(key);
+      write(key, Number(slider.value));
+    });
+  }
   /** Suggested questions: an empty box is the main reason people do not ask anything. */
 
   const runPushHistory = (useRange, button) => {

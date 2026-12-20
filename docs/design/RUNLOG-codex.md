@@ -2828,3 +2828,18 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - **测试与文档**：更新旧契约（suite-training/suite-today/suite-records/suite-infra），新增滑动写入、无跳转、无±、数字fit与两列布局断言；同步修复上一轮展示页重做后 README 仍引用已删除log/chat旧图、suite-infra仍要求≥8旧截图与「许可」字样的陈旧测试：README四图改为today/training/food/trends现有素材，site按当前「个人作品/使用边界/官方签名」验收。全量 **13套件/2,827 PASS**；aesthetic OK（九档字号/色值0越界等不变）；entry-budget9 PASS；架构62 checks/1 warning仅99-boot例外；check-docs13/13 PASS；verify-web-apk PASSED；dev-loop六步全过。
 - 真机验证（3cba2bdc只读截图，不改数据）：真实记录→身体已显示双列身体数据（体重独行，体脂/肌肉并排，上次63.7kg/18.4%/49kg提示完整）及日常习惯三段滑动卡；真机今天页小习惯显示步数9,500步、饮水1,500ml的滑条与读数，点击/滚动未触发跳页。记录历史63.7kg/18.4%及数据保持。
 - 发布：**1.5.92 / 592**；`dist/qingheng-1.5.92.apk` 826,589 B，SHA-256 `1F39114A08173667DC7524512C8B68AA1F543E4041AF0942B2868BEDEF606056`；覆盖安装成功 `lastUpdateTime=2026-12-20 17:09:14`，smoke installed1.5.92/js errors none。dist旧1.5.91已清只留1.5.92；本地提交，未push/未发Release。
+
+## 2026-12-20 1.5.93 / 593（中间构建，已被1.5.94取代）：小习惯滑动落库不再整页重绘
+
+- 用户反馈“滑动仍会回到页面最顶端”。根因：Today 滑块每次 input/change 最终调用 `write()`，成功后 `loadState({quiet:true})` → `render()` → `renderBody()` 用 innerHTML 重建 `#habit-summary`，正在拖动/刚松手的 range 元素被替换并丢焦点，页面回到顶端。
+- 修法（已保留在1.5.94）：`installHabitSliders` 不再在成功路径调用 loadState；拖动只做局部乐观更新（读数、`--slider-fill`、aria-valuetext、state.habits 行），`persisted`记录已落库基线、`writeToken`防竞态；请求成功只更新基线，不重绘、不滚动。失败且仍是当前请求时用基线回滚该行与DOM并notice，不整页重载。若无当天 habit 行则本地创建，确保同一会话连续拖多项保留值。
+- 合成浏览器真实触摸验证（CDP Input.dispatchTouchEvent 连续拖动跨过350ms防抖）：scrollY 始终591，拖动中读数 1,500→3,000→4,500→6,000→7,500，松手后+120/+500/+1000/+1800ms 均为7,500步、scrollY591、demo localStorage steps=7500。新增静态回归断言成功路径无loadState且保留局部回滚。中间构建1.5.93/593曾安装真机17:14:48（826,592B SHA256 A449B428…），未push，被下方1.5.94覆盖。
+
+## 2026-12-20 1.5.94 / 594：记录→身体指标更紧凑，计量单位紧跟数字
+
+- **单位跟到数字后**：index.html 六个身体指标（体重kg、体脂率%、肌肉量kg、腰围cm、内脏脂肪级、基础代谢kcal）把 `<small>单位</small>` 从 `.metric-name` 标签内移到 `.metric-value` 的 input 之后；标签独占一行，数值与单位同一基线，不再在标题下另起一行占高。JS 的 fitMetricValue 同步读取 `.metric-value small` 单位长度。
+- **紧凑三列**：手机端由两列大卡（首项整行）改回三列小卡，指标卡基础 gap6px；纸感卡 padding 8px 9px 9px、gap0，名称13px/500、数值行 line-height1.05、提示保持紧凑。390px下常用/更多各一组：六张卡均约101px高，整块从多行大卡缩为两行紧凑网格。清空按钮绝对定位在卡片右上（隐形44×44热区，不占标签宽度）；≤370px 窄屏文字缩成 × 图标（清空后显示「已清空」），四字标签不再被挤压重叠。
+- **数字与单位同时完整**：value行 flex，input `flex:1 1 0%;min-width:0;max-width:none;field-sizing:fixed;width:100%`，单位 `flex:0 0 auto;white-space:nowrap`。fitMetricValue 规则升级为“原始去符号长度≥5 或（长度≥4且单位长度≥3）”加 `.is-wide-value`：390下普通28px、宽值/带kcal的1450为24px；≤370px 常规20px、宽值17px（仍全部是既有九档字号）。390/320实测所有输入 `scrollWidth=clientWidth`：weight500.0、bodyFat22.4、muscle42.8、waist72.5、visceral10.5、bmr1450 及其后kg/%/cm/级/kcal全部可见，无单位换行或数字裁切。
+- **片段预算**：滑动条安装逻辑 `installHabitSliders` 从10-rich-answer移至70-rest（纯函数声明，同IIFE），10由1012→922行、70由825→909行，全部片段回到1000行以下；架构恢复62 checks / 仅1个有意warning（99-boot）。全量 **13套件 / 2,829 PASS**；aesthetic OK（九档字号不变）；entry9 PASS；check-docs13/13 PASS；verify-web-apk PASSED；dev-loop全过。
+- 真机（3cba2bdc只读确认，不改记录）：记录→身体显示紧凑三列卡片，单位为数字/占位符后紧跟kg/%；上次63.7kg/18.4%/49kg提示正常，历史数据保持。合成截图 build/compact-shots/body-390.jpg 与 body-320.jpg。
+- 发布：**1.5.94 / 594**；`dist/qingheng-1.5.94.apk` 826,589 B，SHA-256 `70BD0E566520B335BC4C6C9C697A2C68412D818EB26A630FD4E8DF2912B44C59`；真机覆盖安装成功 `lastUpdateTime=2026-12-20 17:21:22`，smoke installed1.5.94/js errors none。dist旧1.5.92/1.5.93已清只留1.5.94；本地提交，未push/未发Release。
