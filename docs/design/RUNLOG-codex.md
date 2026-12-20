@@ -2843,3 +2843,11 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - **片段预算**：滑动条安装逻辑 `installHabitSliders` 从10-rich-answer移至70-rest（纯函数声明，同IIFE），10由1012→922行、70由825→909行，全部片段回到1000行以下；架构恢复62 checks / 仅1个有意warning（99-boot）。全量 **13套件 / 2,829 PASS**；aesthetic OK（九档字号不变）；entry9 PASS；check-docs13/13 PASS；verify-web-apk PASSED；dev-loop全过。
 - 真机（3cba2bdc只读确认，不改记录）：记录→身体显示紧凑三列卡片，单位为数字/占位符后紧跟kg/%；上次63.7kg/18.4%/49kg提示正常，历史数据保持。合成截图 build/compact-shots/body-390.jpg 与 body-320.jpg。
 - 发布：**1.5.94 / 594**；`dist/qingheng-1.5.94.apk` 826,589 B，SHA-256 `70BD0E566520B335BC4C6C9C697A2C68412D818EB26A630FD4E8DF2912B44C59`；真机覆盖安装成功 `lastUpdateTime=2026-12-20 17:21:22`，smoke installed1.5.94/js errors none。dist旧1.5.92/1.5.93已清只留1.5.94；本地提交，未push/未发Release。
+
+## 2026-12-20 1.5.95 / 595：全量运行体检，修复夜间主题关键数字不可读
+
+- **审计范围与结果**：安装版1.5.94真机 `adb logcat -b crash` 空、主日志无FATAL EXCEPTION/ANR/Java异常；headless合成完整数据遍历今天/记录/问答/趋势/我的五个主视图及记录饮食/训练/身体三面板，`Runtime.exceptionThrown`/console error/渲染错误条均为0；实际执行记录→身体测量表单保存（58.2kg/22.3%）与日常习惯表单保存（8500步/1450ml/6.9h），均反馈「已保存。」且 `/api/state` 回读一致、Today同步显示，无数据丢失或保存失败。1.5.93真实触摸滑动测试说明滑块落库路径不再回顶。
+- **发现的严重可读性缺陷（仅夜间主题）**：切换 `qingheng.skin='night'` 后今天页 `.today-peek` 的 `.peek-value`（本周训练「3 / 4 次」、身体「58.2 kg」）计算颜色为 `rgb(0,0,0)`，父级暗底近黑，两枚核心指标几乎完全看不见。根因：`.peek-value` 位于原生 `<button class="peek-card">` 内，未声明color；全局只设 `button{font:inherit}` 不继承color，UA ButtonText黑色在paper可行、暗色失效。
+- **修复**：60-visual-closure-v1.css 给 `.peek-card` 加 `color:inherit`，`.peek-value` 明确 `color:var(--ink)`，跟随paper/ledger/night语义token。suite-today新增静态回归断言。修复后night计算色 `rgb(233,236,239)`（--ink #e9ecef），截图 build/audit-shots/night-fixed.jpg 两指标清晰可读；自动遍历night五主视图所有可见文本算色/实际背景，对比度<3的条目为0（修复前 today 命中两处）。纸感/账本/正文其它规则未改。
+- 验证：全量 **13套件 / 2,830 PASS**；架构62 checks / 仅1有意warning；aesthetic OK（九档字号/色值棘轮不变）；entry-budget9 PASS；check-docs13/13 PASS；verify-web-apk PASSED；dev-loop全过。
+- 发布：**1.5.95 / 595**；`dist/qingheng-1.5.95.apk` 826,589 B，SHA-256 `603663375592C8E6BBF19B29701170D5600BCDD84E639AC365E06CB40AABC212`；真机3cba2bdc覆盖安装 `lastUpdateTime=2026-12-20 17:27:52`，smoke installed1.5.95/js errors none，历史记录与Key保持。dist旧1.5.94已清只留1.5.95；本地提交，未push/未发Release。

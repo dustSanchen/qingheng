@@ -397,6 +397,8 @@ const css = fs.readFileSync('app/src/main/assets/styles.css', 'utf8');
 
 check('paper skin has ruled grain and a margin rule', css.includes('[data-skin="paper"] #view-today{position:relative;background-image:repeating-linear-gradient') && css.includes('[data-skin="paper"] #view-today::before'));
 check('the today header has a paper divider', css.includes('.page-heading--today{border-bottom:1px solid var(--line)'));
+check('today peek values inherit the active theme instead of UA button black', css.includes('.peek-card{display:flex;flex-direction:column;gap:1px;min-width:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;') &&
+  css.includes('.peek-value{font-size:20px;font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;color:var(--ink)}'));
 check('today energy is one paper hero card', css.includes('#view-today .energy-card{background:var(--surface);border:1px solid var(--line);border-radius:20px'));
 check('ledger keeps its square ledger frame', css.includes('[data-skin="ledger"] #view-today .energy-card{border-radius:0'));
 check('the action line is a single 48px row', css.includes('.today-action{display:flex;align-items:center;gap:8px;min-height:48px'));
