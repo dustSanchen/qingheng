@@ -58,9 +58,10 @@ check('the native side narrows the prompt for training', main.includes('"trainin
 // 2026-11-22 四模块清单之四：两张刻度卡 → 三张（加睡眠），高频值收进各自卡底两枚胶囊。
 check('each habit metric owns a meter card', ['steps', 'water', 'sleep'].every(key => html.includes(`data-habit="${key}"`)));
 check('quick presets are two per metric and water means "add this much"', rest.includes('HABIT_QUICK_FALLBACK = {steps: [6000, 10000], water: [250, 500]}'));
-check('every habit row is single-line with steppers and two chips', !html.includes('habit-meter-track') && !html.includes('role="slider"') &&
-  html.includes('class="habit-row"') && html.includes('data-habit-step') && html.includes('data-habit-chips') &&
-  rest.includes('HABIT_DIAL'));
+check('every habit row keeps its quick chips and uses a range slider instead of ± icons', !html.includes('habit-meter-track') && !html.includes('role="slider"') &&
+  html.includes('class="habit-row"') && ['steps', 'water', 'sleep'].every(key => html.includes(`data-habit-slider="${key}"`)) &&
+  !html.includes('data-habit-step') && !html.includes('habit-row-actions') && html.includes('data-habit-chips') &&
+  rest.includes('HABIT_DIAL') && rest.includes("slider?.addEventListener('input'"));
 check('a copy-yesterday shortcut exists', rest.includes('data-habit-copy') && rest.includes("shiftDay(localDate(), -1)"));
 check('copying fills only recorded values', rest.includes('if (number(rowData[key]) === null) continue;'));
 
@@ -132,6 +133,7 @@ const html = read('app/src/main/assets/index.html');
 const prompts = read('app/src/main/java/cn/qingheng/health/ai/Prompts.java');
 const alarm = read('app/src/main/java/cn/qingheng/health/AlarmReceiver.java');
 const targets = read('app/src/fragments/92-targets.fragment.js');
+const css = read('app/src/styles/70-neural-expressive-v2.css') + read('app/src/styles/60-visual-closure-v1.css');
 
 // --- the habit jump opens the collapsed group --------------------------------------------------------
 check('a reveal helper exists', app.includes('function revealField(id, options = {})'));
@@ -144,7 +146,15 @@ for (const name of ['icon-glyph-training.svg', 'icon-habit-steps.svg', 'icon-hab
   check(`icon exists: ${name}`, fs.existsSync(`app/src/main/assets/${name}`));
 }
 check('the tiles render images, not characters', app.includes("icon-habit-steps.svg") && !app.includes("['♧',"));
-check('today habits render as a value grid', app.includes('class="habit-cell"') && app.includes('data-habit-jump') && html.includes('class="habit-grid"'));
+check('today habits render as value + slider rows, not jump buttons or ± steppers', app.includes('class="habit-cell"') &&
+  app.includes('data-habit-slider="${cell.key}"') && app.includes('type="range" class="habit-slider"') &&
+  !app.includes('data-habit-jump') && !app.includes('data-habit-bump') && !app.includes('installHabitBumps') && html.includes('class="habit-grid"'));
+check('today slider updates the readout immediately and persists after input or change', app.includes('function installHabitSliders()') &&
+  app.includes("box.addEventListener('input'") && app.includes("box.addEventListener('change'") &&
+  app.includes("api('/api/habits'") && app.includes("slider.setAttribute('aria-valuetext'"));
+check('slider chrome is 44px tall with a token-coloured fill and no ± rules left', css.includes('.habit-slider{') &&
+  css.includes('height:44px') && css.includes('var(--slider-fill)') && css.includes('.habit-slider::-webkit-slider-thumb') &&
+  !css.includes('.habit-step{') && !css.includes('.habit-cell-steps{') && !css.includes('.habit-row-actions{'));
 check('today metric icons come from the inline lucide table', app.includes('function metricIcon') && app.includes('const glyphs = {') && app.includes('Lucide') && app.includes('metric-glyph'));
 
 // --- push carries one training line ---------------------------------------------------------------------

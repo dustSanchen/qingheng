@@ -209,15 +209,20 @@
     if (text) { text.textContent = ''; text.innerHTML = empty('这一屏没能画出来', '点「重新加载」通常就好（记录已保存在本机）。错误：' + (error && error.message ? error.message : '未知错误'), 'error'); }
     if (bar) bar.hidden = false;
   }
-  /** 今天页习惯行的就地步进（2026-11-24）：先改本地数字，350ms 合并连点后再落库；失败提示并刷新回真实值。 */
-  function installHabitBumps(stepOf) {
+  /**
+   * 今天页小习惯：拖动滑动条就地改值（2026-12-20）。
+   * 数字只负责显示，不再是跳页按钮；拖动时先更新读数，松手/停顿 350ms 后落库，失败回滚到真实值。
+   */
+  function installHabitSliders() {
     const box = $('#habit-summary');
-    if (!box || box.dataset.bumpWired === '1') return;
-    box.dataset.bumpWired = '1';
+    if (!box || box.dataset.sliderWired === '1') return;
+    box.dataset.sliderWired = '1';
     const pending = new Map();
     const unitOf = key => key === 'sleep' ? '小时' : key === 'water' ? 'ml' : '步';
+    const digitsOf = key => key === 'sleep' ? 1 : 0;
     const write = (key, value) => {
       const existing = (state.habits || []).find(item => item && item.date === activeDate) || {};
+      existing[key] = value;
       api('/api/habits', {...existing, date: activeDate, [key]: value})
         .then(() => loadState({quiet: true}))
         .catch(error => {
@@ -225,28 +230,43 @@
           loadState({quiet: true}).catch(() => {});
         });
     };
-    box.addEventListener('click', event => {
-      const bump = event.target.closest?.('[data-habit-bump]');
-      if (!bump) return;
-      event.preventDefault();
-      const key = bump.dataset.habitBump;
-      const step = Number(stepOf[key]) || 0;
-      const dir = Number(bump.dataset.dir) || 1;
-      const row = state.habits.find(item => item && item.date === activeDate) || {};
-      const next = Math.max(0, (number(row[key]) ?? 0) + dir * step);
-      row[key] = next;
-      const valueNode = bump.closest('.habit-cell')?.querySelector('.habit-cell-value');
+    const paint = (slider, value) => {
+      const key = slider.dataset.habitSlider;
+      const cell = slider.closest('.habit-cell');
+      const valueNode = cell?.querySelector('.habit-cell-value');
       if (valueNode) {
         valueNode.classList.remove('is-empty');
-        valueNode.textContent = key === 'sleep' ? fmt(next, 1) : fmt(next, 0);
-        if (key !== 'sleep') {
-          const small = document.createElement('small');
-          small.textContent = unitOf(key);
-          valueNode.appendChild(small);
-        }
+        valueNode.textContent = fmt(value, digitsOf(key));
+        const small = document.createElement('small');
+        small.textContent = unitOf(key);
+        valueNode.appendChild(small);
       }
+      const max = Number(slider.max) || 1;
+      slider.style.setProperty('--slider-fill', `${Math.max(0, Math.min(100, value / max * 100)).toFixed(1)}%`);
+      slider.setAttribute('aria-valuetext', `${fmt(value, digitsOf(key))} ${unitOf(key)}`);
+    };
+    box.addEventListener('input', event => {
+      const slider = event.target.closest?.('[data-habit-slider]');
+      if (!slider) return;
+      const key = slider.dataset.habitSlider;
+      const next = Number(slider.value);
+      const row = (state.habits || []).find(item => item && item.date === activeDate);
+      if (row) row[key] = next;
+      paint(slider, next);
       clearTimeout(pending.get(key));
-      pending.set(key, setTimeout(() => write(key, next), 350));
+      pending.set(key, setTimeout(() => {
+        pending.delete(key);
+        write(key, next);
+      }, 350));
+    });
+    box.addEventListener('change', event => {
+      const slider = event.target.closest?.('[data-habit-slider]');
+      if (!slider) return;
+      const key = slider.dataset.habitSlider;
+      if (!pending.has(key)) return;
+      clearTimeout(pending.get(key));
+      pending.delete(key);
+      write(key, Number(slider.value));
     });
   }
   function render() {
@@ -462,25 +482,29 @@
     // 训练情况由动作决定（2026-11-18）：不再读手填标记，只报「记了什么」。
     const training = trainedOn(activeDate) ? '已训练' : '未记录';
     // SVG icons instead of ↗ ♧ ☾ ◇: those characters rendered differently on every ROM.
-    // 2026-11-24：格子改成纯文字行 + 步进器（用户要求「simple text rows with stepper controls」）：
-    // 点名称仍跳记录页编辑；−/＋ 就地加减并落库（350ms 合并连点）。
-    const HABIT_STEP = {steps: 500, water: 250, sleep: 0.5};
+    // 2026-12-20：小习惯改成「读数 + 滑动条」。数字只读、不再点一下就跳页；± 图标退场。
+    // 滑动范围覆盖日常高频区间，精确大值仍可到「编辑习惯 →」里直接输入。
+    const HABIT_SLIDE = {steps: {max: 30000, step: 500, digits: 0}, water: {max: 6000, step: 250, digits: 0}, sleep: {max: 24, step: 0.1, digits: 1}};
     const habitCells = [
-      {key: 'steps', label: '步数', icon: 'icon-habit-steps.svg', value: number(habit.steps) === null ? '—' : fmt(habit.steps, 0), unit: '步', focus: 'habit-steps'},
-      {key: 'water', label: '饮水', icon: 'icon-water.svg', value: number(habit.water) === null ? '—' : fmt(habit.water, 0), unit: 'ml', focus: 'habit-steps'},
-      {key: 'sleep', label: '睡眠', icon: 'icon-habit-sleep.svg', value: number(habit.sleep) === null ? '—' : fmt(habit.sleep, 1), unit: '小时', focus: 'habit-sleep'}
+      {key: 'steps', label: '步数', icon: 'icon-habit-steps.svg', unit: '步', color: 'var(--accent)'},
+      {key: 'water', label: '饮水', icon: 'icon-water.svg', unit: 'ml', color: 'var(--tone-water)'},
+      {key: 'sleep', label: '睡眠', icon: 'icon-habit-sleep.svg', unit: '小时', color: 'var(--tone-sleep)'}
     ].filter(cell => (typeof todayMetrics === 'function' ? todayMetrics() : ['steps', 'water', 'sleep']).includes(cell.key));
-    $('#habit-summary').innerHTML = habitCells.map(cell =>
-      `<div class="habit-cell" data-habit-key="${cell.key}">`
-      + `<button type="button" class="habit-cell-main" data-habit-jump data-focus="${cell.focus}" aria-label="${cell.label}：${cell.value === '—' ? '未记录' : cell.value + cell.unit}，点开编辑">`
-      + `<span class="habit-cell-label">${cell.label}</span>`
-      + `<span class="habit-cell-value${cell.value === '—' ? ' is-empty' : ''}">${cell.value === '—' ? '—' : `${cell.value}<small>${cell.unit}</small>`}</span></button>`
-      + `<span class="habit-cell-steps">`
-      + `<button type="button" class="habit-step" data-habit-bump="${cell.key}" data-dir="-1" aria-label="${cell.label}减 ${HABIT_STEP[cell.key]}">−</button>`
-      + `<button type="button" class="habit-step" data-habit-bump="${cell.key}" data-dir="1" aria-label="${cell.label}加 ${HABIT_STEP[cell.key]}">＋</button>`
-      + `</span></div>`
-    ).join('');
-    installHabitBumps(HABIT_STEP);
+    $('#habit-summary').innerHTML = habitCells.map(cell => {
+      const raw = number(habit[cell.key]);
+      const slide = HABIT_SLIDE[cell.key];
+      const knob = raw === null ? 0 : Math.max(0, Math.min(slide.max, raw));
+      const fill = Math.max(0, Math.min(100, knob / slide.max * 100));
+      const shown = raw === null ? '—' : fmt(raw, slide.digits);
+      const valueText = raw === null ? '未记录' : `${fmt(raw, slide.digits)} ${cell.unit}`;
+      return `<div class="habit-cell" data-habit-key="${cell.key}" style="--meter-color:${cell.color}">`
+        + `<div class="habit-cell-main">`
+        + `<span class="habit-cell-label">${cell.label}</span>`
+        + `<span class="habit-cell-value${raw === null ? ' is-empty' : ''}">${raw === null ? '—' : `${shown}<small>${cell.unit}</small>`}</span></div>`
+        + `<input type="range" class="habit-slider" data-habit-slider="${cell.key}" min="0" max="${slide.max}" step="${slide.step}" value="${knob}" style="--slider-fill:${fill.toFixed(1)}%" aria-label="${cell.label}滑动调节" aria-valuetext="${valueText}">`
+        + `</div>`;
+    }).join('');
+    installHabitSliders();
     const recordMeals=[...state.meals].sort((a,b) => String(b.date).localeCompare(String(a.date)));
     renderTodayTimeline($('#today-meals'), meals);
     renderRecordMeals(favoriteOnlyMeals ? recordMeals.filter(row => row.favorite === true) : recordMeals, favoriteOnlyMeals);

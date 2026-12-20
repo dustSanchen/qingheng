@@ -397,6 +397,18 @@ const appNow = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 check('explicit clear buttons exist on every metric card', ['weight','bodyFat','muscle','waist','visceralFat','bmr'].every(k => html.includes('data-clear-field="' + k + '"') && html.includes('aria-label="清空' + ({weight:'体重',bodyFat:'体脂率',muscle:'肌肉量',waist:'腰围',visceralFat:'内脏脂肪',bmr:'基础代谢'}[k]) + '"')));
 check('explicit clear buttons exist on every habit row', ['steps','water','sleep'].every(k => html.includes('data-clear-field="' + k + '"') && html.includes('aria-label="清空' + ({steps:'步数',water:'饮水',sleep:'睡眠'}[k]) + '"')));
 check('metric cards are no longer labels wrapping buttons', html.includes('<div class="metric-card"><div class="metric-head"><label class="metric-name" for="measurement-weight">'));
+const metricCss = fs.readFileSync('app/src/styles/70-neural-expressive-v2.css', 'utf8');
+const closureCss = fs.readFileSync('app/src/styles/60-visual-closure-v1.css', 'utf8');
+check('body metric inputs take the full card width instead of a content-shrunk box', metricCss.includes('#view-records .metric-card .metric-value input{width:100%;min-width:0;max-width:none;field-sizing:fixed;') &&
+  metricCss.includes('#view-records .metric-card.is-wide-value .metric-value input{font-size:24px}') &&
+  metricCss.includes('@media (max-width:370px)') && metricCss.includes('#view-records .metric-card.is-wide-value .metric-value input{font-size:20px}'));
+check('body metric cards use two columns on phones with the odd primary metric spanning the row', metricCss.includes('#view-records .metric-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}') &&
+  metricCss.includes('#view-records .metric-cards>.metric-card:first-child:nth-last-child(odd){grid-column:span 2}') &&
+  metricCss.includes('@media (min-width:520px){#view-records .metric-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}'));
+check('long body values get a fit class on input and after scale-photo autofill', body.includes('const fitMetricValue = input =>') && body.includes("raw.length >= 5") &&
+  body.includes("card.classList.toggle('is-wide-value'") && body.includes("form.addEventListener('input', event =>") && body.includes('fitMetricValue(form.elements[metric.key])'));
+check('records habit numbers reserve more width before the slider row', closureCss.includes('#view-records .habit-row input.habit-value{width:var(--habit-width,0.9em);min-width:0.9em;max-width:7.2em') &&
+  metricCss.includes('.habit-row>.habit-slider{grid-column:1/-1;grid-row:2}'));
 check('the clear button only shows for a filled or just-cleared field', body.includes('button.hidden = !(has || cleared)'));
 check('clicking clear empties the field and marks it cleared', body.includes("field.value = '';") && body.includes("button.dataset.cleared = '1';") && body.includes("new Event('input', {bubbles: true})"));
 check('both record forms install the clear controls', (body.match(/installFieldClearControls\(form\);/g) || []).length >= 2);

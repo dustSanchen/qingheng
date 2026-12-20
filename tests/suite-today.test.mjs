@@ -401,7 +401,8 @@ check('today energy is one paper hero card', css.includes('#view-today .energy-c
 check('ledger keeps its square ledger frame', css.includes('[data-skin="ledger"] #view-today .energy-card{border-radius:0'));
 check('the action line is a single 48px row', css.includes('.today-action{display:flex;align-items:center;gap:8px;min-height:48px'));
 check('no second action surface is left', !html.includes('id="slot-note"') && !html.includes('id="slot-hint"'));
-check('the sleep entry is the habit tile itself', app.includes("focus: 'habit-sleep'") && app.includes('data-habit-jump') && app.includes('data-focus="${cell.focus}"'));
+check('the sleep entry is an inline slider tile that never navigates on a number tap', app.includes("color: 'var(--tone-sleep)'") &&
+  app.includes('data-habit-slider="${cell.key}"') && !app.includes('data-habit-jump') && !app.includes('data-habit-bump'));
 check('the reason moved into the sheet', !html.includes('id="slot-reason"') && app.includes('function openDayBrief()'));
 check('an empty day still shows a calm line', app.includes('今天没有要补的缺口，按计划走就好'));
 
@@ -443,8 +444,8 @@ check('tapping the strip advances the sheet carousel', app.includes("strip.addEv
 check('energy settle animation is one-shot and state-specific', app.includes("energyRing.classList.add('is-settling')") && css.includes('@keyframes ringSettle') && css.includes('.energy-ring.is-settling{animation:ringSettle .8s'));
 check('it swaps with a short fade', css.includes('.today-action-text.is-swap{animation:stripSwap 180ms'));
 check('reduced motion turns it off', css.includes('.today-action-text.is-swap{animation:none}'));
-check('press feedback stays at scale .98 on the chips', css.includes('#view-today .habit-cell:active,#view-today .quick-chip:active{transform:scale(.98)') ||
-  css.includes('#today-quick-actions .quick-chip:active{transform:scale(.98)}'));
+check('press feedback stays at scale .98 on the chips, not on slider rows', css.includes('#view-today .quick-chip:active{transform:scale(.98)}') &&
+  !css.includes('#view-today .habit-cell:active'));
 
 // --- 胶囊与 sheet -------------------------------------------------------------------------
 // 2026-11-24：三入口从「一条整框分段」拆成三枚独立扁胶囊（无外框、无内部竖分隔线）。

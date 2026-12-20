@@ -290,8 +290,9 @@ const readme = read('README.md');
 const site = read('site/index.html');
 const apkVersion = (read('app/src/fragments/70-rest.fragment.js').match(/APP_VERSION = '([0-9.]+)'/) || [])[1];
 check('the readme keeps the release facts without publishing signing/anti-tamper details', readme.includes('LICENSE') && readme.includes('site/shots/today.jpg') && readme.includes('version-' + apkVersion) && readme.includes('整体框架') && !readme.includes('b23aba9a2955e620dad5453c15a879ffab3ca4ad90a3e5b1b63beb5f55fab1ac') && !readme.includes('apksigner verify') && !readme.includes('核对签名'));
-check('the readme screenshots are on disk', fs.readdirSync('site/shots').filter(name => name.endsWith('.jpg')).length >= 8);
-check('the showcase page also drops the source link', site.includes('个人作品') && site.includes('许可') && !site.includes('>打开仓库<'));
+const showcaseShots = fs.readdirSync('site/shots').filter(name => name.endsWith('.jpg'));
+check('the readme screenshots are on disk', showcaseShots.length >= 5 && ['today', 'training', 'food', 'trends'].every(name => showcaseShots.includes(name + '.jpg')));
+check('the showcase page also drops the source link', site.includes('个人作品') && site.includes('使用边界') && site.includes('官方签名') && !site.includes('>打开仓库<'));
 const publisher = read('tools/publish-pages.ps1');
 check('the pages publisher only touches gh-pages', publisher.includes('gh-pages') && publisher.includes('site\\index.html') && !publisher.includes('README.md=README.md'));
 

@@ -135,6 +135,18 @@
     if (!form || form.dataset.bodyWired === '1') return;
     form.dataset.bodyWired = '1';
     installFieldClearControls(form);
+    // 身体数字按最宽值验：4 位以上（如 1450、500.0、16500）自动降一档字号，避免被固定宽度裁掉。
+    const fitMetricValue = input => {
+      const card = input.closest('.metric-card');
+      if (!card) return;
+      const raw = String(input.value || '').replace(/^[+-]/, '');
+      card.classList.toggle('is-wide-value', raw.length >= 5);
+    };
+    form.addEventListener('input', event => {
+      const input = event.target.closest?.('.metric-value input');
+      if (input) fitMetricValue(input);
+    });
+    for (const input of form.querySelectorAll('.metric-value input')) fitMetricValue(input);
     paintBodyDataHints();
     form.elements.date.addEventListener('change', paintBodyDataHints);
     // 启动时 state 还没到，门一开再补一次：否则「上次 74」与折叠态摘要都不会出现。
@@ -179,6 +191,7 @@
           const value = number(vision.fields[metric.key]);
           if (value === null) continue;
           form.elements[metric.key].value = value;
+          fitMetricValue(form.elements[metric.key]);
           filled.push(`${metric.label} ${fmt(value, metric.digits)} ${metric.unit}`);
           const card = form.elements[metric.key].closest('.metric-card');
           if (card) {
@@ -248,7 +261,8 @@
       const field = form.elements[key];
       if (!meter || !field) continue;
       const spec = HABIT_DIAL[key];
-      meters[key] = {meter, field, spec};
+      const slider = $(`[data-habit-slider="${key}"]`, form);
+      meters[key] = {meter, field, slider, spec};
       // 输入途中只跟状态、不整形：把「7.」立刻写成「7」会把小数点吃掉。
       field.addEventListener('input', () => paintMeter(key));
       field.addEventListener('change', () => { snapMeter(key); paintMeter(key); });
@@ -257,6 +271,10 @@
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
         event.preventDefault();
         bump(key, (event.key === 'ArrowUp' ? 1 : -1) * (event.shiftKey ? 4 : 1));
+      });
+      // 滑动条是同一份表单值的另一种输入方式：拖动即时回填大数字，保存仍由表单按钮统一提交。
+      slider?.addEventListener('input', () => {
+        setMeter(key, Number(slider.value));
       });
     }
     const valueOf = key => meters[key] ? number(meters[key].field.value) : null;
@@ -271,6 +289,16 @@
       const digits = String(entry.field.value || '').length;
       const width = digits === 0 ? 0.9 : Math.max(2.2, digits * 0.62 + 0.4);
       entry.field.style.setProperty('--habit-width', `${width.toFixed(2)}em`);
+      if (entry.slider) {
+        const raw = number(entry.field.value);
+        const current = raw === null ? 0 : raw;
+        const min = Number(entry.slider.min) || 0;
+        const max = Number(entry.slider.max) || 1;
+        const knob = Math.max(min, Math.min(max, current));
+        entry.slider.value = String(knob);
+        entry.slider.style.setProperty('--slider-fill', `${max > min ? ((knob - min) / (max - min) * 100).toFixed(1) : '0'}%`);
+        entry.slider.setAttribute('aria-valuetext', raw === null ? '未记录' : `${fmt(raw, entry.spec.digits)} ${entry.spec.unit}`);
+      }
       if (typeof syncRecordClearButtons === 'function') syncRecordClearButtons();
     }
     for (const key of HABIT_KEYS) paintMeter(key);
@@ -309,27 +337,7 @@
       }
     };
     renderChips();
-    // 点一下走一步，按住连加：120ms 一步，松手即停；越界由 setMeter 夹住。
-    let repeat = null;
-    const stopRepeat = () => { if (repeat) { clearInterval(repeat); repeat = null; } };
-    form.addEventListener('pointerdown', event => {
-      const button = event.target.closest('[data-habit-step]');
-      if (!button) return;
-      event.preventDefault();
-      const key = button.dataset.habitStep, direction = Number(button.dataset.habitDir) || 1;
-      bump(key, direction);
-      stopRepeat();
-      repeat = setInterval(() => bump(key, direction), 120);
-    });
-    window.addEventListener('pointerup', stopRepeat);
-    window.addEventListener('pointercancel', stopRepeat);
     form.addEventListener('click', event => {
-      const step = event.target.closest('[data-habit-step]');
-      // 键盘回车/空格只派发 click（detail = 0）：补这一下，指针那一路已经在 pointerdown 里做过。
-      if (step) {
-        if (event.detail === 0) bump(step.dataset.habitStep, Number(step.dataset.habitDir) || 1);
-        return;
-      }
       const chip = event.target.closest('[data-habit-chip]');
       if (chip) {
         const key = chip.dataset.habitKey, value = Number(chip.dataset.habitValue);

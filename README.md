@@ -2,16 +2,16 @@
 
 **每一天，轻一点。** 一本只存在你手机里的健康账：饮食、训练、身体三栏记在一处，断网也能用，不上传任何记录。
 
-![Version](https://img.shields.io/badge/version-1.5.91-informational) ![Tests](https://img.shields.io/badge/tests-13%20suites-green) ![MinSdk](https://img.shields.io/badge/minSdk-26-blue) ![TargetSdk](https://img.shields.io/badge/targetSdk-35-blue) ![APK](https://img.shields.io/badge/APK-807%20KB-lightgrey) ![License](https://img.shields.io/badge/license-%E7%A6%81%E6%AD%A2%E8%BD%AC%E5%94%AE-critical)
+![Version](https://img.shields.io/badge/version-1.5.92-informational) ![Tests](https://img.shields.io/badge/tests-13%20suites-green) ![MinSdk](https://img.shields.io/badge/minSdk-26-blue) ![TargetSdk](https://img.shields.io/badge/targetSdk-35-blue) ![APK](https://img.shields.io/badge/APK-807%20KB-lightgrey) ![License](https://img.shields.io/badge/license-%E7%A6%81%E6%AD%A2%E8%BD%AC%E5%94%AE-critical)
 
 [**展示页**](https://dustsanchen.github.io/qingheng/) · [**下载最新安装包**](https://github.com/dustSanchen/qingheng/releases/latest) · [**更新记录**](https://github.com/dustSanchen/qingheng/releases)
 
 <table>
 <tr>
-<td align="center"><img src="site/shots/today.jpg" width="210" alt="今天页：能量环与今日焦点"><br><sub>今天 · 一屏看完怎么吃</sub></td>
-<td align="center"><img src="site/shots/log.jpg" width="210" alt="训练日志：一组一行，次数与负重同排"><br><sub>训练 · 一组一行</sub></td>
-<td align="center"><img src="site/shots/chat.jpg" width="210" alt="问答页：先给依据再给动作"><br><sub>问答 · 先依据后动作</sub></td>
-<td align="center"><img src="site/shots/trends.jpg" width="210" alt="趋势页：按真实测量日期连线"><br><sub>趋势 · 只连实测点</sub></td>
+<td align="center"><img src="site/shots/today.jpg" width="210" alt="今天页：纸感主题、今日焦点与能量环"><br><sub>今天 · 一屏看完怎么吃</sub></td>
+<td align="center"><img src="site/shots/training.jpg" width="210" alt="训练页：周计划与今天已记录的上肢日"><br><sub>训练 · 计划与已记录</sub></td>
+<td align="center"><img src="site/shots/food.jpg" width="210" alt="记录页：自然语言记一餐与本地估算"><br><sub>记录 · 像写便笺一样记一餐</sub></td>
+<td align="center"><img src="site/shots/trends.jpg" width="210" alt="趋势页：30天体重折线与周均值"><br><sub>趋势 · 只连实测点</sub></td>
 </tr>
 </table>
 
@@ -68,7 +68,7 @@ Windows 下双击仓库根目录的 `轻衡电脑版.cmd`（或在终端运行 `
 
 ## 版本与测试
 
-当前 1.5.91（versionCode 591），13 个测试套件全绿（断言数以 test-all 实际输出为准）。版本号由 `tools/sync-version.mjs` 一处同步到源码、构建脚本与测试，禁止手改。
+当前 1.5.92（versionCode 592），13 个测试套件全绿（断言数以 test-all 实际输出为准）。版本号由 `tools/sync-version.mjs` 一处同步到源码、构建脚本与测试，禁止手改。
 
 ## 许可
 
