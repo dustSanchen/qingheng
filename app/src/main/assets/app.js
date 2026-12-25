@@ -14456,6 +14456,67 @@ feedback(message,'数据已导入。'+report);
   }
 
   let lastTrainingReply = "";
+  /**
+   * 替换「今天的训练计划」（只写 aiPlanStore，不写 /api/habits）：
+   * 问答 → 练什么 生成的是待练排班，练完勾选保存才计入已完成/已记录训练。
+   * 已完成的计划项（done:true）保留；支持一键撤销恢复替换前计划。
+   */
+  function replaceTodayPlanWithAdvice(items) {
+    const wanted = (Array.isArray(items) ? items : []).filter(item => item && String(item.name || '').trim());
+    if (!wanted.length) { notice('没有可替换的计划动作。', true); return false; }
+    const previousPlan = aiPlanStore(activeDate);
+    const prevList = Array.isArray(previousPlan) ? previousPlan.map(item => ({...item})) : [];
+    const preservedDone = prevList.filter(item => item && item.done === true);
+    const doneNames = new Set(preservedDone.map(item => String(item.name || '').trim()));
+    const prevDraft = (typeof trainingDrafts !== 'undefined' && trainingDrafts && typeof trainingDrafts.get === 'function')
+      ? trainingDrafts.get(activeDate) : null;
+    const draftHasDone = Array.isArray(prevDraft) && prevDraft.some(row => row && Array.isArray(row.setDetails) && row.setDetails.some(set => set && set.done === true));
+    const nextPlan = preservedDone.slice();
+    const added = [];
+    for (const item of wanted) {
+      const name = String(item.name).trim().slice(0, 60);
+      if (!name || doneNames.has(name)) continue;
+      const rawWeight = number(item.weight);
+      const weight = typeof isBodyweightMove === 'function' && isBodyweightMove(name) && rawWeight !== null && rawWeight <= 0 ? null : rawWeight;
+      const entry = {
+        name,
+        sets: number(item.sets) === null ? null : number(item.sets),
+        reps: number(item.reps) === null ? null : number(item.reps),
+        weight,
+        done: false
+      };
+      if (item.cardio === true) entry.cardio = true;
+      if (item.bodyweight === true) entry.bodyweight = true;
+      if (number(item.distanceKm) !== null) entry.distanceKm = number(item.distanceKm);
+      if (number(item.durationMin) !== null) entry.durationMin = number(item.durationMin);
+      if (item.note) entry.note = String(item.note).slice(0, 80);
+      nextPlan.push(entry);
+      doneNames.add(name);
+      added.push(name);
+    }
+    aiPlanStore(activeDate, nextPlan);
+    if (typeof clearSeedMuted === 'function') clearSeedMuted(activeDate);
+    if (!draftHasDone && typeof forgetTrainingDraft === 'function') forgetTrainingDraft(activeDate);
+    if (typeof renderAiPlan === 'function') renderAiPlan();
+    if (typeof renderTrainingLog === 'function') renderTrainingLog();
+    if (typeof renderAdviceOrder === 'function') renderAdviceOrder();
+    const savedCompleted = (typeof exercisesFor === 'function' ? exercisesFor(activeDate) : []).filter(item => typeof trainingRowIsCompleted === 'function' && trainingRowIsCompleted(item)).length;
+    notice('已替换今天的训练计划：' + (added.length ? added.join('、') : '未新增动作') + (savedCompleted ? '（已记录的 ' + savedCompleted + ' 个已完成动作保持不变）' : '') + '。未计入已完成训练，练完勾选保存即可。', false, {
+      label: '撤销',
+      run: () => {
+        aiPlanStore(activeDate, Array.isArray(previousPlan) ? prevList : null);
+        if (!draftHasDone && prevDraft && typeof trainingDrafts !== 'undefined' && trainingDrafts && typeof trainingDrafts.set === 'function') {
+          trainingDrafts.set(activeDate, prevDraft);
+        }
+        if (typeof renderAiPlan === 'function') renderAiPlan();
+        if (typeof renderTrainingLog === 'function') renderTrainingLog();
+        if (typeof renderAdviceOrder === 'function') renderAdviceOrder();
+        notice('已撤销，恢复替换前的训练计划。');
+      }
+    });
+    return true;
+  }
+
   let lastTrainingActions = [];
   let lastTrainingActionsDate = "";
   function installTrainingAdvice() {
@@ -14526,7 +14587,7 @@ feedback(message,'数据已导入。'+report);
             fullByDefault: true,
             long: false,
             hideAction: true,
-            extraFoot: '<div class="button-row" id="training-advice-addrow"><button type="button" class="button subtle" id="training-advice-add">用建议替换今天的训练</button></div>',
+            extraFoot: '<div class="button-row" id="training-advice-addrow"><button type="button" class="button subtle" id="training-advice-add">用建议替换今天的计划</button></div>',
             after: trainingActionsHtml(parsedAdvice.actions, {source: parsedAdvice.source})
           });
           lastTrainingReply = prose;
@@ -14543,22 +14604,23 @@ feedback(message,'数据已导入。'+report);
             if (lastTrainingActionsDate && lastTrainingActionsDate !== activeDate) { notice("训练建议是按 " + lastTrainingActionsDate + " 生成的；当前查看日期已切到 " + activeDate + "，请重新获取建议或切回该日期。", true); return; }
             const parsed = Array.isArray(lastTrainingActions) && lastTrainingActions.length ? lastTrainingActions : normalizeTrainingActions(parseExercisesFromText(lastTrainingReply));
             if (!parsed.length) { notice("这段回答里没有识别到带组次的动作写法，可以在训练日志里手动记。", true); return; }
-            const current = exercisesFor(activeDate).filter(item => item && item.name);
+            const existingPlan = (typeof aiPlanStore === 'function' ? aiPlanStore(activeDate) : null) || [];
+            const pendingPlan = existingPlan.filter(item => item && item.name && item.done !== true);
+            const completedRows = exercisesFor(activeDate).filter(item => typeof trainingRowIsCompleted === 'function' && trainingRowIsCompleted(item));
             const minutes = typeof planMinutes === 'function' ? planMinutes(parsed) : 0;
             const itemsHtml = parsed.map((item, index) => `<li><span class="training-apply-no">${index + 1}</span><div><strong>${esc(item.name)}</strong><span class="training-apply-dose">${item.cardio ? [item.durationMin ? item.durationMin + ' 分钟' : '', item.distanceKm ? item.distanceKm + ' km' : ''].filter(Boolean).join(' · ') || '有氧' : (item.sets ? item.sets + ' 组' : '') + (item.reps ? ' × ' + item.reps + ' 次' : '')}</span><small>${item.cardio ? '有氧' : (item.bodyweight ? '自重' : (item.weight ? item.weight + ' kg' : '负重待填'))}</small></div></li>`).join('');
-            const completedRows = current.filter(item => typeof trainingRowIsCompleted === 'function' && trainingRowIsCompleted(item));
-            const pendingRows = current.filter(item => !completedRows.includes(item));
-            const currentHtml = current.length
-              ? (completedRows.length
-                ? `<p class="training-apply-current">已完成 ${completedRows.length} 个动作（${esc(completedRows.map(item => item.name).slice(0, 4).join('、'))}${completedRows.length > 4 ? ' 等' : ''}）会原样保留；只替换未完成的 ${pendingRows.length} 个动作${pendingRows.length ? '：' + esc(pendingRows.map(item => item.name).slice(0, 4).join('、')) + (pendingRows.length > 4 ? ' 等' : '') : ''}。</p>`
-                : `<p class="training-apply-current">会替换今天现有 ${current.length} 个未完成动作：${esc(current.map(item => item.name).slice(0, 4).join('、'))}${current.length > 4 ? ' 等' : ''}，已完成的训练记录不会改动。</p>`)
-              : '<p class="training-apply-current">今天还没有训练动作，确认后直接写入今天。</p>';
-            const scheduleHtml = `<div class="training-apply-schedule"><p class="training-apply-kicker">今日排班 · 按顺序完成${minutes ? ' · 约 ' + minutes + ' 分钟' : ''}</p><ol class="training-apply-list">${itemsHtml}</ol>${currentHtml}<p class="training-apply-note">组次区间取起始值；未写 kg 的负重留空，训练时按实际填写。</p></div>`;
-            const go = await askConfirm("将用这 " + parsed.length + " 个动作安排今天的训练：",
-              {title: "加入今天的训练", ok: current.length ? (completedRows.length ? "替换未完成排班" : "按此排班替换今天") : "按此排班加入今天", cancel: "先不替换", bodyHtml: scheduleHtml});
+            const planNote = pendingPlan.length
+              ? `<p class="training-apply-current">会替换原训练计划里的 ${pendingPlan.length} 个未完成动作：${esc(pendingPlan.map(item => item.name).slice(0, 4).join('、'))}${pendingPlan.length > 4 ? ' 等' : ''}。</p>`
+              : '<p class="training-apply-current">会设为今天的训练计划（待练排班）。</p>';
+            const completedNote = completedRows.length
+              ? `<p class="training-apply-current">已记录的 ${completedRows.length} 个已完成动作（${esc(completedRows.map(item => item.name).slice(0, 4).join('、'))}${completedRows.length > 4 ? ' 等' : ''}）保持不变。</p>`
+              : '';
+            const scheduleHtml = `<div class="training-apply-schedule"><p class="training-apply-kicker">今日训练计划 · 待练排班${minutes ? ' · 约 ' + minutes + ' 分钟' : ''}</p><ol class="training-apply-list">${itemsHtml}</ol>${planNote}${completedNote}<p class="training-apply-note">不会直接计入已完成训练记录；在「记录 → 训练」里勾选并结束训练后才落库。未写 kg 的负重留空，训练时按实际填写。</p></div>`;
+            const go = await askConfirm("将用这 " + parsed.length + " 个动作替换今天的训练计划：",
+              {title: "替换今天的训练计划", ok: pendingPlan.length ? "替换未完成计划" : "设为今天的计划", cancel: "先不替换", bodyHtml: scheduleHtml});
             if (!go) return;
             addButton.disabled = true;
-            try { await addExercisesToToday(parsed, {replace: true}); } finally { addButton.disabled = false; }
+            try { replaceTodayPlanWithAdvice(parsed); } finally { addButton.disabled = false; }
           });
         }
         feedback(feedbackBox, '');

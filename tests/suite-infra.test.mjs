@@ -814,9 +814,10 @@ check('the connection is created behind one accessor', main.includes('private sy
 check('the storage panel uses the accessor', main.includes('sqlite = database().mirrorCounts();'));
 check('JSON stays authoritative in the wording', (main + app).includes('SQLite 为同步镜像') || (main + app).includes('SQLite 只是同步镜像'));
 check('the mirror executor is shut down with the activity', main.includes('mirrorExecutor.shutdown();'));
-check('a rejected backup task cannot fail a save', main.includes('activity teardown racing a save'));
+const backupMgr = fs.readFileSync('app/src/main/java/cn/qingheng/health/store/BackupManager.java', 'utf8');
+check('a rejected backup task cannot fail a save', backupMgr.includes('activity teardown racing a save') && main.includes('backupManager().maybeAutoBackup(mirrorExecutor, state)'));
 check('an in-app restore route exists', main.includes('/api/backup-restore') && main.includes('restoreFromAutoBackup'));
-check('restore keeps an undo copy of the current state', main.includes('pre-restore.json') && main.includes('auto-state-1.json'));
+check('restore keeps an undo copy of the current state', backupMgr.includes('pre-restore.json') && backupMgr.includes('auto-state-1.json') && main.includes('backupManager().writePreRestoreCopy(state)'));
 check('restore refuses a missing or corrupt backup', main.includes('还没有应用内自动备份') && main.includes('备份文件无法解析'));
 check('the about page offers the restore entry', html.includes('id="backup-restore"'));
 check('the restore flow double-confirms', app.includes('再次确认：覆盖后当前内容只能通过底档找回'));

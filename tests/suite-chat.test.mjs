@@ -45,7 +45,9 @@ function extractFunction(source, name) {
 
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 const prompts = fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8');
-const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
 const source = [
   'const ADVICE_ACTION_TARGETS = {record_meal: "meal-text", record_weight: "measurement-weight", record_sleep: "habit-sleep", open_training: "training-form"};',
   'const ADVICE_ACTION_LABELS = {record_meal: "记这一餐", record_weight: "记录体重", record_sleep: "记录睡眠", open_training: "打开训练"};',
@@ -121,7 +123,9 @@ let fail = 0;
 const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
 
 const prompts = fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8');
-const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
 
 const adviceText = fs.readFileSync('app/src/main/java/cn/qingheng/health/AdviceText.java', 'utf8');
 check('the advice prompt asks for strict JSON', prompts.includes('输出必须是严格 JSON') && prompts.includes('决策') === false);
@@ -285,7 +289,9 @@ const read = path => fs.readFileSync(path, 'utf8');
 
 const app = read('app/src/main/assets/app.js');
 const rest = read('app/src/fragments/70-rest.fragment.js') + (read('app/src/fragments/80-ai-chat.fragment.js') + read('app/src/fragments/84-ai-training-coach.fragment.js'));
-const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
+const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java')
+  + read('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java')
+  + read('app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java');
 
 // --- client: one dedicated request -------------------------------------------------------------------
 // 窗口而不是 indexOf('\n  }\n')：检出时是 CRLF，按 LF 切片会把函数切空。
@@ -423,7 +429,9 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
-const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
 
 function grab(startMarker, endMarkers) {
   const start = app.indexOf(startMarker);
@@ -690,7 +698,9 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const read = path => fs.readFileSync(path, 'utf8');
 
 const prompts = read('app/src/main/java/cn/qingheng/health/ai/Prompts.java');
-const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
+const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java')
+  + read('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java')
+  + read('app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java');
 const app = read('app/src/main/assets/app.js');
 const adapter = read('app/src/main/assets/native-adapter.js');
 const deepSeekSearch = read('app/src/main/java/cn/qingheng/health/DeepSeekWebSearch.java');
@@ -822,7 +832,9 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 const adapter = fs.readFileSync('app/src/main/assets/native-adapter.js', 'utf8');
 const css = fs.readFileSync('app/src/main/assets/styles.css', 'utf8');
-const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
 const chat = fs.readFileSync('app/src/main/java/cn/qingheng/health/ChatCompletion.java', 'utf8');
 
 // --- native streaming -----------------------------------------------------------------------------

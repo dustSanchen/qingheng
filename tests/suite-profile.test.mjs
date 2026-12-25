@@ -216,7 +216,8 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 const css = fs.readFileSync('app/src/main/assets/styles.css', 'utf8');
-const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java', 'utf8');
 const routes = fs.readFileSync('app/src/main/java/cn/qingheng/health/bridge/MetaRoutes.java', 'utf8');
 
 // --- onboarding now has four steps -----------------------------------------------------------------
@@ -346,7 +347,8 @@ function extractFunction(source, name) {
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 const css = fs.readFileSync('app/src/main/assets/styles.css', 'utf8');
-const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java', 'utf8');
 
 const factory = new Function(
   'localStorage',
@@ -500,14 +502,14 @@ check('buffered responses carry usage', chat.includes('response.optJSONObject("u
 check('streaming asks DeepSeek for usage', chat.includes('stream_options') && chat.includes('include_usage') && chat.includes('contains("deepseek")'));
 check('the stream reports usage to the caller', chat.includes('interface UsageSink') && chat.includes('onUsage.onUsage(usageObj)'));
 
+const ledger = fs.readFileSync('app/src/main/java/cn/qingheng/health/store/UsageLedger.java', 'utf8');
 check('every chat path records usage', (main.match(/recordUsage\(result\.optJSONObject\("usage"\)/g) || []).length >= 2
   && /recordUsage\(usage, (usageModel|estimateModel)\)/.test(main));
-const record = main.slice(main.indexOf('private void recordUsage'), main.indexOf('private JSONObject usageLog'));
-check('the ledger stores only token counts', record.includes('"usageLog"') && record.includes('"in"') && record.includes('"out"')
-  && !record.includes('question') && !record.includes('answer'));
+check('the ledger stores only token counts', ledger.includes('"usageLog"') && ledger.includes('"in"') && ledger.includes('"out"')
+  && !ledger.includes('question') && !ledger.includes('answer'));
 check('usage routes exist', main.includes('path.equals("/api/usage")') && main.includes('path.equals("/api/balance")'));
-check('balance is DeepSeek-only', main.includes('余额查询目前只支持 DeepSeek'));
-check('the balance URL drops /v1', main.includes('base.endsWith("/v1")') && main.includes('/user/balance'));
+check('balance is DeepSeek-only', ledger.includes('余额查询目前只支持 DeepSeek'));
+check('the balance URL drops /v1', ledger.includes('base.endsWith("/v1")') && ledger.includes('/user/balance'));
 check('external links are allowlisted', main.includes('openExternal') && main.includes('platform.deepseek.com') && main.includes('dustsanchen/qingheng'));
 
 check('the page exposes the usage card', html.includes('id="usage-card"') && html.includes('id="usage-balance"'));

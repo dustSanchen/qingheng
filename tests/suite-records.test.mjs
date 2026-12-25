@@ -257,7 +257,8 @@ const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('a
 const aiChatSrc = (read('app/src/fragments/80-ai-chat.fragment.js') + read('app/src/fragments/84-ai-training-coach.fragment.js'));
 const html = read('app/src/main/assets/index.html');
 const adapter = read('app/src/main/assets/native-adapter.js');
-const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
+const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java')
+  + read('app/src/main/java/cn/qingheng/health/store/RecordValidator.java');
 const completion = read('app/src/main/java/cn/qingheng/health/ChatCompletion.java');
 
 check('the week list reads the generated plan, not a second rotation',

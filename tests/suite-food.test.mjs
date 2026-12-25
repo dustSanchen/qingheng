@@ -33,7 +33,9 @@ const training = (fs.readFileSync('app/src/fragments/60-training-copy.fragment.j
 const rest = fs.readFileSync('app/src/fragments/70-rest.fragment.js', 'utf8');
 const diet = fs.readFileSync('app/src/fragments/42-diet-domain.fragment.js', 'utf8') + (fs.readFileSync('app/src/fragments/45-diet-ui.fragment.js', 'utf8') + fs.readFileSync('app/src/fragments/47-diet-controls.fragment.js', 'utf8'));
 const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
-const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
 const prompts = fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8');
 const routes = fs.readFileSync('app/src/main/java/cn/qingheng/health/bridge/MetaRoutes.java', 'utf8');
 const alarm = fs.readFileSync('app/src/main/java/cn/qingheng/health/AlarmReceiver.java', 'utf8');
@@ -992,7 +994,9 @@ console.log('PASS meal date context: capture time is kept or declared unknown, n
 });
 
 await __run("meal-date-java", async () => {
-const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
 const prompts = fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8');
 const alarm = fs.readFileSync('app/src/main/java/cn/qingheng/health/AlarmReceiver.java', 'utf8');
 const sched = fs.readFileSync('app/src/main/java/cn/qingheng/health/AlarmScheduler.java', 'utf8');
@@ -1017,11 +1021,11 @@ check('the meal window keeps dates and sorts newest first', /matching\.sort\(\(a
 check('a meal row keeps its date even without macros', main.includes('Date and existence remain meaningful even if every macro is missing'));
 check('the old fixed 24k JSON cut is gone', !main.includes('json.substring(0, 24000)'));
 check('the chat cap is documented and bounded', main.includes('if (out.length() >= 200) break;'));
-check('meal rows carry a whitelisted meal type', main.includes('new HashSet<>(java.util.Arrays.asList("breakfast", "lunch", "dinner", "snack")).contains(type)'));
+check('meal rows carry a whitelisted meal type', main.includes('Arrays.asList("breakfast", "lunch", "dinner", "snack")).contains(type)'));
 check('meal rows never carry names, notes or ids', !/datedMeal\([\s\S]{0,300}optString\("name"/.test(main));
 
 // --- Photo provenance: kept when real, declared unknown otherwise -------------------------------
-check('photo provenance is whitelisted', main.includes('new HashSet<>(java.util.Arrays.asList("camera", "exif", "exif-local"))'));
+check('photo provenance is whitelisted', main.includes('Arrays.asList("camera", "exif", "exif-local")'));
 check('an unusable timestamp falls back to unknown', /return new JSONObject\(\)\.put\("photoTakenAt", JSONObject\.NULL\)\.put\("photoTimeSource", "unknown"\);/.test(main));
 check('the camera capture is stamped before launch', main.includes('.putString("pending_photo_time_source", "camera")'));
 check('gallery picks drop a stale camera stamp', main.includes('.remove("pending_photo_taken_at").putString("pending_photo_time_source", "unknown")'));
@@ -1083,12 +1087,13 @@ check('an empty day does not call the model', alarm.includes('boolean worthCalli
 check('the follow-up has its own prompt wording', alarm.includes('刚记录完一餐，给出这一餐的即时反馈'));
 check('the follow-up gets its own notification identity', push.includes('ID_MEAL = 7304') && push.includes('"meal".equals(slot)'));
 
-// --- In-app voice recognition -------------------------------------------------------------------
-check('the app runs its own recogniser', main.includes('android.speech.SpeechRecognizer.createSpeechRecognizer(this)') && main.includes('private final class VoiceListener'));
-check('partial results are forwarded to the page', main.includes('onPartialResults') && main.includes('window.__qinghengVoicePartial'));
-check('listening state is forwarded to the page', main.includes('window.__qinghengVoiceState'));
-check('availability decides between the custom sheet and the system one', main.includes('inAppVoiceAvailable()') && main.includes('private boolean startInAppVoiceIfPossible(String target)'));
-check('the recogniser is released with the activity', main.includes('if (recognizer != null) { try { recognizer.destroy(); }'));
+// --- In-app voice recognition (delegated to VoiceInputHelper) ------------------------------------
+const voiceHelper = fs.readFileSync('app/src/main/java/cn/qingheng/health/VoiceInputHelper.java', 'utf8');
+check('the app runs its own recogniser', voiceHelper.includes('SpeechRecognizer.createSpeechRecognizer(activity)') && voiceHelper.includes('private final class VoiceListener'));
+check('partial results are forwarded to the page', voiceHelper.includes('onPartialResults') && main.includes('window.__qinghengVoicePartial'));
+check('listening state is forwarded to the page', voiceHelper.includes('emitState("listening"') && main.includes('window.__qinghengVoiceState'));
+check('availability decides between the custom sheet and the system one', voiceHelper.includes('public boolean isAvailable()') && main.includes('private boolean startInAppVoiceIfPossible(String target)'));
+check('the recogniser is released with the activity', voiceHelper.includes('recognizer.destroy();') && main.includes('voiceInputHelper.destroy();'));
 check('the bridge exposes start/stop/cancel and readiness', main.includes('public void startVoice(String target)') && main.includes('public void stopVoice()') && main.includes('public void cancelVoice()') && main.includes('public boolean inAppVoiceReady()'));
 
 // --- Version is owned in one place --------------------------------------------------------------
@@ -1479,7 +1484,9 @@ check('fiber is clamped to carbs', lines.fiberClamp === '20', lines.fiberClamp);
 check('bad values are replaced, near misses kept', lines.fixed === '500,530', lines.fixed);
 
 // 源码层面：不再抛错，而是走同一口径
-const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 check('the hard failure is gone', !main.includes('API 营养总量与明细不一致'));
 check('the estimate uses the canonical totals', main.includes('NutritionMath.totals(itemValues, oilToAdd)'));
@@ -1544,7 +1551,9 @@ check('an explicit packaged marker also skips oil', sandbox.applyOilToItems([{na
 
 // --- 3. 接线：提示词只要方式、解析保留方式、界面有三档 ----------------------------------------------------
 const prompts = fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8');
-const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
 const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 check('the prompt asks for a cooking method, not grams of oil', prompts.includes('每道菜必须给 method') && prompts.includes('不要输出 oilGrams'));
@@ -1612,7 +1621,9 @@ let fail = 0;
 const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
 
 // --- 1. 保存时不再丢每项用油 ---------------------------------------------------------------
-const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
 const cleanStart = main.indexOf('private static JSONArray cleanMealItems(');
 const cleanEnd = main.indexOf('private static', cleanStart + 10);
 const cleanFn = main.slice(cleanStart, cleanEnd > 0 ? cleanEnd : cleanStart + 4000);

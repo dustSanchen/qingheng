@@ -31,7 +31,9 @@ const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('a
 // 2026-11-27：问答外围接线（快捷胶囊/分段/上下文预览）收口到 80-ai-chat 专属层。
 const aiChat = (read('app/src/fragments/80-ai-chat.fragment.js') + read('app/src/fragments/84-ai-training-coach.fragment.js'));
  const head = read('app/src/fragments/00-head.fragment.js') + read('app/src/fragments/07-head-services.fragment.js');
-const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
+const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java')
+  + read('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java')
+  + read('app/src/main/java/cn/qingheng/health/store/RecordValidator.java');
 const prompts = read('app/src/main/java/cn/qingheng/health/ai/Prompts.java');
 
 // --- today's advice is the default ---------------------------------------------------------------
@@ -194,7 +196,9 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 const css = fs.readFileSync('app/src/main/assets/styles.css', 'utf8');
-const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8');
 const alarm = fs.readFileSync('app/src/main/java/cn/qingheng/health/AlarmReceiver.java', 'utf8');
 
 // --- 1/2. 训练情况不再手填 -----------------------------------------------------------------------------
@@ -421,7 +425,9 @@ const read = path => fs.readFileSync(path, 'utf8');
 const app = read('app/src/main/assets/app.js');
 const training = readDomain() + (read('app/src/fragments/60-training-copy.fragment.js') + read('app/src/fragments/61-training-week-render.fragment.js'));
 const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + (read('app/src/fragments/80-ai-chat.fragment.js') + read('app/src/fragments/84-ai-training-coach.fragment.js'));
-const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
+const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java')
+  + read('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java')
+  + read('app/src/main/java/cn/qingheng/health/store/RecordValidator.java');
 
 // --- P0 部位单一来源 -----------------------------------------------------------------------------
 check('部位来源只有一个函数', training.includes('function dayTemplateSlot(date = activeDate)')
@@ -754,7 +760,9 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
-const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8');
 
 function grab(startMarker, endMarkers) {
   const start = app.indexOf(startMarker);
@@ -1064,7 +1072,9 @@ const read = path => fs.readFileSync(path, 'utf8');
 
 const app = read('app/src/main/assets/app.js');
 const html = read('app/src/main/assets/index.html');
-const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
+const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java')
+  + read('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java')
+  + read('app/src/main/java/cn/qingheng/health/store/RecordValidator.java');
 const onboarding = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/22-onboarding.fragment.js');
 const training = readDomain() + (read('app/src/fragments/60-training-copy.fragment.js') + read('app/src/fragments/61-training-week-render.fragment.js'));
 
@@ -1407,7 +1417,9 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 const css = fs.readFileSync('app/src/main/assets/styles.css', 'utf8');
-const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');
+const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8');
 
 // --- the log UI ---------------------------------------------------------------------------------------
 check('the training card exists', html.includes('<article class="card" id="training-log">'));
@@ -1447,7 +1459,7 @@ check('the table is rendered with the trends view', app.includes('    renderVolu
 
 // --- native validation --------------------------------------------------------------------------------------
 check('the template is validated natively', main.includes('训练模板只能是推、拉、腿或其他'));
-check('the exercise count is bounded natively', main.includes('if (exercises.length() > 12) throw fail("一次最多记录 12 个动作");'));
+check('the exercise count is bounded natively', main.includes('if (exercises.length() > 12) throw new PublicError("一次最多记录 12 个动作");'));
 check('an exercise name is required', main.includes('动作名称不能为空，且不超过 60 字'));
 check('sets, reps and weight are bounded natively', main.includes('key.equals("sets") ? 30 : key.equals("reps") ? 200 : 500'));
 check('habit validation runs for every habit save', main.includes('if (collection.equals("habits")) requireHabitFields(record);'));
@@ -1988,7 +2000,9 @@ const appJs = read('app/src/main/assets/app.js');
 const onboarding = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/22-onboarding.fragment.js');
 const training = readDomain() + (read('app/src/fragments/60-training-copy.fragment.js') + read('app/src/fragments/61-training-week-render.fragment.js'));
 const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + (read('app/src/fragments/80-ai-chat.fragment.js') + read('app/src/fragments/84-ai-training-coach.fragment.js'));
-const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
+const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java')
+  + read('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java')
+  + read('app/src/main/java/cn/qingheng/health/store/RecordValidator.java');
 
 // ① 杠铃总重回填：负重框是 [data-set="weight"]，没有 name 属性 --------------------------------------
 const fillStart = rest.indexOf('$("#weight-fill")');
@@ -2453,6 +2467,55 @@ for (const cfg of goldenConfigs) {
   check(`golden scenario [${cfg.name}] respects weekly cap (${cap}), avoid list, and stays non-empty`, !!plan && hasStrength && withinCap && noAvoid, JSON.stringify({push: weeklySetsByPart(plan, 'push'), pull: weeklySetsByPart(plan, 'pull'), legs: weeklySetsByPart(plan, 'legs')}));
 }
 
+return fail;
+});
+
+await __run("coach-replace-plan-vm", async () => {
+/**
+ * 2026-12-25：问答 → 练什么 替换今天的训练计划，只写 aiPlanStore，绝不调用 /api/habits
+ * 把待练动作直接计入已完成/已记录训练；保留 done:true 计划项并支持一键撤销。
+ */
+let fail = 0;
+const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
+const coachSrc = fs.readFileSync('app/src/fragments/84-ai-training-coach.fragment.js', 'utf8');
+const fnSrc = functionSource(coachSrc, 'replaceTodayPlanWithAdvice');
+const apiCalls = [];
+const notices = [];
+let storedPlan = [{name: '杠铃卧推', sets: 4, reps: 8, weight: 60, done: true}, {name: '侧平举', sets: 3, reps: 15, weight: 8, done: false}];
+const drafts = new Map([['2026-12-25', [{name: '侧平举', setDetails: [{reps: 15, weight: 8, done: false}]}]]]);
+let renderedAi = 0, renderedLog = 0, renderedOrder = 0, clearedMute = 0;
+const fn = new Function(
+  'activeDate', 'aiPlanStore', 'number', 'isBodyweightMove', 'trainingDrafts', 'clearSeedMuted',
+  'forgetTrainingDraft', 'renderAiPlan', 'renderTrainingLog', 'renderAdviceOrder', 'exercisesFor',
+  'trainingRowIsCompleted', 'notice', 'api',
+  fnSrc + '\nreturn replaceTodayPlanWithAdvice;'
+)(
+  '2026-12-25',
+  (_d, v) => { if (v === undefined) return storedPlan; storedPlan = v; },
+  v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v))) ? null : Number(v),
+  name => /引体|俯卧撑/.test(String(name || '')),
+  drafts,
+  () => { clearedMute += 1; },
+  d => { drafts.delete(d); },
+  () => { renderedAi += 1; },
+  () => { renderedLog += 1; },
+  () => { renderedOrder += 1; },
+  () => [{name: '杠铃卧推', setDetails: [{reps: 8, weight: 60, done: true}]}],
+  row => !!(row && Array.isArray(row.setDetails) && row.setDetails.some(s => s && s.done)),
+  (msg, _err, action) => { notices.push({msg, action}); },
+  async (path) => { apiCalls.push(path); }
+);
+const ok = fn([
+  {name: '杠铃卧推', sets: 4, reps: 8, weight: 60},
+  {name: '上斜哑铃卧推', sets: 3, reps: 10, weight: 20},
+  {name: '俯卧撑', sets: 3, reps: 12, weight: 0}
+]);
+check('replaceTodayPlanWithAdvice succeeds without calling /api/habits', ok === true && apiCalls.length === 0, JSON.stringify(apiCalls));
+check('done plan item is preserved and new items are added as done:false', storedPlan.length === 3 && storedPlan[0].name === '杠铃卧推' && storedPlan[0].done === true && storedPlan[1].name === '上斜哑铃卧推' && storedPlan[1].done === false && storedPlan[2].name === '俯卧撑' && storedPlan[2].weight === null && storedPlan[2].done === false, JSON.stringify(storedPlan));
+check('untouched draft is cleared, seed mute cleared, and views re-rendered', !drafts.has('2026-12-25') && clearedMute === 1 && renderedAi === 1 && renderedLog === 1 && renderedOrder === 1, JSON.stringify({hasDraft: drafts.has('2026-12-25'), clearedMute, renderedAi, renderedLog, renderedOrder}));
+check('notice explains not counted as completed and offers undo', notices.length === 1 && notices[0].msg.includes('未计入已完成训练') && notices[0].action && notices[0].action.label === '撤销', JSON.stringify(notices[0] && notices[0].msg));
+notices[0].action.run();
+check('undo restores previous plan and untouched draft', storedPlan.length === 2 && storedPlan[1].name === '侧平举' && drafts.has('2026-12-25') && renderedAi === 2 && renderedLog === 2 && renderedOrder === 2, JSON.stringify(storedPlan));
 return fail;
 });
 

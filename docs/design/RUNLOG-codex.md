@@ -2851,3 +2851,30 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - **修复**：60-visual-closure-v1.css 给 `.peek-card` 加 `color:inherit`，`.peek-value` 明确 `color:var(--ink)`，跟随paper/ledger/night语义token。suite-today新增静态回归断言。修复后night计算色 `rgb(233,236,239)`（--ink #e9ecef），截图 build/audit-shots/night-fixed.jpg 两指标清晰可读；自动遍历night五主视图所有可见文本算色/实际背景，对比度<3的条目为0（修复前 today 命中两处）。纸感/账本/正文其它规则未改。
 - 验证：全量 **13套件 / 2,830 PASS**；架构62 checks / 仅1有意warning；aesthetic OK（九档字号/色值棘轮不变）；entry-budget9 PASS；check-docs13/13 PASS；verify-web-apk PASSED；dev-loop全过。
 - 发布：**1.5.95 / 595**；`dist/qingheng-1.5.95.apk` 826,589 B，SHA-256 `603663375592C8E6BBF19B29701170D5600BCDD84E639AC365E06CB40AABC212`；真机3cba2bdc覆盖安装 `lastUpdateTime=2026-12-20 17:27:52`，smoke installed1.5.95/js errors none，历史记录与Key保持。dist旧1.5.94已清只留1.5.95；本地提交，未push/未发Release。
+
+
+## 2026-12-25 原生层瘦身 + 问答「练什么」改为替换训练计划（不写已完成记录，版本仍 1.5.95 / 595）
+
+- **问答 → 练什么（`app/src/fragments/84-ai-training-coach.fragment.js`，704 行）**：
+  - 根因：原「用建议替换今天的训练」调用 `addExercisesToToday(parsed, {replace: true})`，直接向 `/api/habits` 写入待练动作，导致尚未训练的排班被记入当天训练记录。
+  - 修复：新增 `replaceTodayPlanWithAdvice(items)`，**仅写入 `aiPlanStore(activeDate)`（不调用 `/api/habits`）**；保留已有 `done: true` 的计划项，新增建议统一标记 `done: false`；清除未动过的草稿与 `seedMuted` 并刷新 `renderAiPlan` / `renderTrainingLog` / `renderAdviceOrder`；已记录的已完成训练行保持不动；提供一键「撤销」恢复替换前计划与草稿。
+  - 按钮与确认框文案改为「用建议替换今天的计划 / 替换今天的训练计划」，明示「不会直接计入已完成训练记录；在『记录 → 训练』里勾选并结束训练后才落库」。
+- **原生层瘦身（`MainActivity.java` 4,385 → 4,238 行）**：
+  - 新增 `app/src/main/java/cn/qingheng/health/store/BackupManager.java`（129 行）：收拢 12h 轮转自动备份、保留 3 份、原子写、`pre-restore.json` 底档、状态查询与读取上限控制；`MainActivity` 保留 `cleanState` 与 `commit` 权威边界。
+  - 新增 `app/src/main/java/cn/qingheng/health/VoiceInputHelper.java`（153 行）：封装 `SpeechRecognizer`、`VoiceListener`、启停/取消/销毁，通过 `Listener` 回调向 WebView 转发状态/实时字幕/最终文本。
+  - 未触碰电脑版（`tools/desktop-app.mjs`、`轻衡电脑版.cmd`）。
+- **测试更新**：
+  - `tests/suite-training.test.mjs` 新增 `coach-replace-plan-vm` 行为测试（断言绝不调用 `/api/habits`、保留 `done:true`、新动作 `done:false`、自重 0 归 null、清未动草稿并重绘、撤销完整回滚）。
+  - `tests/suite-visual-refresh.test.mjs`、`tests/suite-food.test.mjs`、`tests/suite-infra.test.mjs` 对齐新契约与新抽出类。
+- **验证**：`assemble-app.ps1` OK（883,181 B）；`node tools/check-docs.mjs` **13/13 PASS**；`node tools/test-all.mjs` **13 run / 0 failed / 0 timeout / 15.2s**（architecture 62 checks, 1 warning）；`build.ps1` 成功，packaging guard 通过，`dist/qingheng-1.5.95.apk` SHA-256 `D02D6DB0A8EEC85320481B05620C950BF6361412FE52D338D9963F2F1977FA9A`。未自动装机、未提交、未推远端。
+
+
+## 2026-12-25 继续瘦身 MainActivity.java（4,238 → 3,911 行，版本仍 1.5.95 / 595）
+
+- **本轮新增 4 个内聚 Java 类**：
+  - `app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java`（116 行）：收拢 `preferenceSuffix`、`actionItemsFromReply`、`messagesFromReply`、`clipAdvice`、`plainText`、`systemPrompt`、`cappedWindow`。
+  - `app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java`（120 行）：收拢 `relevantResults`、`questionTerms`、`webContext`、`planSystemPrompt`、`safeMealType`、`safePhotoTime`。
+  - `app/src/main/java/cn/qingheng/health/store/UsageLedger.java`（92 行）：收拢 token 用量账本与 DeepSeek 余额查询。
+  - `app/src/main/java/cn/qingheng/health/store/RecordValidator.java`（124 行）：收拢 `validateImage`、`number`、`requireHabitFields`、`validateNutritionIfPresent`。
+- **`MainActivity.java` 保留 1 行委托入口**，兼容既有调用链与测试契约；累计本会话共抽离 6 个独立类（`BackupManager` / `VoiceInputHelper` / `AdviceHelpers` / `ChatPromptHelper` / `UsageLedger` / `RecordValidator`），`MainActivity.java` 从 **4,385 → 3,911 行**（净减 **474 行**；较最初 4,667 行净减 **756 行**）。
+- **验证**：`build.ps1` 成功，packaging guard 通过，`dist/qingheng-1.5.95.apk` SHA-256 `9CA3A0D901FF53867FE4F4004CC6AF86C3464726FE6EF14DCD538C27B77249BB`；同步更新 6 个测试套件读取对应新类。未自动装机、未提交、未推远端。

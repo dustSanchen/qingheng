@@ -113,9 +113,10 @@ check('weight updates the same-day measurement instead of adding a row', app.inc
 check('the card follows the viewed day', app.includes("function renderBodyWeight()") && app.includes("$('#body-weight-jump')"));
 
 // --- native validation for the habit row --------------------------------------------------------------
-check('habits are validated natively', main.includes('private void requireHabitFields(JSONObject record)'));
-check('the habit date must be valid', /requireHabitFields[\s\S]{0,200}validDay\(record\.optString\("date"/.test(main));
-check('oil spoons are bounded', main.includes('key.equals("water") ? 20000 : 30'));
+const validator = fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8');
+check('habits are validated natively', main.includes('private void requireHabitFields(JSONObject record)') && validator.includes('public static void requireHabitFields(JSONObject record)'));
+check('the habit date must be valid', /requireHabitFields[\s\S]{0,200}validDay\(record\.optString\("date"/.test(validator));
+check('oil spoons are bounded', validator.includes('key.equals("water") ? 20000 : 30'));
 check('habit validation runs on save', main.includes('if (collection.equals("habits")) requireHabitFields(record);'));
 
 // --- copying a meal -----------------------------------------------------------------------------------
