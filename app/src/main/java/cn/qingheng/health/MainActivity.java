@@ -535,60 +535,9 @@ import java.util.concurrent.Executors;
         return exifPhotoTime(uri);
     }
 
-    /** EXIF DateTimeOriginal, kept with its offset when the file records one. */
-    private JSONObject exifPhotoTime(String uri) {
-        JSONObject unknown = new JSONObject();
-        try {
-            unknown.put("photoTakenAt", JSONObject.NULL).put("photoTimeSource", "unknown");
-            String raw;
-            String offset;
-            try (InputStream in = getContentResolver().openInputStream(Uri.parse(uri))) {
-                if (in == null) return unknown;
-                android.media.ExifInterface exif = new android.media.ExifInterface(in);
-                raw = exif.getAttribute(android.media.ExifInterface.TAG_DATETIME_ORIGINAL);
-                offset = exif.getAttribute(android.media.ExifInterface.TAG_OFFSET_TIME_ORIGINAL);
-            }
-            java.time.format.DateTimeFormatter format = java.time.format.DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.ROOT);
-            java.time.LocalDateTime local = java.time.LocalDateTime.parse(raw.trim(), format);
-            java.time.OffsetDateTime stamp;
-            String source;
-            if (offset != null && offset.trim().matches("[+-]\\d{2}:?\\d{2}")) {
-                stamp = local.atOffset(java.time.ZoneOffset.of(offset.trim().length() == 5 ? offset.trim() : offset.trim().substring(0, 3) + ":" + offset.trim().substring(3)));
-                source = "exif";
-            } else {
-                // No offset in the file: state the wall clock and label it as reinterpreted locally.
-                stamp = local.atOffset(java.time.ZoneId.systemDefault().getRules().getOffset(local));
-                source = "exif-local";
-            }
-            // A capture "time" in the future is a wrong device clock, not evidence about a meal.
-            if (stamp.getYear() < 1900 || stamp.getYear() > 9999) return unknown;
-            if (stamp.toInstant().isAfter(java.time.Instant.now().plus(java.time.Duration.ofDays(1)))) return unknown;
-            return new JSONObject().put("photoTakenAt", stamp.toString()).put("photoTimeSource", source);
-        } catch (Exception e) {
-            return unknown;
-        }
-    }
-
-    /** Length of a capture in bytes, or -1 when the row is missing or the provider reports no length. */
-    private long captureSize(Uri uri) {
-        try (android.content.res.AssetFileDescriptor afd = getContentResolver().openAssetFileDescriptor(uri, "r")) {
-            return afd == null ? -1 : afd.getLength();
-        } catch (Exception e) {
-            return -1;
-        }
-    }
-    /** Camera apps often return before the JPEG is fully flushed; wait for a stable non-zero size. */
-    private boolean awaitCaptureReady(Uri uri) {
-        long last = -1;
-        for (int i = 0; i < 12; i++) {
-            long size = captureSize(uri);
-            if (size < 0) return true; // Provider reports no length; let the decoder judge.
-            if (size > 0 && size == last) return true;
-            last = size;
-            try { Thread.sleep(250); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
-        }
-        return captureSize(uri) > 0;
-    }
+    private JSONObject exifPhotoTime(String uri) { return cn.qingheng.health.media.PhotoMetaHelper.exifPhotoTime(getContentResolver(), uri); }
+    private long captureSize(Uri uri) { return cn.qingheng.health.media.PhotoMetaHelper.captureSize(getContentResolver(), uri); }
+    private boolean awaitCaptureReady(Uri uri) { return cn.qingheng.health.media.PhotoMetaHelper.awaitCaptureReady(getContentResolver(), uri); }
     /** Recover or discard a capture whose result never arrived (e.g. the process died in the camera). */
     private void reconcilePendingCapture() {
         if (!prefs.contains("pending_image_uri") || prefs.getBoolean("pending_image_ready", false)) return;
@@ -2725,132 +2674,11 @@ import java.util.concurrent.Executors;
      * deliberately dropped before the payload is built.
      */
     /** Weekly weight means (ISO weeks, Monday first) up to the given day; the rule weight is judged by. */
-    private JSONObject weeklyWeightMeans(String day) throws Exception {
-        java.util.Map<String, java.util.List<Double>> byWeek = new java.util.TreeMap<>();
-        JSONArray measurements = state.optJSONArray("measurements");
-        if (measurements != null) {
-            for (int i = 0; i < measurements.length(); i++) {
-                JSONObject row = measurements.optJSONObject(i);
-                if (row == null) continue;
-                String date = row.optString("date", row.optString("day", ""));
-                Double weight = finite(row, "weight");
-                if (!validDay(date) || weight == null || date.compareTo(day) > 0) continue;
-                String week = java.time.LocalDate.parse(date)
-                        .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).toString();
-                byWeek.computeIfAbsent(week, key -> new java.util.ArrayList<>()).add(weight);
-            }
-        }
-        JSONObject out = new JSONObject();
-        for (java.util.Map.Entry<String, java.util.List<Double>> entry : byWeek.entrySet()) {
-            double sum = 0;
-            for (Double value : entry.getValue()) sum += value;
-            out.put(entry.getKey(), Math.round(sum / entry.getValue().size() * 10) / 10.0);
-        }
-        return out;
-    }
-
-    /** 训练容量（kg）：有 setDetails 就逐组 reps × weight，旧记录退回 sets × reps × weight。
-     *  与前端 trainingVolumeOf / trainingStatsOf 同口径——金字塔组（10×40 / 8×60 / 5×80）用外层汇总
-     *  （sets=3、reps=10、weight=max 80）会被算成 2400 kg，真实只有 1280 kg。 */
-    private static double exerciseVolumeKg(JSONObject item) {
-        if (item == null) return 0;
-        JSONArray details = item.optJSONArray("setDetails");
-        if (details != null && details.length() > 0) {
-            double volume = 0;
-            for (int i = 0; i < details.length(); i++) {
-                JSONObject set = details.optJSONObject(i);
-                if (set == null) continue;
-                Double reps = finite(set, "reps"), weight = finite(set, "weight");
-                if (reps == null || weight == null || weight <= 0) continue;
-                volume += reps * weight;
-            }
-            return volume;
-        }
-        Double sets = finite(item, "sets"), reps = finite(item, "reps"), weight = finite(item, "weight");
-        if (sets == null || reps == null || weight == null || weight <= 0) return 0;
-        return sets * reps * weight;
-    }
-
-    /** Training sessions inside the window: template, exercise names and total volume per session. */
-    private JSONArray trainingLog(String day, int days) throws Exception {
-        JSONArray out = new JSONArray();
-        JSONArray habits = state.optJSONArray("habits");
-        if (habits == null) return out;
-        String from = java.time.LocalDate.parse(day).minusDays(days - 1L).toString();
-        for (int i = 0; i < habits.length(); i++) {
-            JSONObject row = habits.optJSONObject(i);
-            if (row == null) continue;
-            String date = row.optString("date", "");
-            if (!validDay(date) || date.compareTo(from) < 0 || date.compareTo(day) > 0) continue;
-            JSONArray exercises = row.optJSONArray("exercises");
-            if (exercises == null || exercises.length() == 0) continue;
-            JSONObject entry = new JSONObject().put("date", date).put("template", row.optString("template", ""));
-            JSONArray names = new JSONArray();
-            double volume = 0;
-            boolean anyVolume = false;
-            for (int j = 0; j < exercises.length(); j++) {
-                JSONObject item = exercises.optJSONObject(j);
-                if (item == null) continue;
-                String name = item.optString("name", "").trim();
-                if (name.isEmpty()) continue;
-                names.put(name);
-                double kg = exerciseVolumeKg(item);
-                if (kg > 0) { volume += kg; anyVolume = true; }
-            }
-            entry.put("exercises", names);
-            if (anyVolume) entry.put("volume", Math.round(volume));
-            out.put(entry);
-        }
-        return out;
-    }
-
-    /** Total volume per exercise per ISO week for the last two weeks, so progress is visible. */
-    private JSONObject weeklyVolumeByExercise(String day) throws Exception {
-        java.util.Map<String, java.util.Map<String, Double>> byExercise = new java.util.TreeMap<>();
-        JSONArray habits = state.optJSONArray("habits");
-        if (habits == null) return new JSONObject();
-        String from = java.time.LocalDate.parse(day).minusDays(13).toString();
-        for (int i = 0; i < habits.length(); i++) {
-            JSONObject row = habits.optJSONObject(i);
-            if (row == null) continue;
-            String date = row.optString("date", "");
-            JSONArray exercises = row.optJSONArray("exercises");
-            if (!validDay(date) || exercises == null || date.compareTo(from) < 0 || date.compareTo(day) > 0) continue;
-            String week = java.time.LocalDate.parse(date)
-                    .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).toString();
-            for (int j = 0; j < exercises.length(); j++) {
-                JSONObject item = exercises.optJSONObject(j);
-                if (item == null) continue;
-                String name = item.optString("name", "").trim();
-                if (name.isEmpty()) continue;
-                double kg = exerciseVolumeKg(item);
-                if (kg <= 0) continue;
-                byExercise.computeIfAbsent(name, key -> new java.util.TreeMap<>())
-                        .merge(week, kg, Double::sum);
-            }
-        }
-        JSONObject out = new JSONObject();
-        for (java.util.Map.Entry<String, java.util.Map<String, Double>> entry : byExercise.entrySet()) {
-            JSONObject weeks = new JSONObject();
-            for (java.util.Map.Entry<String, Double> week : entry.getValue().entrySet())
-                weeks.put(week.getKey(), Math.round(week.getValue()));
-            if (weeks.length() >= 1) out.put(entry.getKey(), weeks);
-        }
-        return out;
-    }
-
-    /** Cooking oil recorded for that day, in spoons; null when unrecorded. */
-    private Double oilSpoonsOn(String day) throws Exception {
-        JSONArray habits = state.optJSONArray("habits");
-        if (habits == null) return null;
-        for (int i = 0; i < habits.length(); i++) {
-            JSONObject row = habits.optJSONObject(i);
-            if (row == null || !day.equals(row.optString("date", ""))) continue;
-            Double value = finite(row, "oilSpoons");
-            if (value != null) return value;
-        }
-        return null;
-    }
+    private JSONObject weeklyWeightMeans(String day) throws Exception { return cn.qingheng.health.store.StateAnalytics.weeklyWeightMeans(state, day); }
+    private static double exerciseVolumeKg(JSONObject item) { return cn.qingheng.health.store.StateAnalytics.exerciseVolumeKg(item); }
+    private JSONArray trainingLog(String day, int days) throws Exception { return cn.qingheng.health.store.StateAnalytics.trainingLog(state, day, days); }
+    private JSONObject weeklyVolumeByExercise(String day) throws Exception { return cn.qingheng.health.store.StateAnalytics.weeklyVolumeByExercise(state, day); }
+    private Double oilSpoonsOn(String day) { return cn.qingheng.health.store.StateAnalytics.oilSpoonsOn(state, day); }
 
     /** Only what a short answer needs: today's totals, ranges and the last three days. */
     private String chatDataContextCompact(String selectedDate) throws Exception {
@@ -3482,70 +3310,9 @@ import java.util.concurrent.Executors;
         return result;
     }
 
-    /** Merges read-only external values into existing JSON habits while retaining source IDs in SQLite. */
+    /** Merges read-only external values into existing JSON habits (delegated to store.HealthConnectMerger). */
     private JSONObject applyHealthConnectRecords(JSONArray incoming, int days) throws Exception {
-        JSONObject next = new JSONObject(state.toString());
-        JSONArray habits = next.optJSONArray("habits");
-        if (habits == null) habits = new JSONArray();
-        JSONArray external = next.optJSONArray("healthConnectRecords");
-        if (external == null) external = new JSONArray();
-        Map<String, JSONObject> merged = new HashMap<>();
-        for (int i = 0; i < external.length(); i++) {
-            JSONObject row = external.optJSONObject(i);
-            if (row != null) merged.put(externalKey(row), row);
-        }
-        Map<String, JSONObject> daily = new HashMap<>();
-        JSONArray activities = new JSONArray();
-        for (int i = 0; i < incoming.length(); i++) {
-            JSONObject record = incoming.optJSONObject(i);
-            if (record == null) continue;
-            merged.put(externalKey(record), record);
-            String date = record.optString("date", "");
-            if (!date.matches("\\d{4}-\\d{2}-\\d{2}")) continue;
-            JSONObject summary = daily.get(date);
-            if (summary == null) {
-                summary = new JSONObject().put("date", date);
-                daily.put(date, summary);
-            }
-            String type = record.optString("type", "");
-            double value = record.optDouble("value", 0);
-            if ("steps".equals(type)) summary.put("steps", summary.optDouble("steps", 0) + value);
-            else if ("sleep".equals(type)) summary.put("sleepHours", summary.optDouble("sleepHours", 0) + value);
-            else if ("activeCalories".equals(type)) summary.put("activeCalories", summary.optDouble("activeCalories", 0) + value);
-            else if ("distance".equals(type)) summary.put("distanceMeters", summary.optDouble("distanceMeters", 0) + value);
-            else if ("exercise".equals(type)) {
-                summary.put("exerciseMinutes", summary.optDouble("exerciseMinutes", 0) + value);
-                activities.put(new JSONObject(record.toString()));
-            }
-        }
-        for (JSONObject summary : daily.values()) {
-            JSONObject habit = null;
-            for (int i = 0; i < habits.length(); i++) {
-                JSONObject row = habits.optJSONObject(i);
-                if (row != null && summary.optString("date").equals(row.optString("date", row.optString("day", "")))) { habit = row; break; }
-            }
-            if (habit == null) { habit = new JSONObject().put("date", summary.optString("date")); habits.put(habit); }
-            if (summary.has("steps")) habit.put("steps", Math.round(summary.optDouble("steps")));
-            if (summary.has("sleepHours")) habit.put("sleep", summary.optDouble("sleepHours"));
-            if (summary.has("activeCalories")) habit.put("activeCalories", Math.round(summary.optDouble("activeCalories") * 10.0) / 10.0);
-            if (summary.has("distanceMeters")) habit.put("distanceMeters", Math.round(summary.optDouble("distanceMeters")));
-            if (summary.has("exerciseMinutes")) habit.put("exerciseMinutes", Math.round(summary.optDouble("exerciseMinutes")));
-            habit.put("source", "health_connect");
-        }
-        JSONArray nextExternal = new JSONArray();
-        for (JSONObject row : merged.values()) nextExternal.put(row);
-        next.put("habits", habits).put("healthConnectRecords", nextExternal).put("activities", activities);
-        next.put("healthConnect", new JSONObject()
-                .put("source", "health_connect")
-                .put("lastSyncAt", System.currentTimeMillis())
-                .put("windowDays", days)
-                .put("daily", new JSONArray(daily.values()))
-                .put("records", nextExternal));
-        return next;
-    }
-
-    private static String externalKey(JSONObject row) {
-        return row.optString("source", "health_connect") + "|" + row.optString("sourceId", "") + "|" + row.optString("type", "");
+        return cn.qingheng.health.store.HealthConnectMerger.apply(state, incoming, days);
     }
 
     // ---- Unconfirmed estimate drafts ------------------------------------------------------------
@@ -3622,48 +3389,8 @@ import java.util.concurrent.Executors;
     private static String clipAdvice(String value, int max) { return cn.qingheng.health.ai.AdviceHelpers.clipAdvice(value, max); }
     private static String advicePlainText(JSONArray messages) { return cn.qingheng.health.ai.AdviceHelpers.plainText(messages); }
 
-    /** 手动获取的建议也进「历史建议」，与推送共用 adviceHistory（slot=manual，同一日期覆盖）。 */
     private void saveAdviceHistory(String day, JSONArray messages, String source) throws Exception {
-        if (messages == null || messages.length() == 0) return;
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < messages.length(); i++) {
-            String line = messages.optString(i, "").trim();
-            if (line.isEmpty()) continue;
-            if (sb.length() > 0) sb.append("\n");
-            sb.append(line);
-        }
-        if (sb.length() == 0) return;
-        SharedPreferences prefs = AlarmScheduler.prefs(this);
-        JSONArray history = new JSONArray();
-        try {
-            String saved = prefs.getString("adviceHistory", "");
-            if (!saved.isEmpty()) history = new JSONArray(saved);
-        } catch (Exception ignored) { history = new JSONArray(); }
-        String id = day + "-manual";
-        AdviceText.Presentation shown = AdviceText.presentation(sb.toString());
-        JSONArray presentationActions = new JSONArray();
-        for (String action : shown.actions) presentationActions.put(action);
-        JSONObject presentation = new JSONObject().put("version", 1)
-                .put("verdict", shown.verdict).put("actions", presentationActions);
-        JSONObject record = new JSONObject();
-        record.put("id", id).put("date", day).put("slot", "manual")
-                .put("createdAt", System.currentTimeMillis()).put("source", source).put("message", sb.toString())
-                .put("presentation", presentation);
-        JSONArray next = new JSONArray();
-        boolean replaced = false;
-        for (int i = 0; i < history.length(); i++) {
-            JSONObject old = history.optJSONObject(i);
-            if (old == null) continue;
-            if (id.equals(old.optString("id"))) { next.put(record); replaced = true; } else { next.put(old); }
-        }
-        if (!replaced) next.put(record);
-        int start = Math.max(0, next.length() - 60);
-        JSONArray capped = new JSONArray();
-        for (int i = start; i < next.length(); i++) capped.put(next.get(i));
-        // commit so a just-generated suggestion survives an immediate app close.
-        if (!prefs.edit().putString("adviceHistory", capped.toString()).commit()) {
-            throw fail("建议未能保存到本机，请重试。");
-        }
+        cn.qingheng.health.store.AdviceHistoryStore.saveManual(AlarmScheduler.prefs(this), day, messages, source);
     }
     private static String adviceSystemPrompt() { return cn.qingheng.health.ai.AdviceHelpers.systemPrompt(); }
     private static JSONArray cappedWindow(JSONArray rows, int limit) throws Exception { return cn.qingheng.health.ai.AdviceHelpers.cappedWindow(rows, limit); }

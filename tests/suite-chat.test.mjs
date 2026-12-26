@@ -736,8 +736,9 @@ check('it includes weekly weight means', main.includes('weeklyWeightMeans(select
 check('it includes the last seven days of training', main.includes('trainingLast7Days') && main.includes('trainingLog(selectedDate, 7)'));
 check('it includes per-exercise weekly volume', main.includes('weeklyVolumeByExercise(selectedDate)'));
 check('it includes cooking oil', main.includes('oilSpoonsToday') && main.includes('oilSpoonsOn(selectedDate)'));
-check('training entries carry exercise names and volume', main.includes('entry.put("exercises", names)') && main.includes('entry.put("volume", Math.round(volume))'));
-check('weekly means group by Monday', main.includes('previousOrSame(java.time.DayOfWeek.MONDAY)'));
+const analytics = read('app/src/main/java/cn/qingheng/health/store/StateAnalytics.java');
+check('training entries carry exercise names and volume', analytics.includes('entry.put("exercises", names)') && analytics.includes('entry.put("volume", Math.round(volume))'));
+check('weekly means group by Monday', analytics.includes('previousOrSame(DayOfWeek.MONDAY)'));
 
 // --- network lookup relevance ------------------------------------------------------------------------
 check('a relevance filter exists', main.includes('private static JSONArray relevantResults(JSONArray results, String question, String keywords)'));

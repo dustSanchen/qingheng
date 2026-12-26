@@ -2025,7 +2025,8 @@ vm.runInNewContext(functionSource(readDomain(), 'trainingVolumeOf') + '\n;global
 const pyramidal = {sets: 3, reps: 10, weight: 80, setDetails: [{reps: 10, weight: 40}, {reps: 8, weight: 60}, {reps: 5, weight: 80}]};
 check('金字塔组容量按各组相加', sandbox.__vol([pyramidal]) === 1280, String(sandbox.__vol([pyramidal])));
 check('旧记录仍回退 sets×reps×weight', sandbox.__vol([{sets: 3, reps: 10, weight: 80}]) === 2400);
-check('Java 与前端同口径（抽出共用 helper）', main.includes('private static double exerciseVolumeKg') && (main.match(/exerciseVolumeKg\(/g) || []).length >= 4);
+const analytics = read('app/src/main/java/cn/qingheng/health/store/StateAnalytics.java');
+check('Java 与前端同口径（抽出共用 helper）', analytics.includes('public static double exerciseVolumeKg') && (analytics.match(/exerciseVolumeKg\(/g) || []).length >= 3);
 
 // ④ 草稿保住行的身份，动作名不再被截到 24 字 -------------------------------------------------------
 check('行上写回 planIndex 与 fromPlan', onboarding.includes('data-plan-index="${Number(item.planIndex)}"') && onboarding.includes('data-from-plan="1"'));

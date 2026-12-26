@@ -2878,3 +2878,15 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
   - `app/src/main/java/cn/qingheng/health/store/RecordValidator.java`（124 行）：收拢 `validateImage`、`number`、`requireHabitFields`、`validateNutritionIfPresent`。
 - **`MainActivity.java` 保留 1 行委托入口**，兼容既有调用链与测试契约；累计本会话共抽离 6 个独立类（`BackupManager` / `VoiceInputHelper` / `AdviceHelpers` / `ChatPromptHelper` / `UsageLedger` / `RecordValidator`），`MainActivity.java` 从 **4,385 → 3,911 行**（净减 **474 行**；较最初 4,667 行净减 **756 行**）。
 - **验证**：`build.ps1` 成功，packaging guard 通过，`dist/qingheng-1.5.95.apk` SHA-256 `9CA3A0D901FF53867FE4F4004CC6AF86C3464726FE6EF14DCD538C27B77249BB`；同步更新 6 个测试套件读取对应新类。未自动装机、未提交、未推远端。
+
+
+## 2026-12-25 提交 c4fc4de 并继续抽离 MainActivity.java（3,911 → 3,638 行，版本仍 1.5.95 / 595）
+
+- **已提交**：`c4fc4de`（问答练什么改为替换训练计划 + 前 6 个原生辅助类）。
+- **本轮再抽 4 个内聚 Java 类**：
+  - `app/src/main/java/cn/qingheng/health/media/PhotoMetaHelper.java`（EXIF 解析与拍摄落盘等待）
+  - `app/src/main/java/cn/qingheng/health/store/StateAnalytics.java`（周均体重、逐组容量 `exerciseVolumeKg`、训练窗口日志、双周动作容量、用油查询）
+  - `app/src/main/java/cn/qingheng/health/store/HealthConnectMerger.java`（Health Connect 记录幂等合并进 `habits`）
+  - `app/src/main/java/cn/qingheng/health/store/AdviceHistoryStore.java`（手动建议持久化至 `adviceHistory`，`commit` 防丢）
+- **累计**：本会话共抽出 **10 个独立 Java 类**，`MainActivity.java` 从 **4,385 → 3,638 行**（净减 **747 行**；较最初 4,667 行净减 **1,029 行**）。
+- **验证**：`build.ps1` 成功，packaging guard 通过，`dist/qingheng-1.5.95.apk` SHA-256 `A0495C544420DDE22EA2717D025EE6F0886E45B09767320F40FC98D73A119F83`；同步更新 4 个测试套件断言。

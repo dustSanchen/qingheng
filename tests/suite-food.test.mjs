@@ -1029,10 +1029,11 @@ check('photo provenance is whitelisted', main.includes('Arrays.asList("camera", 
 check('an unusable timestamp falls back to unknown', /return new JSONObject\(\)\.put\("photoTakenAt", JSONObject\.NULL\)\.put\("photoTimeSource", "unknown"\);/.test(main));
 check('the camera capture is stamped before launch', main.includes('.putString("pending_photo_time_source", "camera")'));
 check('gallery picks drop a stale camera stamp', main.includes('.remove("pending_photo_taken_at").putString("pending_photo_time_source", "unknown")'));
-check('EXIF DateTimeOriginal is read', main.includes('TAG_DATETIME_ORIGINAL'));
-check('an EXIF offset is used when present', main.includes('TAG_OFFSET_TIME_ORIGINAL') && main.includes('"exif"'));
-check('an offset-less EXIF time is marked exif-local', main.includes('"exif-local"'));
-check('a future capture time is rejected', main.includes('isAfter(java.time.Instant.now().plus(java.time.Duration.ofDays(1)))'));
+const photoMeta = fs.readFileSync('app/src/main/java/cn/qingheng/health/media/PhotoMetaHelper.java', 'utf8');
+check('EXIF DateTimeOriginal is read', photoMeta.includes('TAG_DATETIME_ORIGINAL'));
+check('an EXIF offset is used when present', photoMeta.includes('TAG_OFFSET_TIME_ORIGINAL') && photoMeta.includes('"exif"'));
+check('an offset-less EXIF time is marked exif-local', photoMeta.includes('"exif-local"'));
+check('a future capture time is rejected', photoMeta.includes('isAfter(Instant.now().plus(Duration.ofDays(1)))'));
 check('the pending photo metadata helper exists', main.includes('private JSONObject pendingPhotoMetadata(String uri)'));
 check('the delivered payload carries the photo time', main.includes('.put("photoTakenAt", photoTime.opt("photoTakenAt"))'));
 check('pending photo time is cleared with the capture', main.includes('.remove("pending_photo_taken_at").remove("pending_photo_time_source")'));
