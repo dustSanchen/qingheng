@@ -4,6 +4,9 @@
  */
 import fs from 'node:fs';
 import vm from 'node:vm';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import {functionSource} from './lib/extract.mjs';
 
 let __fail = 0;
@@ -281,12 +284,14 @@ check('state schema version and migration exist',
   && main.includes('backupBeforeMigration'));
 check('calc module is loaded before app.js', html.includes('./calc.js'));
 
-check('estimate turns DeepSeek thinking off',
-  main.includes('CAP_ESTIMATE, false, ESTIMATE_TEMPERATURE)') && main.includes(', false, ESTIMATE_TEMPERATURE).trim();')
-  && main.includes('ChatCompletion.completeMessage'));
-check('thinking is only disabled for DeepSeek',
-  completion.includes('private static void disableThinking')
-  && completion.includes('"thinking", new JSONObject().put("type", "disabled")'));
+check('estimate uses a fast low-effort pass and a high-effort review retry',
+  main.includes('CAP_ESTIMATE_FAST = 4096') && main.includes('CAP_ESTIMATE_REVIEW = 8192')
+  && main.includes('review ? ChatCompletion.EFFORT_HIGH : ChatCompletion.EFFORT_LOW')
+  && main.includes('new JSONObject().put("type", "json_object")')
+  && main.includes('ESTIMATE_TEMPERATURE, effort, jsonFormat'));
+check('thinking is only controlled for DeepSeek and respects explicit reasoning effort',
+  completion.includes('"thinking", new JSONObject().put("type", "disabled")')
+  && completion.includes('EFFORT_NONE.equals(effort)') && completion.includes('payload.put("reasoning_effort", effort)'));
 check('estimates sample at zero temperature while other chat keeps the shared default', main.includes('ESTIMATE_TEMPERATURE = 0.0') && completion.includes('DEFAULT_TEMPERATURE = 0.2') && completion.includes('completeMessage(JSONObject config, String apiKey, String model, JSONArray messages, JSONArray tools, int maxTokens, boolean thinking, double temperature)') && completion.includes('Delta onDelta, Delta onThink, UsageSink onUsage, boolean thinking, double temperature)') && completion.includes('Math.max(0.0, Math.min(2.0, temperature))'));
 
 check('streaming chat honours logToHistory:false', adapter.includes("if(body?.logToHistory!==false) await storageRequest('/api/chatlog'"));
@@ -422,6 +427,290 @@ check('both record forms install the clear controls', (body.match(/installFieldC
 check('explicit clear can save a sole saved field', rest.includes("explicit.some(key => row && number(row[key]) !== null)") && rest.includes("explicit.some(key=>row && number(row[key])!==null)"));
 check('a manual all-empty save still errors', rest.includes("请至少填写一项测量数据") && rest.includes("请至少填写一项日常习惯"));
 
+console.log('FAIL total: ' + fail);
+;return typeof fail === 'number' ? fail : 0;
+});
+
+await __run("ai-request-and-image-budget", async () => {
+/**
+ * 离线行为验证：真实编译 ChatCompletion.buildPayload 与 ImageEncoder.fitScale 在桌面 JVM 上跑；
+ * 图片压缩函数在 vm 里用假 canvas 跑真实片段。全部不联网、不读密钥。
+ */
+let fail = 0;
+const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
+const read = p => fs.readFileSync(p, 'utf8');
+const jdk = fs.readdirSync('toolchain/jdk').map(n => path.join('toolchain/jdk', n))[0];
+const javac = path.join(jdk, 'bin', process.platform === 'win32' ? 'javac.exe' : 'javac');
+const java = path.join(jdk, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
+const androidJar = path.join(fs.readdirSync('toolchain/platform').map(n => path.join('toolchain/platform', n))[0], 'android.jar');
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'qingheng-ai-'));
+try {
+  // --- 1. request payload rules, run for real ------------------------------------------------
+  execFileSync(javac, ['-encoding', 'UTF-8', '-cp', androidJar, '-d', work,
+    'tests/lib/jvmstub/org/json/JSONException.java', 'tests/lib/jvmstub/org/json/JSONObject.java', 'tests/lib/jvmstub/org/json/JSONArray.java',
+    'app/src/main/java/cn/qingheng/health/ChatCompletion.java', 'app/src/main/java/cn/qingheng/health/PublicError.java',
+    'tests/lib/ChatPayloadHarness.java'], {stdio: 'pipe'});
+  const payloadOut = execFileSync(java, ['-cp', work + path.delimiter + androidJar, 'cn.qingheng.health.ChatPayloadHarness'], {encoding: 'utf8'}).trim();
+  const counts = /checks=(\d+) failures=(\d+)/.exec(payloadOut);
+  check('ChatCompletion payload harness passes all behaviour checks', !!counts && Number(counts[1]) >= 30 && counts[2] === '0', payloadOut.split(/\r?\n/).pop());
+  check('low/high reasoning sends reasoning_effort, enables thinking, never disables it and omits DeepSeek temperature',
+    read('app/src/main/java/cn/qingheng/health/ChatCompletion.java').includes('payload.put("reasoning_effort", effort)')
+    && read('app/src/main/java/cn/qingheng/health/ChatCompletion.java').includes('if (!(deepseek && reasoning)) payload.put("temperature", samplingTemperature);'));
+
+  // --- 2. truncation marker and json_object retry wiring -------------------------------------
+  const completion = read('app/src/main/java/cn/qingheng/health/ChatCompletion.java');
+  const mainJava = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
+  check('finish_reason length is carried as truncated:true on buffered replies',
+    completion.includes('.put("finishReason", finishReason).put("truncated", truncated)') && completion.includes('FINISH_LENGTH.equals(finishReason)'));
+  check('finish_reason length throws a recognisable TruncatedReplyException on streams',
+    completion.includes('if (FINISH_LENGTH.equals(finishReason)) throw new TruncatedReplyException(streamed);')
+    && completion.includes('public static final class TruncatedReplyException extends PublicError'));
+  check('blank JSON replies are retried once with a backoff in both transports',
+    completion.includes('int attempts = jsonMode ? 1 + JSON_BLANK_RETRIES : 1;') && completion.includes('pauseBeforeRetry()')
+    && completion.includes('static long JSON_RETRY_BACKOFF_MS = 350;') && completion.includes('private static final class BlankJsonReply extends Exception'));
+  check('token usage of a blank attempt is merged with its retry', completion.includes('usage = mergeUsage(usage, response.optJSONObject("usage"));'));
+  check('estimate escalates an unusable fast pass to high effort / 8192', mainJava.includes('int attempts = review ? 1 : 2;')
+    && mainJava.includes('effort = ChatCompletion.EFFORT_HIGH;') && mainJava.includes('maxTokens = CAP_ESTIMATE_REVIEW;'));
+  check('scale reading enables low-effort thinking with a 2048 ceiling and json_object retry', mainJava.includes('private static final int CAP_SCALE = 2048;')
+    && mainJava.includes('private static final int CAP_SCALE_REVIEW = 4096;')
+    && mainJava.includes('String effort = ChatCompletion.EFFORT_LOW;')
+    && mainJava.includes('true, 0.0, effort, jsonFormat);'));
+  check('today plan has 4096 tokens and no blind x4 retry', mainJava.includes('private static final int CAP_PLAN = 4096;') && !mainJava.includes('cap * 4'));
+  check('estimate retries send review:true to the native layer', read('app/src/fragments/47-diet-controls.fragment.js').includes("form.dataset.estimateReview==='1'")
+    && read('app/src/fragments/47-diet-controls.fragment.js').includes("{...payload,review:true}"));
+  // --- 2b. offline prompt A/B against the frozen v9 baseline -----------------------------------
+  const abOut = execFileSync(process.execPath, ['tools/estimate-prompt-ab.mjs'], { encoding: 'utf8' });
+  check('offline prompt A/B: new static system is identical across anchors/preferences and carries the evidence order',
+    /checks=9 failed=0/.test(abOut), abOut.trim().split(/\r?\n/).pop());
+  const ab = JSON.parse(read('build/estimate-prompt-ab.json'));
+  check('prompt A/B proves dynamic data moved out of system into user',
+    ab.rows.filter(r => r.prefsInOldSystem).every(r => !r.prefsInNewSystem && r.prefsInNewUser)
+    && ab.rows.filter(r => r.anchorsInOldSystem).every(r => !r.anchorsInNewSystem && r.anchorsInNewUser)
+    && new Set(ab.rows.map(r => r.newSystemHash)).size === 1 && new Set(ab.rows.map(r => r.oldSystemHash)).size > 1);
+
+  // --- 3. image scale factor, run for real on the JVM -----------------------------------------
+  const fitHarness = [
+    'import cn.qingheng.health.media.ImageEncoder;',
+    'public class FitHarness {',
+    '  static String dims(int w, int h) {',
+    '    double s = ImageEncoder.fitScale(w, h, ImageEncoder.MAX_PIXELS);',
+    '    return Math.max(1, (int) Math.floor(w * s)) + "x" + Math.max(1, (int) Math.floor(h * s));',
+    '  }',
+    '  public static void main(String[] args) {',
+    '    System.out.println("square=" + dims(2000, 2000));',
+    '    System.out.println("portrait=" + dims(1080, 2400));',
+    '    System.out.println("landscape=" + dims(4032, 3024));',
+    '    System.out.println("tiny=" + dims(100, 50));',
+    '    System.out.println("extreme=" + dims(20000, 100));',
+    '  }',
+    '}'
+  ].join('\n');
+  const fitWork = path.join(work, 'fit');
+  fs.mkdirSync(fitWork, {recursive: true});
+  fs.writeFileSync(path.join(fitWork, 'FitHarness.java'), fitHarness);
+  execFileSync(javac, ['-encoding', 'UTF-8', '-cp', androidJar, '-d', fitWork,
+    'app/src/main/java/cn/qingheng/health/media/ImageEncoder.java', path.join(fitWork, 'FitHarness.java')], {stdio: 'pipe'});
+  const fitOut = execFileSync(java, ['-cp', fitWork + path.delimiter + androidJar, 'FitHarness'], {encoding: 'utf8'});
+  const fit = Object.fromEntries(fitOut.trim().split(/\r?\n/).map(line => line.trim().split('=')));
+  const area = dim => dim.split('x').map(Number).reduce((a, b) => a * b, 1);
+  check('square photo fits 1,600,000 px', fit.square === '1264x1264', fit.square);
+  check('portrait 1080x2400 keeps area at 1,598,480 px', fit.portrait === '848x1885' && area(fit.portrait) === 1598480, fit.portrait);
+  check('landscape 4032x3024 lands on 1460x1095', fit.landscape === '1460x1095', fit.landscape);
+  check('a small image is never upscaled', fit.tiny === '100x50', fit.tiny);
+  check('extreme 20000x100 is capped at the 8192 px edge', fit.extreme === '8192x40' && area(fit.extreme) <= 1600000, fit.extreme);
+  check('every fitted photo stays within both ceilings', ['square', 'portrait', 'landscape', 'extreme'].every(k => {
+    const [w, h] = fit[k].split('x').map(Number);
+    return area(fit[k]) <= 1600000 && w <= 8192 && h <= 8192;
+  }));
+  const encoder = read('app/src/main/java/cn/qingheng/health/media/ImageEncoder.java');
+  check('native encoder uses the shared area/side fit and quality 85', encoder.includes('double scale = fitScale(w, h, maxPixels);')
+    && encoder.includes('MAX_PIXELS = 1600000') && encoder.includes('MAX_SIDE = 8192')
+    && (mainJava.match(/readImageAsDataUri\(parsed, 1600000, 85\)/g) || []).length === 2);
+
+  // --- 4. the real JS compression functions in a vm ------------------------------------------
+  const makeCanvasEnv = () => {
+    const state = { dims: [100, 100], calls: [], last: null };
+    class FakeImage {
+      constructor() {
+        this.width = state.dims[0]; this.height = state.dims[1];
+        this.naturalWidth = state.dims[0]; this.naturalHeight = state.dims[1];
+      }
+      set src(value) { queueMicrotask(() => this.onload && this.onload()); }
+    }
+    const sandbox = {
+      URL: { createObjectURL: () => 'blob:fake', revokeObjectURL: () => {} },
+      Image: FakeImage,
+      Math, Promise, Error, Number, String,
+      document: { createElement: tag => {
+        if (tag !== 'canvas') throw new Error('unexpected element ' + tag);
+        const ctx = { fillStyle: '', fillRect() { state.filled = true; }, drawImage() {} };
+        const canvas = { width: 0, height: 0, getContext: () => ctx,
+          toDataURL(type, quality) {
+            state.last = { type, quality, width: canvas.width, height: canvas.height, area: canvas.width * canvas.height, filled: state.filled === true };
+            state.calls.push(state.last);
+            return 'data:image/jpeg;base64,FAKE';
+          } };
+        return canvas;
+      } }
+    };
+    vm.createContext(sandbox);
+    return { sandbox, state };
+  };
+  const weekSrc = read('app/src/fragments/61-training-week-render.fragment.js');
+  const env1 = makeCanvasEnv();
+  vm.runInContext(functionSource(weekSrc, 'compressImage'), env1.sandbox);
+  const runCompress = async (w, h) => {
+    env1.state.dims = [w, h]; env1.state.filled = false; env1.state.last = null;
+    const out = await env1.sandbox.compressImage({ name: 'meal.jpg', type: 'image/jpeg', size: 1024 });
+    return { out, call: env1.state.last };
+  };
+  let r = await runCompress(4032, 3024);
+  check('compressImage: 4032x3024 -> 1460x1095, JPEG 0.85, white base', r.call.width === 1460 && r.call.height === 1095 && r.call.type === 'image/jpeg' && r.call.quality === 0.85 && r.call.filled, JSON.stringify(r.call));
+  r = await runCompress(1080, 2400);
+  check('compressImage: portrait keeps 1,598,480 px', r.call.width === 848 && r.call.height === 1885 && r.call.area === 1598480, JSON.stringify(r.call));
+  r = await runCompress(100, 50);
+  check('compressImage: never upscales, quality still 0.85', r.call.width === 100 && r.call.height === 50 && r.call.quality === 0.85, JSON.stringify(r.call));
+  r = await runCompress(20000, 100);
+  check('compressImage: extreme aspect keeps long edge at 8192', r.call.width === 8192 && r.call.height === 40 && r.call.area <= 1600000, JSON.stringify(r.call));
+  let heicBlocked = false;
+  try { await env1.sandbox.compressImage({ name: 'x.heic', type: 'image/heic', size: 10 }); } catch { heicBlocked = true; }
+  check('compressImage: HEIC is still rejected', heicBlocked);
+
+  const bodySrc = read('app/src/fragments/31-body.fragment.js');
+  const shrinkStart = bodySrc.indexOf('const shrink = file =>');
+  const shrinkEnd = bodySrc.indexOf('const askFor = picker =>', shrinkStart);
+  check('shrink() slice found', shrinkStart > 0 && shrinkEnd > shrinkStart);
+  const env2 = makeCanvasEnv();
+  vm.runInContext(bodySrc.slice(shrinkStart, shrinkEnd) + '\nthis.shrink = shrink;', env2.sandbox);
+  env2.state.dims = [1080, 2400];
+  const bodyOut = await env2.sandbox.shrink({ name: 'scale.jpg', type: 'image/jpeg', size: 1024 });
+  check('body scale shrink(): portrait 1080x2400 -> 848x1885 at JPEG 0.85', bodyOut === 'data:image/jpeg;base64,FAKE' && env2.state.last.width === 848 && env2.state.last.height === 1885 && env2.state.last.quality === 0.85, JSON.stringify(env2.state.last));
+  env2.state.dims = [4032, 3024];
+  await env2.sandbox.shrink({ name: 'scale.jpg', type: 'image/jpeg', size: 1024 });
+  check('body scale shrink(): 4032x3024 -> 1460x1095', env2.state.last.width === 1460 && env2.state.last.height === 1095, JSON.stringify(env2.state.last));
+} finally {
+  fs.rmSync(work, { recursive: true, force: true });
+}
+console.log('FAIL total: ' + fail);
+;return typeof fail === 'number' ? fail : 0;
+});
+
+await __run("vision-eval-and-oil", async () => {
+let fail = 0;
+const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (detail === undefined ? '' : '  -> ' + detail)); if (!ok) fail++; };
+const read = p => fs.readFileSync(p, 'utf8');
+
+// --- 1. vision-eval pure flow in a vm with an isolated localStorage ---------------------------
+const diet = read('app/src/fragments/45-diet-ui.fragment.js');
+const controlsSrc = read('app/src/fragments/47-diet-controls.fragment.js');
+const start = controlsSrc.indexOf('// ---- vision-eval');
+const end = controlsSrc.indexOf('function installPhotoEntry', start);
+const store = new Map();
+const sandbox = {
+  localStorage: { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
+  JSON, Date, Math, Number, String, Array, Object, Promise, Image: undefined
+};
+vm.createContext(sandbox);
+vm.runInContext(controlsSrc.slice(start, end) + '\nthis.evalApi={visionEvalRows,visionEvalPush,visionEvalSummary,visionEvalDiff,visionEvalArm,visionEvalRecordSaved,visionEvalRecordAbandoned,visionEvalMarkUndone,visionEvalExportText,VISION_EVAL_KEY,VISION_EVAL_LIMIT,VISION_EVAL_CONFIG_TAG};', sandbox);
+const ev = sandbox.evalApi;
+check('vision-eval uses its own localStorage key, 300 ring and one config_tag constant',
+  ev.VISION_EVAL_KEY === 'qingheng.vision-eval.v1' && ev.VISION_EVAL_LIMIT === 300 && ev.VISION_EVAL_CONFIG_TAG === 'ds-flash-v11_area1.6M_low_json'
+  && !controlsSrc.slice(start, end).includes('/api/') && !controlsSrc.slice(start, end).replace(/\/\/.*$/gm, '').includes('state.'));
+const draftSnap = ev.visionEvalSummary({ items: [{ name: '米饭', method: '蒸', grams: 150 }, { name: '鸡胸肉', method: '蒸', grams: 100 }], totals: { calories: 500 } }, 'normal');
+const finalSnap = ev.visionEvalSummary({ items: [{ name: '米饭', method: '蒸', grams: 150 }, { name: '鸡胸肉', method: '煎', grams: 120 }], totals: { calories: 600 } }, 'high');
+const diff = ev.visionEvalDiff(draftSnap, finalSnap);
+check('kcal_pct follows |draft-final|/final*100', diff.kcal_pct === Math.round(Math.abs(500 - 600) / 600 * 100 * 100) / 100, JSON.stringify(diff));
+check('diff flags method/oil changes and not renames when names line up', diff.method_changed === true && diff.oil_level_changed === true && diff.renamed_or_swapped === false && diff.added_or_removed === false, JSON.stringify(diff));
+const renamedDiff = ev.visionEvalDiff(draftSnap, ev.visionEvalSummary({ items: [{ name: '米饭', method: '蒸', grams: 150 }, { name: '鸡腿', method: '煎', grams: 120 }, { name: '西兰花', method: '蒸', grams: 100 }], totals: { calories: 0 } }, 'low'));
+check('rename/add flags are set and final.kcal<=0 yields null kcal_pct', renamedDiff.renamed_or_swapped === true && renamedDiff.added_or_removed === true && renamedDiff.kcal_pct === null, JSON.stringify(renamedDiff));
+
+const liveDraft = { kcal: 500, oil_level: 'normal', items: [{ name: '原始名', method: '蒸', g: 150 }] };
+ev.visionEvalArm({ draft: liveDraft, latency_ms: 812.4, finish_reason: 'stop', retried: false, image_meta: { w: 848, h: 1885, kb: 234.5, count: 1 } });
+liveDraft.items[0].name = '后来改的'; liveDraft.kcal = 999;
+const savedEntry = ev.visionEvalRecordSaved('meal-1', { kcal: 550, oil_level: 'normal', items: [{ name: '原始名', method: '蒸', g: 150 }] });
+check('draft snapshot is immutable and saved record carries the required fields',
+  savedEntry && savedEntry.draft.items[0].name === '原始名' && savedEntry.draft.kcal === 500
+  && savedEntry.meal_id === 'meal-1' && savedEntry.config_tag === ev.VISION_EVAL_CONFIG_TAG && savedEntry.latency_ms === 812
+  && savedEntry.finish_reason === 'stop' && savedEntry.retried === false && savedEntry.saved_photo_file === '' && savedEntry.undone === false
+  && savedEntry.image_meta && savedEntry.image_meta.w === 848 && savedEntry.image_meta.h === 1885 && savedEntry.image_meta.kb === 234.5 && savedEntry.image_meta.count === 1
+  && Number.isFinite(savedEntry.ts) === false && typeof savedEntry.ts === 'string' && savedEntry.diff && savedEntry.diff.kcal_pct === 9.09, JSON.stringify(savedEntry));
+check('saved record has draft/final/diff and no image data or key field', savedEntry.final.kcal === 550 && !JSON.stringify(savedEntry).includes('base64') && !JSON.stringify(savedEntry).includes('sk-') && !JSON.stringify(savedEntry).includes('data:image'));
+
+ev.visionEvalArm({ draft: draftSnap, latency_ms: 1200, finish_reason: 'length', retried: true, image_meta: { w: 848, h: 1885, kb: 234.5, count: 1 } });
+const abandonedOk = ev.visionEvalRecordAbandoned();
+const rowsAfterAbandon = ev.visionEvalRows();
+const abandonRow = rowsAfterAbandon[rowsAfterAbandon.length - 1];
+check('abandon logs only a lightweight row without diet details',
+  abandonedOk === true && abandonRow.abandoned === true && abandonRow.latency_ms === 1200 && abandonRow.finish_reason === 'length' && abandonRow.retried === true
+  && !Object.prototype.hasOwnProperty.call(abandonRow, 'draft') && !Object.prototype.hasOwnProperty.call(abandonRow, 'final') && !Object.prototype.hasOwnProperty.call(abandonRow, 'diff') && !Object.prototype.hasOwnProperty.call(abandonRow, 'items'));
+ev.visionEvalArm({ draft: draftSnap, latency_ms: 900, finish_reason: 'stop', retried: false, image_meta: { w: 1, h: 1, kb: 1, count: 1 } });
+ev.visionEvalRecordSaved('meal-2', finalSnap);
+check('undo marks only the matching meal as undone', ev.visionEvalMarkUndone('meal-2') === true && ev.visionEvalRows().find(r => r.meal_id === 'meal-2').undone === true && ev.visionEvalRows().find(r => r.meal_id === 'meal-1').undone === false && ev.visionEvalMarkUndone('missing') === false);
+
+vm.runInContext('localStorage.setItem(VISION_EVAL_KEY, "[]"); for (let i = 0; i < 305; i++) visionEvalPush({ i });', sandbox);
+const ringRows = ev.visionEvalRows();
+check('ring keeps the newest 300 and evicts the oldest', ringRows.length === 300 && ringRows[0].i === 5 && ringRows[299].i === 304);
+const exported = ev.visionEvalExportText();
+check('export is JSONL and never carries image base64 or keys', exported.trim().split('\n').length === 300 && !exported.includes('data:image') && !exported.includes('base64') && !exported.includes('sk-'));
+const controls = read('app/src/fragments/47-diet-controls.fragment.js');
+check('only fresh API image previews arm the eval; eval metadata is stripped before preview',
+  controls.includes("if (imageData && evalInfo && data && data.source === 'api')") && controls.includes('if(data) delete data.eval;')
+  && controls.includes('previewSnapshot()') && controls.includes('visionEvalArm('));
+check('discard/confirm/undo hooks exist with slice-safe guards', read('app/src/fragments/45-diet-ui.fragment.js').includes('visionEvalRecordAbandoned();') && read('app/src/fragments/45-diet-ui.fragment.js').includes('visionEvalRecordSaved((savedRow && savedRow.id)') && read('app/src/fragments/45-diet-ui.fragment.js').includes("typeof visionEvalMarkUndone === 'function'"));
+check('export entry exists in data page only (no record-page UI noise)', read('app/src/main/assets/index.html').includes('id="export-vision-eval"') && !diet.includes('export-vision-eval'));
+
+// --- 2. eval-vision-log.mjs against synthetic JSONL -------------------------------------------
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'qingheng-eval-'));
+try {
+  const emptyFile = path.join(work, 'empty.jsonl');
+  fs.writeFileSync(emptyFile, '', 'utf8');
+  const emptyOut = execFileSync(process.execPath, ['tools/eval-vision-log.mjs', emptyFile], { encoding: 'utf8' });
+  check('eval script handles an empty file without throwing', emptyOut.includes('有效记录 0 条'));
+  const logFile = path.join(work, 'vision-eval.jsonl');
+  const rows = [
+    { ts: '2026-12-26T10:00:00.000Z', meal_id: 'm1', config_tag: 'tagA', latency_ms: 1000, finish_reason: 'stop', retried: false, undone: true, diff: { kcal_pct: 10, method_changed: true, oil_level_changed: false, renamed_or_swapped: false, added_or_removed: false } },
+    { ts: '2026-12-26T10:01:00.000Z', meal_id: 'm2', config_tag: 'tagA', latency_ms: 2000, finish_reason: 'stop', retried: false, undone: false, diff: { kcal_pct: 0, method_changed: false, oil_level_changed: false, renamed_or_swapped: false, added_or_removed: false } },
+    { ts: '2026-12-26T10:02:00.000Z', config_tag: 'tagA', latency_ms: 3000, finish_reason: 'length', retried: true, abandoned: true },
+    { ts: '2026-12-26T10:03:00.000Z', meal_id: 'm3', config_tag: 'tagA', latency_ms: 1500, finish_reason: 'stop', retried: true, undone: false, diff: { kcal_pct: null, method_changed: false, oil_level_changed: true, renamed_or_swapped: false, added_or_removed: false } },
+    { ts: '2026-12-26T10:04:00.000Z', meal_id: 'm4', config_tag: 'tagB', latency_ms: 500, finish_reason: 'stop', retried: false, undone: false, diff: { kcal_pct: 5, method_changed: false, oil_level_changed: false, renamed_or_swapped: true, added_or_removed: false } }
+  ];
+  fs.writeFileSync(logFile, rows.map(r => JSON.stringify(r)).join('\n') + '\nbad-line\n', 'utf8');
+  const jsonOut = JSON.parse(execFileSync(process.execPath, ['tools/eval-vision-log.mjs', logFile, '--json'], { encoding: 'utf8' }));
+  const a = jsonOut.groups.find(g => g.config_tag === 'tagA');
+  const b = jsonOut.groups.find(g => g.config_tag === 'tagB');
+  check('eval script groups by config_tag and ignores bad lines', jsonOut.records === 5 && jsonOut.badLines === 1 && jsonOut.groups.length === 2 && !!a && !!b);
+  check('eval script computes counts/rates per tag', a.total === 4 && a.saved === 3 && a.abandoned === 1 && a.undone === 1 && a.abandonRate === 0.25 && a.undoRate === 1 / 3 && b.saved === 1 && b.undoRate === 0, JSON.stringify(a));
+  check('eval script excludes null kcal_pct and handles final.kcal<=0', a.kcalSamples === 2 && a.kcalExcluded === 1 && Math.abs(a.kcalMape - 5) < 1e-9 && Math.abs(a.kcalMedian - 5) < 1e-9, JSON.stringify(a));
+  check('eval script computes rewrite/truncation/retry rates', a.methodChangedRate === 1 / 3 && a.oilLevelChangedRate === 1 / 3 && a.truncatedRate === 0.25 && a.retriedRate === 0.5 && b.renamedRate === 1, JSON.stringify(a));
+  check('eval script computes nearest-rank latency P50/P95', a.latencyP50 === 1500 && a.latencyP95 === 3000 && b.latencyP50 === 500, JSON.stringify(a));
+} finally { fs.rmSync(work, { recursive: true, force: true }); }
+
+// --- 3. prompts json word, timeout alignment, usage recording and oil aliases ----------------
+const prompts = read('app/src/main/java/cn/qingheng/health/ai/Prompts.java');
+const mealPromptBlock = prompts.slice(prompts.indexOf('public static String mealEstimate()'), prompts.indexOf('public static String scaleReading()'));
+const scalePromptBlock = prompts.slice(prompts.indexOf('public static String scaleReading()'), prompts.indexOf('public static String dailyAdvice('));
+check('meal and scale static prompts contain lowercase json and full structure examples', mealPromptBlock.includes('json_object') && mealPromptBlock.includes('只返回严格 JSON（json_object）') && mealPromptBlock.includes('items') && mealPromptBlock.includes('calories') && mealPromptBlock.includes('surface_gloss') && scalePromptBlock.includes('只返回严格 JSON（json_object）') && scalePromptBlock.includes('weight') && scalePromptBlock.includes('bodyFat') && scalePromptBlock.includes('measuredAt'));
+check('prompt version was bumped for the json wording', prompts.includes('public static final int PROMPT_VERSION = 11;'));
+const mainJava = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
+const estimateBlock = mainJava.slice(mainJava.indexOf('private JSONObject estimate(JSONObject b, ChatCompletion.Delta sink, ChatCompletion.Delta think)'), mainJava.indexOf('private static String estimateUserData'));
+check('estimate total budget stays inside the adapter/page outer waits', mainJava.includes('estimateStarted + (sink == null ? 80000L : 110000L)') && mainJava.includes('estimateStarted + (sink == null ? 28000L : 35000L)') && read('app/src/main/assets/native-adapter.js').includes('},120000);') && read('app/src/main/assets/native-adapter.js').includes('},90000);'));
+check('both low and high attempts pass their deadline to ChatCompletion', estimateBlock.includes('true, ESTIMATE_TEMPERATURE, effort, jsonFormat, attemptDeadline)') && estimateBlock.includes('reason -> attemptFinish[0] = reason == null ? "" : reason, attemptDeadline)'));
+check('usage is recorded for the failed low pass and the high pass', estimateBlock.includes('recordUsage(done.optJSONObject("usage"), usageModel);') && (estimateBlock.match(/recordUsage\(/g) || []).length >= 2 && estimateBlock.includes('usage -> recordUsage(usage, usageModel)'));
+check('eval metadata is attached only to the response, never to persisted meal values', estimateBlock.includes('draft.put("eval", new JSONObject()') && !estimateBlock.includes('values.put("eval"'));
+check('scale reading passes json_object and retries once at high effort/4096', mainJava.includes('private static final int CAP_SCALE_REVIEW = 4096;') && mainJava.includes('true, 0.0, effort, jsonFormat);') && mainJava.includes('effort = ChatCompletion.EFFORT_HIGH;'));
+
+const domain = read('app/src/fragments/42-diet-domain.fragment.js');
+const line = name => { const m = domain.match(new RegExp('^\\s*const ' + name + ' = .*$', 'm')); if (!m) throw new Error('missing ' + name); return m[0]; };
+const oilBox = { number: v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v)), Math, Object, String };
+vm.createContext(oilBox);
+vm.runInContext(line('OIL_METHOD_FACTORS') + '\n' + line('OIL_METHOD_ALIASES') + '\n' + functionSource(domain, 'oilMethodKey') + '\n' + functionSource(domain, 'oilRuleFor') + '\nthis.f=OIL_METHOD_FACTORS;this.a=OIL_METHOD_ALIASES;this.key=oilMethodKey;this.rule=oilRuleFor;', oilBox);
+const vocab = ['炒', '爆炒', '红烧', '干锅', '煎', '炸', '油淋', '烤', '蒸', '煮', '炖', '凉拌', '白灼', '生食', '其他'];
+check('every model cooking method maps to an oil factor key', vocab.every(m => Object.prototype.hasOwnProperty.call(oilBox.f, oilBox.key(m))));
+const common = { 清蒸: '蒸', 水煮: '煮', 清炖: '炖', 卤: '炖', 少油煎: '煎', 空气炸: '烤', 白灼: '白灼', 凉拌: '凉拌' };
+check('high-frequency Chinese method variants no longer fall into unknown 其他', Object.entries(common).every(([from, to]) => oilBox.key(from) === to && Object.prototype.hasOwnProperty.call(oilBox.f, to)), JSON.stringify(Object.fromEntries(Object.keys(common).map(k => [k, oilBox.key(k)]))));
+check('common English enum aliases map to the same Chinese factor keys', ['steamed', 'boiled', 'stir_fried', 'pan_fried', 'deep_fried', 'grilled', 'braised', 'blanched', 'cold_dressed', 'air_fried'].every(k => Object.prototype.hasOwnProperty.call(oilBox.f, oilBox.key(k))));
+check('oil amounts follow the mapped method (清炖 2, 空气炸 6, 水煮 1.8/180g, 白灼 0)', oilBox.rule('清炖', 100) === 2 && oilBox.rule('空气炸', 100) === 6 && oilBox.rule('水煮', 180) === 1.8 && oilBox.rule('白灼', 200) === 0);
+check('app.js carries no banned tech copy on user surfaces and keeps the new hint', !read('app/src/main/assets/app.js').includes('视觉模型') && !read('app/src/main/assets/app.js').includes('模型估算') && read('app/src/main/assets/app.js').includes('文字优先按本机食物库估算；拍照识别需先在设置中开启。结果请核对后再保存。'));
 console.log('FAIL total: ' + fail);
 ;return typeof fail === 'number' ? fail : 0;
 });

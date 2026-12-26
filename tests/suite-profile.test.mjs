@@ -52,7 +52,8 @@ console.log('PASS alarm/catch-up: per-day slot dedupe, startup catch-up, private
 });
 
 await __run("camera-bugfix", async () => {
-const java=fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java','utf8');
+const java=fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java','utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/media/ImageEncoder.java','utf8');
 const js=fs.readFileSync('app/src/main/assets/app.js','utf8');
 
 // 1. Denied camera permission must tell the user, not fail silently.
@@ -92,7 +93,8 @@ console.log('PASS camera-bugfix: permission feedback, launch failure notice, tar
 await __run("camera-lifecycle", async () => {
 const base='app/src/main/';
 const js=fs.readFileSync(base+'assets/app.js','utf8');
-const java=fs.readFileSync(base+'java/cn/qingheng/health/MainActivity.java','utf8');
+const java=fs.readFileSync(base+'java/cn/qingheng/health/MainActivity.java','utf8')
+  + fs.readFileSync(base+'java/cn/qingheng/health/media/ImageEncoder.java','utf8');
 const css=fs.readFileSync(base+'assets/styles.css','utf8');
 const nodes=new Map();
 const node=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,src:'',scrollIntoView(){this.scrolled=true;}});return nodes.get(id);};

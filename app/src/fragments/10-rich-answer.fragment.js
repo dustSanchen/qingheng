@@ -450,8 +450,8 @@
     renderRecordMeals(favoriteOnlyMeals ? recordMeals.filter(row => row.favorite === true) : recordMeals, favoriteOnlyMeals);
     if (typeof renderMealMemory === 'function') renderMealMemory();
     if (typeof renderCopyMeals === 'function') renderCopyMeals();
-    $('#settings-status').textContent = state.settings.apiConfigured === true ? '已配置 · 密钥不回传' : settingsKnown ? '未配置外部 API' : '配置状态未知';
-    $('#estimate-mode').textContent = state.settings.apiConfigured === true ? '文字优先用本机食品库估算；照片识别需启用视觉模型。结果请核对后保存。' : settingsKnown ? '当前用本机食品库估算，记录不会离开这台设备；结果请核对后保存。' : '正在读取设置，请稍后再试。';
+    $('#settings-status').textContent = state.settings.apiConfigured === true ? '已配置 · 密钥不回传' : settingsKnown ? '未配置联网估算' : '配置状态未知';
+    $('#estimate-mode').textContent = state.settings.apiConfigured === true ? '文字优先按本机食物库估算；拍照识别需先在设置中开启。结果请核对后再保存。' : settingsKnown ? '当前用本机食品库估算，记录不会离开这台设备；结果请核对后保存。' : '正在读取设置，请稍后再试。';
     renderChat();
     renderTrainingInsights();
     renderDailyCheck();

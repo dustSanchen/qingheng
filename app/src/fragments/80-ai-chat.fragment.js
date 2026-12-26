@@ -595,7 +595,7 @@
       feedback($('#training-advice-feedback'),'照片已就绪，已压缩并移除元数据。');
       $('#advice-image-preview').scrollIntoView({block:'nearest',behavior:'auto'});
     } else {
-      syncCalendarDay(); imageVersion++; imageBusy = false; imageData = parsed.data; mealPhotoMeta=photoMeta(parsed); showPhotoTime('meal',mealPhotoMeta);
+      syncCalendarDay(); imageVersion++; imageBusy = false; imageData = parsed.data; mealEvalImage=null; mealPhotoMeta=photoMeta(parsed); showPhotoTime('meal',mealPhotoMeta);
       $('#meal-image-preview').src = parsed.data; $('#image-preview').hidden = false;
       switchTab('records');
       feedback($('#estimate-feedback'),'照片已就绪，已压缩并移除元数据。确认同意后可生成估算预览。');
@@ -662,7 +662,7 @@
       if (draft) showTrainingDraft(draft); else renderTrainingDraft(null);
     }
     if (!externalConsent()) {feedback(message,'请先到「我的 → 数据与关于」开启外部模型授权。',true); return;}
-    if (chatImage && (state.settings.apiConfigured !== true || state.settings.visionEnabled !== true || !state.settings.visionModel)) {feedback(message,'带照片提问需要已启用的视觉模型：DeepSeek 请使用 deepseek-flash，B.AI 请填写其支持图片的模型。',true); return;}
+    if (chatImage && (state.settings.apiConfigured !== true || state.settings.visionEnabled !== true || !state.settings.visionModel)) {feedback(message,'带照片提问需要先开启图片识别：请到「我的 → AI 与提醒」打开识图。',true); return;}
     if (!navigator.onLine) {feedback(message,'当前离线；可先记录数据，联网后再问。',true); return;}
     // 同一时刻只跑一条 AI 流（见 80-ai-chat 的 claimAiChatStream）：两条会互相覆盖回调。
     if (typeof claimAiChatStream === 'function' && !claimAiChatStream('chat')) {feedback(message,'另一条 AI 请求还在进行，等它结束后再问。',true); return;}

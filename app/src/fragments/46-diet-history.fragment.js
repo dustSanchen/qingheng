@@ -8,7 +8,7 @@
     return meals.map(meal => {
       const type = esc(mealNames[meal.mealType] || meal.mealType || '餐食');
       const clock = clockPattern.test(String(meal.mealTime||'')) ? esc(meal.mealTime) : '';
-      const source = ({manual:'手动',local:'本地估算',api:'模型估算','quick-copy':'复制','import':'导入'})[meal.source] || '';
+      const source = ({manual:'手动',local:'本地估算',api:'联网估算','quick-copy':'复制','import':'导入'})[meal.source] || '';
       const itemCount = Array.isArray(meal.items) ? meal.items.length : 0;
       const photo = meal.photoTakenAt ? '有照片' : '';
       const oil = oilLabel(meal);

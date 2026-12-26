@@ -24,6 +24,12 @@
    * 整餐三档（少/一般/多）只乘一次；旧草稿若已带油（oilIncluded）保持原样，不重复加。
    */
   const OIL_METHOD_FACTORS = {炒: 8.1, 爆炒: 11, 红烧: 12, 干锅: 14, 煎: 9, 炸: 14, 油淋: 12, 烤: 6, 蒸: 0, 煮: 1, 炖: 2, 凉拌: 4, 白灼: 0, 生食: 0, 其他: 6};
+  /** 常见同义做法/英文枚举归到油档基准，不再落到未知「其他」的 6 g/100g（清蒸/白灼=0，水煮=1，清炖/卤=2）。 */
+  const OIL_METHOD_ALIASES = {清蒸: '蒸', 清炖: '炖', 炖煮: '炖', 卤: '炖', 卤制: '炖', 水煮: '煮', 清炒: '炒', 少油煎: '煎', 香煎: '煎', 空气炸: '烤', steamed: '蒸', boiled: '煮', blanched: '白灼', stewed: '炖', braised: '炖', cold_dressed: '凉拌', raw: '生食', stir_fried: '炒', stir_fry: '炒', pan_fried: '煎', deep_fried: '炸', grilled: '烤', roasted: '烤', air_fried: '烤'};
+  function oilMethodKey(method) {
+    const raw = String(method || '').trim();
+    return Object.prototype.hasOwnProperty.call(OIL_METHOD_ALIASES, raw) ? OIL_METHOD_ALIASES[raw] : raw;
+  }
   const OIL_LEVELS = {low: {ratio: 0.6, label: '少'}, normal: {ratio: 1, label: '一般'}, high: {ratio: 1.5, label: '多'}};
   /**
    * 包装/成品（薯片、饼干、坚果、酸奶、饮料…）的营养表里已经含了本身那份脂肪，
@@ -262,13 +268,13 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   function isPackagedFood(item) {
     if (!item) return false;
     if (item.packaged === true) return true;
-    const method = String(item.method || '').trim();
+    const method = oilMethodKey(item.method);
     if (PACKAGED_METHODS.includes(method)) return true;
     if (method && Object.prototype.hasOwnProperty.call(OIL_METHOD_FACTORS, method) && method !== '其他') return false;
     return PACKAGED_NAME_HINTS.test(String(item.name || ''));
   }
   function oilRuleFor(method, grams) {
-    const key = String(method || '').trim();
+    const key = oilMethodKey(method);
     const factor = Object.prototype.hasOwnProperty.call(OIL_METHOD_FACTORS, key) ? OIL_METHOD_FACTORS[key] : OIL_METHOD_FACTORS['其他'];
     const g = number(grams);
     if (!(g > 0)) return 0;

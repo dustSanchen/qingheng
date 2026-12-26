@@ -606,7 +606,7 @@
       if (adviceImageBusy) {feedback(feedbackBox, '照片还在压缩，请稍等一下。', true); return;}
       if (!question) {feedback(feedbackBox, '先写一句要问的训练问题。', true); return;}
       if (!externalConsent()) {feedback(feedbackBox, '请先到「我的 → 数据与关于」开启外部模型授权。', true); return;}
-      if (adviceImage && (state.settings.apiConfigured !== true || state.settings.visionEnabled !== true || !state.settings.visionModel)) {feedback(feedbackBox, '带照片提问需要已启用的视觉模型：请先在「我的 → AI 模型与密钥」配置。', true); return;}
+      if (adviceImage && (state.settings.apiConfigured !== true || state.settings.visionEnabled !== true || !state.settings.visionModel)) {feedback(feedbackBox, '带照片提问需要先开启图片识别：请到「我的 → AI 与提醒」打开识图。', true); return;}
       if (!navigator.onLine) {feedback(feedbackBox, '当前离线；可先记录数据，联网后再问。', true); return;}
       if (typeof claimAiChatStream === 'function' && !claimAiChatStream('advice')) {feedback(feedbackBox, '另一条 AI 请求还在进行，等它结束后再问。', true); return;}
       uiHaptic('light');
@@ -701,4 +701,3 @@
       }
     });
   }
-

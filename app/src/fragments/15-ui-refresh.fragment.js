@@ -121,7 +121,7 @@
   }
   function adviceSourceLabel(row) {
     const source = String(row && row.source || '');
-    if (source === 'api') return '外部模型';
+    if (source === 'api') return '联网生成';
     if (source === 'local') return '本地建议';
     if (source === 'skipped') return '已跳过';
     return '提醒';

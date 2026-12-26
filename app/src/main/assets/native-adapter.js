@@ -186,7 +186,7 @@ const chatNativeBody=(body,image)=>({
     ['橄榄油',['橄榄油'],[884,0,100,0]],['食用油',['食用油'],[884,0,100,0]]
   ];
   function localEstimate(body) {
-    if(body?.image)throw new Error('离线不能识别照片。请填写已知食物与克重，或在 APK 配置经验证的视觉模型。');
+        if(body?.image)throw new Error('离线不能识别照片。请填写已知食物与克重，或联网后再试。');
     const parts=String(body?.text || '').split(/[，,、；;\n+]+/).map(x=>x.trim()).filter(Boolean),items=[];
     if(!parts.length)throw new Error('请填写食物与明确克重，例如：米饭 100g、鸡胸肉 150g。');
     for(const part of parts) {
@@ -198,7 +198,7 @@ const chatNativeBody=(body,image)=>({
         continue;
       }
       const food=foods.find(row=>row[1].includes(name));
-      if(!food || !Number.isFinite(grams) || grams<=0 || grams>20000)throw new Error(`无法离线估算「${part}」：只支持食物表中的明确克重，不会忽略未知食物。请改为手动记录或使用已授权外部模型。`);
+          if(!food || !Number.isFinite(grams) || grams<=0 || grams>20000)throw new Error(`无法离线估算「${part}」：只支持食物表中的明确克重，不会忽略未知食物。请改为手动记录或联网估算。`);
       items.push({name:food[0],grams,...Object.fromEntries(['calories','protein','fat','carbs'].map((key,i)=>[key,Math.round(food[2][i]*grams)/100]))});
     }
     const totals=Object.fromEntries(['calories','protein','fat','carbs'].map(key=>[key,Math.round(items.reduce((sum,item)=>sum+item[key],0)*100)/100]));
@@ -369,8 +369,8 @@ const chatNativeBody=(body,image)=>({
       if(path==='/api/estimate') {
         const config=await storageRequest('/api/settings','GET',undefined,options.signal);
         if(config.apiConfigured && body?.allowExternal===true) {
-          if(!hasNative())throw new Error('外部模型仅可从 APK 调用。');
-          if(body?.image && (!config.visionEnabled || !config.visionModel))throw new Error('照片需要已启用的视觉模型：请到「我的 → 模型连接」为所选服务商填写并启用支持图片的模型。');
+          if(!hasNative())throw new Error('这项估算需要在手机应用里使用。');
+          if(body?.image && (!config.visionEnabled || !config.visionModel))throw new Error('拍照识别还没有开启：请到「我的 → AI 与提醒」打开图片识别。');
           const result = await nativeRequest(path,method,{...body,allowExternal:true},options.signal);
           return response(window.QinghengFoods ? window.QinghengFoods.calibrateDraft(result) : result);
         }
@@ -379,8 +379,8 @@ const chatNativeBody=(body,image)=>({
       if(path==='/api/estimate/stream') {
         // 流式估算：模型还在写 JSON 时就把片段交给页面（显示识别到哪些食物），完成后再解析。
         const config=await storageRequest('/api/settings','GET',undefined,options.signal);
-        if(!hasNative() || !config.apiConfigured || body?.allowExternal!==true)throw new Error('外部模型估算需要 APK、已配置的 API 与本次外发同意。');
-        if(body?.image && (!config.visionEnabled || !config.visionModel))throw new Error('照片需要已启用的视觉模型：请到「我的 → 模型连接」为所选服务商填写并启用支持图片的模型。');
+        if(!hasNative() || !config.apiConfigured || body?.allowExternal!==true)throw new Error('联网估算需要在手机应用里完成，并先配置好连接与本次授权。');
+        if(body?.image && (!config.visionEnabled || !config.visionModel))throw new Error('拍照识别还没有开启：请到「我的 → AI 与提醒」打开图片识别。');
         const started=await nativeRequest('/api/estimate/stream','POST',{text:body?.text||'',allowExternal:true,anchors:typeof body?.anchors==='string'?body.anchors:'',...(Array.isArray(body?.preferences)?{preferences:body.preferences.slice(0,20)}:{}),...(body?.image?{image:body.image}:{})},options.signal);
         const streamId=started?.streamId;
         if(!streamId)throw new Error('流式估算未能启动，请重试。');

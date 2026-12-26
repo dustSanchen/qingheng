@@ -3,7 +3,136 @@
 
   // 饮食录入的 DOM 控件安装与事件绑定：从45-diet-ui纯搬家（2026-12-19工程债拆分）。
 
-  function installPhotoEntry() {
+  // ---- vision-eval：仅识图预览餐的本机对照日志 ------------------------------------------------
+  // 独立 localStorage 键（不进 state.json）、环形最多 300 条、只存摘要不存图片/base64；
+  // 纯文字估算、手动记录、单项重算不进入。config_tag 是单一常量，改模型/提示/图片预算时同步改。
+  const VISION_EVAL_KEY = 'qingheng.vision-eval.v1';
+  const VISION_EVAL_LIMIT = 300;
+  const VISION_EVAL_CONFIG_TAG = 'ds-flash-v11_area1.6M_low_json';
+  let visionEvalPending = null, mealEvalImage = null;
+  function visionEvalRows() {
+    try { const rows = JSON.parse(localStorage.getItem(VISION_EVAL_KEY) || '[]'); return Array.isArray(rows) ? rows : []; }
+    catch { return []; }
+  }
+  function visionEvalPush(entry) {
+    if (!entry || typeof entry !== 'object') return false;
+    try {
+      const rows = visionEvalRows();
+      rows.push(entry);
+      localStorage.setItem(VISION_EVAL_KEY, JSON.stringify(rows.length > VISION_EVAL_LIMIT ? rows.slice(rows.length - VISION_EVAL_LIMIT) : rows));
+      return true;
+    } catch { return false; }
+  }
+  function visionEvalSummary(snapshot, oilLevel) {
+    const items = Array.isArray(snapshot && snapshot.items) ? snapshot.items : [];
+    const kcal = Number(snapshot && snapshot.totals && snapshot.totals.calories);
+    return {
+      kcal: Number.isFinite(kcal) ? Math.round(kcal * 10) / 10 : 0,
+      oil_level: String(oilLevel || 'normal'),
+      items: items.map(item => ({
+        name: String((item && item.name) || '').slice(0, 120),
+        method: String((item && (item.method || item.oilMethod)) || '').slice(0, 24),
+        g: Number.isFinite(Number(item && item.grams)) ? Math.round(Number(item.grams) * 10) / 10 : 0
+      }))
+    };
+  }
+  function visionEvalDiff(draftSummary, finalSummary) {
+    const before = (draftSummary && Array.isArray(draftSummary.items)) ? draftSummary.items : [];
+    const after = (finalSummary && Array.isArray(finalSummary.items)) ? finalSummary.items : [];
+    let methodChanged = false, renamed = false;
+    for (let i = 0; i < Math.min(before.length, after.length); i++) {
+      if (String(before[i].method || '') !== String(after[i].method || '')) methodChanged = true;
+      if (String(before[i].name || '') !== String(after[i].name || '')) renamed = true;
+    }
+    if (before.length !== after.length) {
+      // 增删优先按同名项配对，剩下的项视为改名/替换。
+      const pool = before.map(row => row.name);
+      for (const row of after) { const hit = pool.indexOf(row.name); if (hit >= 0) pool.splice(hit, 1); else renamed = true; }
+    }
+    const draftKcal = Number(draftSummary && draftSummary.kcal), finalKcal = Number(finalSummary && finalSummary.kcal);
+    const pct = Number.isFinite(finalKcal) && finalKcal > 0 && Number.isFinite(draftKcal)
+      ? Math.abs(draftKcal - finalKcal) / finalKcal * 100 : null;
+    return {
+      kcal_pct: pct === null ? null : Math.round(pct * 100) / 100,
+      method_changed: methodChanged,
+      oil_level_changed: String((draftSummary && draftSummary.oil_level) || '') !== String((finalSummary && finalSummary.oil_level) || ''),
+      renamed_or_swapped: renamed,
+      added_or_removed: before.length !== after.length
+    };
+  }
+  /** 预览生成时武装待记录上下文；draft 已在上游做纯数据摘要，之后不再引用任何表单节点。 */
+  function visionEvalArm(info) {
+    if (!info || !info.draft) { visionEvalPending = null; return false; }
+    visionEvalPending = {
+      draft: JSON.parse(JSON.stringify(info.draft)),
+      latency_ms: Number.isFinite(Number(info.latency_ms)) ? Math.max(0, Math.round(Number(info.latency_ms))) : 0,
+      finish_reason: String(info.finish_reason || 'unknown').slice(0, 32),
+      retried: info.retried === true,
+      image_meta: {
+        w: Math.max(0, Math.round(Number(info.image_meta && info.image_meta.w) || 0)),
+        h: Math.max(0, Math.round(Number(info.image_meta && info.image_meta.h) || 0)),
+        kb: Math.max(0, Math.round((Number(info.image_meta && info.image_meta.kb) || 0) * 10) / 10),
+        count: 1
+      },
+      abandoned: false
+    };
+    return true;
+  }
+  function visionEvalRecordSaved(mealId, finalSummary) {
+    const pending = visionEvalPending;
+    if (!pending || pending.abandoned) return null;
+    visionEvalPending = null;
+    const final = JSON.parse(JSON.stringify(finalSummary));
+    const entry = {ts: new Date().toISOString(), meal_id: String(mealId || ''), config_tag: VISION_EVAL_CONFIG_TAG,
+      latency_ms: pending.latency_ms, finish_reason: pending.finish_reason, retried: pending.retried,
+      image_meta: pending.image_meta, draft: pending.draft, final, diff: visionEvalDiff(pending.draft, final),
+      saved_photo_file: '', undone: false};
+    return visionEvalPush(entry) ? entry : null;
+  }
+  function visionEvalRecordAbandoned() {
+    const pending = visionEvalPending;
+    if (!pending || pending.abandoned) return null;
+    visionEvalPending = null;
+    // 放弃只记轻量一行，不携带 draft/final/items 等饮食细节。
+    return visionEvalPush({ts: new Date().toISOString(), config_tag: VISION_EVAL_CONFIG_TAG, latency_ms: pending.latency_ms,
+      finish_reason: pending.finish_reason, retried: pending.retried, image_meta: pending.image_meta, abandoned: true}) ? true : null;
+  }
+  function visionEvalMarkUndone(mealId) {
+    const id = String(mealId || '');
+    if (!id) return false;
+    try {
+      const rows = visionEvalRows();
+      let changed = false;
+      for (const row of rows) {
+        if (row && row.abandoned !== true && String(row.meal_id || '') === id && row.undone !== true) { row.undone = true; changed = true; }
+      }
+      if (changed) localStorage.setItem(VISION_EVAL_KEY, JSON.stringify(rows));
+      return changed;
+    } catch { return false; }
+  }
+  function visionEvalExportText() {
+    const rows = visionEvalRows();
+    return rows.map(row => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : '');
+  }
+  /** 只读图片尺寸与体积；任何失败都退回 0，不把 data URL 或 base64 写进日志。 */
+  function visionEvalImageMeta(dataUrl, stored) {
+    const base64 = String(dataUrl || '').split(',').pop() || '';
+    const bytes = Number.isFinite(Number(stored && stored.bytes)) && Number(stored.bytes) > 0
+      ? Number(stored.bytes) : Math.round(base64.length * 3 / 4);
+    const meta = {w: Math.round(Number(stored && stored.w) || 0), h: Math.round(Number(stored && stored.h) || 0),
+      kb: Math.round(bytes / 102.4) / 10, count: 1};
+    if (meta.w > 0 && meta.h > 0) return Promise.resolve(meta);
+    return new Promise(resolve => {
+      if (typeof Image !== 'function' || !/^data:image\//.test(String(dataUrl || ''))) { resolve(meta); return; }
+      const img = new Image();
+      const done = () => { if (img.naturalWidth > 0 && img.naturalHeight > 0) { meta.w = img.naturalWidth; meta.h = img.naturalHeight; } resolve(meta); };
+      img.onload = done; img.onerror = () => resolve(meta);
+      img.src = dataUrl;
+      if (img.complete && img.naturalWidth > 0) done();
+    });
+  }
+
+    function installPhotoEntry() {
     const open = $("#photo-add"), sheet = $("#photo-sheet");
     if (!open || !sheet || sheet.dataset.wired) return;
     sheet.dataset.wired = "1";
@@ -56,11 +185,12 @@
       event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),message=$('#estimate-feedback');if(estimateBusy || savingDraft || !form.reportValidity())return;
       if(imageBusy){feedback(message,'图片仍在压缩，请稍等。',true);return;}
       if(!loaded || !settingsKnown){feedback(message,'设置还在读取，请稍后再试。',true);return;}
-      if(imageData && (!state.settings.apiConfigured || !state.settings.visionEnabled || !state.settings.visionModel)){feedback(message,'照片识别还没有启用：请到「我的 → AI 与提醒」启用视觉模型。',true);return;}
+      if(imageData && (!state.settings.apiConfigured || !state.settings.visionEnabled || !state.settings.visionModel)){feedback(message,'拍照识别还没有开启：请到「我的 → AI 与提醒」打开图片识别。',true);return;}
       if(imageData && !externalConsent()){feedback(message,'照片识别需要先开启 AI 处理授权：请到「我的 → 数据与关于」开启。',true);return;}
       if(imageData && !navigator.onLine){feedback(message,'当前离线，照片无法识别；请移除照片，改用文字估算。',true);return;}
       const text=form.elements.text.value.trim();if(!text && !imageData){feedback(message,'请描述餐食或添加一张图片。',true);return;}
       if(draft && !await askConfirm('新估算会替换当前未保存的预览，继续吗？', {title:'替换预览'}))return;
+      if(draft && typeof visionEvalRecordAbandoned === 'function') visionEvalRecordAbandoned();
       const submittedForm={elements:{date:{value:form.elements.date.value},mealType:{value:form.elements.mealType.value}},
         text, photo:photoMeta(imageData?mealPhotoMeta:null)};
       // Exact USDA/local entries can finish instantly and offline; unknown or estimated portions
@@ -76,7 +206,11 @@
         }
       }
       estimateBusy=true;button.disabled=true;feedback(message,'');
-      const payload={text,allowExternal:externalConsent() && navigator.onLine,anchors:anchorSummary(),preferences:readPreferences(),...(imageData?{image:imageData}:{})};
+      const requestStarted=Date.now();
+      // 上一次失败后的再次提交按「复核/重试」下发 review:true，原生层直接走高档思考 + 8192。
+      const review=form.dataset.estimateReview==='1';
+      delete form.dataset.estimateReview;
+      const payload={text,allowExternal:externalConsent() && navigator.onLine,anchors:anchorSummary(),preferences:readPreferences(),...(imageData?{image:imageData}:{}),...(review?{review:true}:{})};
       // Render the first useful frame before settings, transport, or model latency can delay it.
       const busy=$('#estimate-busy'),busyText=$('.inline-busy-text',busy);
       const retry=$('#estimate-retry');retry.hidden=true;
@@ -129,15 +263,27 @@
       try {
         let data;
         try {data=await api('/api/estimate/stream',payload);}
-        catch(streamError){data=await api('/api/estimate',payload);}
+        catch(streamError){data=await api('/api/estimate',{...payload,review:true});}
+        const evalInfo=data && data.eval && typeof data.eval==='object' ? data.eval : null;
+        if(data) delete data.eval;
         // 视觉识读走同一份契约：只用来统计被丢弃的异常项，不改变“先确认再保存”的流程。
         const vision = normaliseVision(data, 'meal');
         previewDraft(data,submittedForm);
+        // vision-eval：仅识图预览餐。此时 draft 已渲染成初始预览，立即深拷贝摘要并记住请求元信息；
+        // 纯文字 / 本地演示 / 手动记录没有 eval 元信息，直接跳过，不产生任何日志。
+        if (imageData && evalInfo && data && data.source === 'api') {
+          try {
+            const evalSnap=previewSnapshot();
+            const imageMeta=await visionEvalImageMeta(imageData, mealEvalImage);
+            visionEvalArm({draft:visionEvalSummary(evalSnap, estimateOilLevel), latency_ms:Number(evalInfo.latency_ms) || (Date.now()-requestStarted),
+              finish_reason:evalInfo.finish_reason || 'unknown', retried:evalInfo.retried === true || review, image_meta:imageMeta});
+          } catch {}
+        }
         feedback(message, vision.rejected.length
           ? `估算完成，有 ${vision.rejected.length} 项读数异常已跳过。请在下方修改并确认，才会保存。`
           : '估算完成。请在下方修改并确认，才会保存。');
       }
-      catch(error){feedback(message,error.message,true);retry.hidden=false;}
+      catch(error){form.dataset.estimateReview='1';feedback(message,error.message,true);retry.hidden=false;}
       finally{window.QinghengEstimateStream=null;busy.hidden=true;busy.classList.remove('estimate-progress');estimateBusy=false;button.disabled=false;}
     });
     $('#estimate-items').addEventListener('input',event=>{
@@ -226,7 +372,7 @@
     $('#confirm-estimate').addEventListener('click',confirmDraft);$('#cancel-estimate').addEventListener('click',discardDraft);
   }
 
-  /** 「按食品模型校核」：只换食材营养，保留烹饪方式与已算用油。1.5.42 Phase 2 从 00-head 迁入。 */
+  /** 「查食物库核对」：只换食材营养，保留烹饪方式与已算用油。1.5.42 Phase 2 从 00-head 迁入。 */
   function installDietCalibrate() {
     $('#calibrate-foods').addEventListener('click',()=>{
       const message=$('#preview-feedback');
@@ -297,11 +443,11 @@
           // a mixed dish keeps its base oil included (no extra grams), never the old "用油 N g".
           const oilLine = $('.estimate-item-oil', row);
           if (number(next.oilGrams) > 0) {
-            if (oilLine) oilLine.textContent = `油 ${fmt(next.oilGrams,1)}g`;
+            if (oilLine) oilLine.textContent = `油 ${fmt(next.oilGrams,1)} g`;
             else {
               const line = document.createElement('p');
               line.className = 'fine-print estimate-item-oil';
-              line.textContent = `油 ${fmt(next.oilGrams,1)}g`;
+              line.textContent = `油 ${fmt(next.oilGrams,1)} g`;
               const grid = $('.form-grid', row);
               if (grid) row.insertBefore(line, grid);
             }

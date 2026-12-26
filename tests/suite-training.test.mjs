@@ -33,7 +33,8 @@ const aiChat = (read('app/src/fragments/80-ai-chat.fragment.js') + read('app/src
  const head = read('app/src/fragments/00-head.fragment.js') + read('app/src/fragments/07-head-services.fragment.js');
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java')
   + read('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java')
-  + read('app/src/main/java/cn/qingheng/health/store/RecordValidator.java');
+  + read('app/src/main/java/cn/qingheng/health/store/RecordValidator.java')
+  + read('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java');
 const prompts = read('app/src/main/java/cn/qingheng/health/ai/Prompts.java');
 
 // --- today's advice is the default ---------------------------------------------------------------
@@ -198,7 +199,8 @@ const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 const css = fs.readFileSync('app/src/main/assets/styles.css', 'utf8');
 const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
   + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8')
-  + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8');
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java', 'utf8');
 const alarm = fs.readFileSync('app/src/main/java/cn/qingheng/health/AlarmReceiver.java', 'utf8');
 
 // --- 1/2. 训练情况不再手填 -----------------------------------------------------------------------------
@@ -427,7 +429,8 @@ const training = readDomain() + (read('app/src/fragments/60-training-copy.fragme
 const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + (read('app/src/fragments/80-ai-chat.fragment.js') + read('app/src/fragments/84-ai-training-coach.fragment.js'));
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java')
   + read('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java')
-  + read('app/src/main/java/cn/qingheng/health/store/RecordValidator.java');
+  + read('app/src/main/java/cn/qingheng/health/store/RecordValidator.java')
+  + read('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java');
 
 // --- P0 部位单一来源 -----------------------------------------------------------------------------
 check('部位来源只有一个函数', training.includes('function dayTemplateSlot(date = activeDate)')
@@ -762,7 +765,8 @@ const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
   + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8')
-  + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8');
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java', 'utf8');
 
 function grab(startMarker, endMarkers) {
   const start = app.indexOf(startMarker);
@@ -893,7 +897,7 @@ check('取消标记后又回到正则判断', bwRun.isBodyweightMove('绳索下�
 // --- AI 排今天：器械动作要写清是哪种、自重不编重量 -------------------------------------------------------
 check('the plan prompt names the bench variants', main.includes('卧推 / 器械卧推 / 史密斯机卧推 是三个不同动作'));
 check('the plan prompt forbids inventing bodyweight loads', main.includes('自重动作（引体向上、俯卧撑、双杠臂屈伸）不要编造重量'));
-check('changing the prompt bumps its version', /PROMPT_VERSION = 9;/.test(fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8')));
+check('changing the prompt bumps its version', /PROMPT_VERSION = 11;/.test(fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8')));
 check('the record form still keeps cardio separate', html.includes('data-cardio="distance"') || app.includes('data-cardio="distance"'));
 ;return typeof fail === 'number' ? fail : 0;
 });
@@ -1074,7 +1078,8 @@ const app = read('app/src/main/assets/app.js');
 const html = read('app/src/main/assets/index.html');
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java')
   + read('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java')
-  + read('app/src/main/java/cn/qingheng/health/store/RecordValidator.java');
+  + read('app/src/main/java/cn/qingheng/health/store/RecordValidator.java')
+  + read('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java');
 const onboarding = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/22-onboarding.fragment.js');
 const training = readDomain() + (read('app/src/fragments/60-training-copy.fragment.js') + read('app/src/fragments/61-training-week-render.fragment.js'));
 
@@ -1329,7 +1334,7 @@ check('carbCap falls back to the range max', carbFn.includes('number(range && ra
 const runCarb = new Function('number', carbFn + '\nreturn carbCap;')(v => v === null || v === undefined || v === '' ? null : Number(v));
 check('carb limit renders without calorieTarget', runCarb({proteinMax: 155, fatMax: 70}, {max: 2314}) === 266, String(runCarb({proteinMax: 155, fatMax: 70}, {max: 2314})));
 check('carb limit uses calorieTarget when present', runCarb({calorieTarget: 2000, proteinMax: 140, fatMax: 60}, {max: 2314}) === 225, String(runCarb({calorieTarget: 2000, proteinMax: 140, fatMax: 60}, {max: 2314})));
-check('the app notes inferred carbs', fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8').includes('已按剩余热量反推'));
+check('the app notes inferred carbs', fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java', 'utf8').includes('已按剩余热量反推'));
 const rest = fs.readFileSync('app/src/fragments/42-diet-domain.fragment.js', 'utf8');
 const carbStart2 = rest.indexOf('function carbOfItem');
 const carbEnd2 = rest.indexOf('\n  }', carbStart2) + 4;
@@ -1419,7 +1424,8 @@ const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 const css = fs.readFileSync('app/src/main/assets/styles.css', 'utf8');
 const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
   + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8')
-  + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8');
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java', 'utf8');
 
 // --- the log UI ---------------------------------------------------------------------------------------
 check('the training card exists', html.includes('<article class="card" id="training-log">'));
@@ -2002,7 +2008,8 @@ const training = readDomain() + (read('app/src/fragments/60-training-copy.fragme
 const rest = (read('app/src/fragments/66-training-render.fragment.js') + read('app/src/fragments/67-training-save-dialog.fragment.js') + read('app/src/fragments/68-training-log.fragment.js')) + read('app/src/fragments/69-training-overview.fragment.js') + read('app/src/fragments/70-rest.fragment.js') + (read('app/src/fragments/80-ai-chat.fragment.js') + read('app/src/fragments/84-ai-training-coach.fragment.js'));
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java')
   + read('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java')
-  + read('app/src/main/java/cn/qingheng/health/store/RecordValidator.java');
+  + read('app/src/main/java/cn/qingheng/health/store/RecordValidator.java')
+  + read('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java');
 
 // ① 杠铃总重回填：负重框是 [data-set="weight"]，没有 name 属性 --------------------------------------
 const fillStart = rest.indexOf('$("#weight-fill")');

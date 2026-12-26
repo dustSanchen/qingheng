@@ -84,7 +84,7 @@ check('recalc re-estimates from the edited name and grams', html.includes('id="i
 check('a recalc that only wants numbers leaves no draft behind', main.includes('b.optBoolean("noDraft", false)') && main.includes('drafts.add(id);'));
 check('recalc still offers the manual per-100g path offline', app.includes('现在无法联网重算这一项；可以直接填每 100g 四项数值，或保留原值。'));
 check('estimates can stream and the page shows progress', main.includes('/api/estimate/stream') && main.includes('startEstimateStream') && app.includes("api('/api/estimate/stream'") && app.includes('正在识别'));
-check('a streaming estimate still falls back to the buffered route', app.includes("catch(streamError){data=await api('/api/estimate',payload);}"));
+check('a streaming estimate still falls back to the buffered route as a review retry', app.includes("catch(streamError){data=await api('/api/estimate',{...payload,review:true});}"));
 const progressStart = diet.indexOf('  function estimateInputNames(');
 const progressEnd = diet.indexOf('  function previewDraft(', progressStart);
 const progressSandbox = {};
@@ -415,7 +415,7 @@ await __run("diet-phase1", async () => {
  * 饮食 Phase 1 修复的回归（2026-11-27）：
  * ① 记录可信度四声明必须在模块作用域，否则 calibratedTdee 的 typeof 守卫恒为假、低可信日不会被剔除；
  * ② renderDailyCheck 必须把放松日状态传进 dailyCheck，并闭合隐藏结论块；
- * ③ 按食品模型校核时保留烹饪方式与已算用油；
+ * ③ 查食物库核对时保留烹饪方式与已算用油；
  * ④ mealWindow 随备份同步；
  * ⑤ goalLabel 的薄肌文案与 40-targets 一致。
  */
@@ -492,7 +492,7 @@ check('the hidden verdict block is closed', /check\.verdict\)\}<\/p>` \+ '<\/div
 check('calibration keeps the row cooking method', /row\.dataset\.method/.test(app) && app.includes('data-method="${esc(method)}"') && app.includes('data-item-method'));
 check('calibration re-applies oil for ingredient rows', app.includes('applyOilToItems([next]'));
 check('calibration no longer writes estimate notes into the preview', !ui.includes('setEstimateNotes') && !ui.includes('estimate-interval'));
-check('calibration refreshes the row oil label with just the oil amount', app.includes('油 ${fmt(next.oilGrams,1)}g') && app.includes('row.insertBefore(line, grid)') && !app.includes('已计入'));
+check('calibration refreshes the row oil label with just the oil amount', app.includes('油 ${fmt(next.oilGrams,1)} g') && app.includes('row.insertBefore(line, grid)') && !app.includes('已计入'));
 check('calibration reports matched and unmatched dishes instead of silently doing nothing', ui.includes("本地食品库尚未加载，请重新打开应用后再试。") && ui.includes("已校准 ${matched} 项") && ui.includes("本地食品库未匹配到${names?") && ui.includes('数值和用油未改动'));
 check('calibrated rows update the canonical dish name and clear managed oil from oil-including dishes', ui.includes("if(nameInput && matched && typeof next.name==='string' && next.name.trim()) nameInput.value=next.name.trim();") && ui.includes('delete next.oilMethod;') && ui.includes('delete next.oilManaged;'));
 check('ingredient calibration removes the restored old oil before applying the current oil level once', ui.includes('const base = oilAdjustedValues(next.calories, next.fat, previousOil, 0);') && ui.includes('next.calories = base.calories;') && ui.includes('next.fat = base.fat;') && ui.includes('calibrateDraft 已把原来那份额度的油补回被替换掉的营养'));
@@ -527,8 +527,8 @@ const lineOf = (name) => {
 const oilSandbox = {number: v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v)), String, Object, Math, Array};
 vm.createContext(oilSandbox);
 vm.runInContext(
-  lineOf('OIL_METHOD_FACTORS') + '\n' + lineOf('OIL_LEVELS') + '\n' + lineOf('PACKAGED_METHODS') + '\n' + lineOf('PACKAGED_NAME_HINTS') + '\n'
-  + pick('isPackagedFood') + '\n' + pick('oilRuleFor') + '\n' + pick('applyOilToItems')
+  lineOf('OIL_METHOD_FACTORS') + '\n' + lineOf('OIL_METHOD_ALIASES') + '\n' + lineOf('OIL_LEVELS') + '\n' + lineOf('PACKAGED_METHODS') + '\n' + lineOf('PACKAGED_NAME_HINTS') + '\n'
+  + pick('oilMethodKey') + '\n' + pick('isPackagedFood') + '\n' + pick('oilRuleFor') + '\n' + pick('applyOilToItems')
   + '\nthis.oil = (items, level) => applyOilToItems(items, level);', oilSandbox);
 const [oiled] = oilSandbox.oil([{name: '鸡胸肉', grams: 150, calories: 180, protein: 34, fat: 4, carbs: 0, method: '炒'}], 'normal');
 check('ingredient rows get cooking oil back after calibration',
@@ -1531,6 +1531,8 @@ this.isPackagedFood = isPackagedFood;
 check('a stir-fried dish uses the 8.1 g/100 g baseline', Math.abs(sandbox.oilRuleFor('炒', 200) - 16.2) < 0.01, sandbox.oilRuleFor('炒', 200));
 check('deep-fried costs more oil than steamed', sandbox.oilRuleFor('炸', 100) > sandbox.oilRuleFor('炒', 100) && sandbox.oilRuleFor('炒', 100) > sandbox.oilRuleFor('蒸', 100), [sandbox.oilRuleFor('炸', 100), sandbox.oilRuleFor('炒', 100), sandbox.oilRuleFor('蒸', 100)].join('/'));
 check('steamed and blanched count as zero oil', sandbox.oilRuleFor('蒸', 300) === 0 && sandbox.oilRuleFor('白灼', 300) === 0);
+check('steamed synonyms use the steamed zero-oil baseline', sandbox.oilRuleFor('清蒸', 180) === 0 && sandbox.oilRuleFor('清蒸', 300) === 0);
+check('water-boiled uses the boiled baseline, not unknown or stir-fried', sandbox.oilRuleFor('水煮', 180) === 1.8 && sandbox.oilRuleFor('水煮', 180) < sandbox.oilRuleFor('瞎写的方法', 180) && sandbox.oilRuleFor('清蒸', 180) < sandbox.oilRuleFor('炒', 180), [sandbox.oilRuleFor('水煮', 180), sandbox.oilRuleFor('瞎写的方法', 180), sandbox.oilRuleFor('炒', 180)].join('/'));
 check('an unknown method falls back to 其他', sandbox.oilRuleFor('瞎写的方法', 100) === 6, sandbox.oilRuleFor('瞎写的方法', 100));
 check('missing grams means no oil', sandbox.oilRuleFor('炒', null) === 0);
 
@@ -1544,6 +1546,10 @@ const high = sandbox.applyOilToItems(base, 'high')[0];
 check('the meal-level switch scales oil once', low.oilGrams < oiled.oilGrams && high.oilGrams > oiled.oilGrams, `${low.oilGrams}/${oiled.oilGrams}/${high.oilGrams}`);
 check('a draft that already carries oil is left untouched', sandbox.applyOilToItems([{...base[0], oilGrams: 12, oilIncluded: true}], 'high')[0].oilGrams === 12);
 check('steamed dishes are not inflated', sandbox.applyOilToItems([{name: '清蒸鱼', grams: 300, method: '蒸', calories: 180, protein: 30, fat: 6, carbs: 0}], 'high')[0].calories === 180);
+const qingzhengBroccoli = sandbox.applyOilToItems([{name: '西兰花', grams: 180, method: '清蒸', calories: 61, protein: 4.3, fat: 0.5, carbs: 11}], 'high')[0];
+check('qingzheng dishes are never charged the unknown-method oil', qingzhengBroccoli.calories === 61 && qingzhengBroccoli.fat === 0.5 && !Object.prototype.hasOwnProperty.call(qingzhengBroccoli, 'oilGrams'), JSON.stringify(qingzhengBroccoli));
+const shuizhuBroccoli = sandbox.applyOilToItems([{name: '西兰花', grams: 180, method: '水煮', calories: 61, protein: 4.3, fat: 0.5, carbs: 11}], 'normal')[0];
+check('water-boiled dishes get only the boiled oil baseline once', Math.abs(shuizhuBroccoli.oilGrams - 1.8) < 0.01 && shuizhuBroccoli.calories === 77 && Math.abs(shuizhuBroccoli.fat - 2.3) < 0.01, JSON.stringify(shuizhuBroccoli));
 
 // --- 2b. 包装/成品零食不再加烹调用油（2026-11-21 用户反馈） ------------------------------------------------
 const snack = [{name: '薯片', grams: 50, method: '其他', calories: 270, protein: 3, fat: 17, carbs: 26}];
@@ -1685,7 +1691,7 @@ const updateTotals = new Function('previewSnapshot', 'refreshEstimateItemSummari
 updateTotals();
 check('the hero shows big kcal and three macro values from the same snapshot', nodes['#estimate-total-kcal'].textContent === '900' && nodes['#estimate-total-protein'].textContent === '50' && nodes['#estimate-total-fat'].textContent === '40' && nodes['#estimate-total-carbs'].textContent === '60', JSON.stringify(nodes));
 check('the hero oil summary follows the edited oil sum', nodes['#estimate-hero-oil'].textContent === '总用油 18 g', nodes['#estimate-hero-oil'].textContent);
-check('the row oil label refreshes with the level without repeating a long explanation', ui.includes('oilLabel.textContent = `油 ${fmt(newOil,1)}g`') && ui.includes('oilLabel.hidden = !(newOil > 0)') && !ui.includes('已计入'));
+check('the row oil label refreshes with the level without repeating a long explanation', ui.includes('oilLabel.textContent = `油 ${fmt(newOil,1)} g`') && ui.includes('oilLabel.hidden = !(newOil > 0)') && !ui.includes('已计入'));
 
 
 // --- 3. 行为：estimateTotals 把整餐油加回来（区间与合计同源的前提） ----------------------------

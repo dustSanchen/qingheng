@@ -47,7 +47,8 @@ const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 const prompts = fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8');
 const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
   + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java', 'utf8')
-  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/WebSearchHelper.java', 'utf8');
 const source = [
   'const ADVICE_ACTION_TARGETS = {record_meal: "meal-text", record_weight: "measurement-weight", record_sleep: "habit-sleep", open_training: "training-form"};',
   'const ADVICE_ACTION_LABELS = {record_meal: "记这一餐", record_weight: "记录体重", record_sleep: "记录睡眠", open_training: "打开训练"};',
@@ -125,7 +126,8 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const prompts = fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8');
 const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
   + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java', 'utf8')
-  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/WebSearchHelper.java', 'utf8');
 
 const adviceText = fs.readFileSync('app/src/main/java/cn/qingheng/health/AdviceText.java', 'utf8');
 check('the advice prompt asks for strict JSON', prompts.includes('输出必须是严格 JSON') && prompts.includes('决策') === false);
@@ -291,7 +293,8 @@ const app = read('app/src/main/assets/app.js');
 const rest = read('app/src/fragments/70-rest.fragment.js') + (read('app/src/fragments/80-ai-chat.fragment.js') + read('app/src/fragments/84-ai-training-coach.fragment.js'));
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java')
   + read('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java')
-  + read('app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java');
+  + read('app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java')
+  + read('app/src/main/java/cn/qingheng/health/ai/WebSearchHelper.java');
 
 // --- client: one dedicated request -------------------------------------------------------------------
 // 窗口而不是 indexOf('\n  }\n')：检出时是 CRLF，按 LF 切片会把函数切空。
@@ -321,8 +324,8 @@ check('the JSON-only prompt forbids prose and fences', main.includes('不要写�
 check('the fast-tier sentence is skipped for the plan', main.includes('boolean fastTier = !planFocus && "fast".equals('));
 check('the deep context is skipped for the plan', main.includes('if (!planFocus) messages.put(new JSONObject().put("role", "system").put("content",') && main.includes('(fastTier ? chatDataContextCompact(selectedDate) : chatDataContext(selectedDate)) + preferenceSuffix(b)'));
 check('the library digest instruction is skipped for the plan', main.includes('String libraryDigest = planFocus ? "" :'));
-check('the plan gets a bigger output budget', main.includes('private static final int CAP_PLAN = 1400;') && main.includes('int cap = planFocus ? CAP_PLAN : CAP_CHAT_BUFFERED;'));
-check('an empty reply is retried once at four times the budget', main.includes('private static final String EMPTY_REPLY') && main.includes('reply = chat(c, model, messages, cap * 4).trim();'));
+check('the plan gets a bigger output budget', main.includes('private static final int CAP_PLAN = 4096;') && main.includes('int cap = planFocus ? CAP_PLAN : CAP_CHAT_BUFFERED;'));
+check('the plan no longer retries blindly at four times the budget', !main.includes('cap * 4') && !main.includes('EMPTY_REPLY') && main.includes('TruncatedReplyException'));
 check('the plan never triggers a web lookup', main.includes('!fastTier && !planFocus && b.optBoolean("webSearch", false)'));
 check('the training-window instruction stays out of the plan', main.includes('if (!planFocus && "training".equals(b.optString("focus", "")))'));
 
@@ -359,7 +362,7 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 const read = path => fs.readFileSync(path, 'utf8');
 
 const completion = read('app/src/main/java/cn/qingheng/health/ChatCompletion.java');
-const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java') + read('app/src/main/java/cn/qingheng/health/export/MarkdownExporter.java');
+const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java') + read('app/src/main/java/cn/qingheng/health/export/MarkdownExporter.java') + read('app/src/main/java/cn/qingheng/health/ai/WebSearchHelper.java');
 const prompts = read('app/src/main/java/cn/qingheng/health/ai/Prompts.java');
 const adapter = read('app/src/main/assets/native-adapter.js');
 const app = read('app/src/main/assets/app.js');
@@ -415,7 +418,7 @@ check('the heuristic refuses interrogatives', main.includes('"多少", "怎么",
 // 1.4.63：建议路径关思考，且删掉「空回复 ×4 预算」的重试（那是把拖延写进代码）。
 check('advice disables thinking', main.includes('CAP_ADVICE, false') && main.includes('boolean thinking'));
 check('the slow 4x retry is gone', !main.includes('CAP_ADVICE * 4'));
-check('complete exposes a thinking switch', completion.includes('int maxTokens, boolean thinking') && completion.includes('if (!thinking) disableThinking'));
+check('complete exposes a thinking switch and the reasoning/JSON options', completion.includes('int maxTokens, boolean thinking') && completion.includes('String reasoningEffort, JSONObject responseFormat') && completion.includes('if (!thinking || EFFORT_NONE.equals(effort))'));
 ;return typeof fail === 'number' ? fail : 0;
 });
 
@@ -431,7 +434,8 @@ const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
   + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java', 'utf8')
-  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/WebSearchHelper.java', 'utf8');
 
 function grab(startMarker, endMarkers) {
   const start = app.indexOf(startMarker);
@@ -700,7 +704,8 @@ const read = path => fs.readFileSync(path, 'utf8');
 const prompts = read('app/src/main/java/cn/qingheng/health/ai/Prompts.java');
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java')
   + read('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java')
-  + read('app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java');
+  + read('app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java')
+  + read('app/src/main/java/cn/qingheng/health/ai/WebSearchHelper.java');
 const app = read('app/src/main/assets/app.js');
 const adapter = read('app/src/main/assets/native-adapter.js');
 const deepSeekSearch = read('app/src/main/java/cn/qingheng/health/DeepSeekWebSearch.java');
@@ -791,7 +796,7 @@ check('DeepSeek Search and Fetch use fixed HTTPS paths with the key in the heade
 check('it treats JSON null as absent', completion.includes('if (raw == null || raw == JSONObject.NULL) return "";'));
 check('blank detection recognises org.json nulls', completion.includes('public static boolean isBlank(String value)') && completion.includes('value.replace("null", "")'));
 check('streamed deltas are read null-safely', completion.includes('delta = text(piece, "content");'));
-check('the buffered message is read null-safely', completion.includes('String content = text(message, "content");'));
+check('the buffered message is read null-safely', completion.includes('content = text(message, "content");') && completion.includes('String content = "";'));
 check('a thinking-only stream is refused instead of displayed', completion.includes('模型这次只返回了思考过程，没有给出回答'));
 check('a thinking-only response is refused in the buffered path', completion.includes('模型这次没有给出回答内容'));
 check('the chat route refuses a null-ish reply', main.includes('if (ChatCompletion.isBlank(reply)) throw fail('));
@@ -835,12 +840,13 @@ const adapter = fs.readFileSync('app/src/main/assets/native-adapter.js', 'utf8')
 const css = fs.readFileSync('app/src/main/assets/styles.css', 'utf8');
 const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
   + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/AdviceHelpers.java', 'utf8')
-  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/WebSearchHelper.java', 'utf8');
 const chat = fs.readFileSync('app/src/main/java/cn/qingheng/health/ChatCompletion.java', 'utf8');
 
 // --- native streaming -----------------------------------------------------------------------------
 check('a streaming HTTP path exists', chat.includes('public static String stream(JSONObject config, String apiKey, String model, JSONArray messages, Delta onDelta)'));
-check('the request asks the provider to stream', chat.includes('.put("stream", true)'));
+check('the request asks the provider to stream', chat.includes('.put("stream", stream)') && chat.includes('boolean stream'));
 check('SSE data lines are parsed', chat.includes('startsWith("data:")') && chat.includes('"[DONE]"'));
 check('delta and message shapes are both accepted', chat.includes('optJSONObject("delta")') && chat.includes('optJSONObject("message")'));
 check('non-JSON keep-alive lines do not fail the answer', chat.includes('A keep-alive or vendor-specific line'));

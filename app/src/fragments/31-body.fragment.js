@@ -155,24 +155,26 @@
     const fold = $('#body-data-fold');
     if (fold) fold.addEventListener('toggle', () => { if (fold.open) setTimeout(paintBodyDataHints, 0); });
     const input = $('#scale-photo-input'), shotInput = $('#scale-shot-input'), note = $('#scale-sync-note'), button = $('#scale-photo'), shotButton = $('#scale-shot');
-    // 先在 canvas 缩到 1400px：一张 4000px 原图的 base64 会把整条链路拖慢一倍以上。
+    // 先在 canvas 按总像素面积上限 1,600,000 px 缩小（同时保证单边 ≤8192 px）：竖屏长截图不再被长边上限丢掉短边像素。
     const shrink = file => new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
       const image = new Image();
       image.onload = () => {
-        const scale = Math.min(1, 1400 / Math.max(image.width, image.height));
+        const MAX_PIXELS = 1600000, MAX_SIDE = 8192;
+        const w = image.naturalWidth || image.width, h = image.naturalHeight || image.height;
+        const scale = Math.min(1, Math.sqrt(MAX_PIXELS / (w * h)), MAX_SIDE / Math.max(w, h));
         const canvas = document.createElement('canvas');
-        canvas.width = Math.round(image.width * scale);
-        canvas.height = Math.round(image.height * scale);
+        canvas.width = Math.max(1, Math.floor(w * scale));
+        canvas.height = Math.max(1, Math.floor(h * scale));
         canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
         URL.revokeObjectURL(url);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
       };
       image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('这张图片读不出来，换一张试试')); };
       image.src = url;
     });
     const askFor = picker => {
-      if (!externalConsent()) { note.textContent = '识别秤面需要外部模型：先到「我的 → 数据与关于」开启授权。'; return; }
+      if (!externalConsent()) { note.textContent = '识别秤面需要联网：先到「我的 → 数据与关于」开启授权。'; return; }
       if (!navigator.onLine) { note.textContent = '当前离线，秤面识别需要联网；也可以手动填写。'; return; }
       picker?.click();
     };

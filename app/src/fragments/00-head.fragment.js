@@ -436,7 +436,7 @@
     button.disabled = true; feedback(message,'正在检查 /models…');
     try {
       const result = await api('/api/connection-check',{allowExternal:true});
-      feedback(message, result.message + (result.visionModelListed ? ' 当前视觉模型在列表中。' : ' 当前视觉模型未在列表中，请核对名称。'));
+      feedback(message, result.message + (result.visionModelListed ? ' 当前图片模型在列表中。' : ' 当前图片模型未在列表中，请核对名称。'));
     } catch (error) {feedback(message,error.message,true);} finally {button.disabled = false;}
   });
   $('#key-info').addEventListener('click', async event => {

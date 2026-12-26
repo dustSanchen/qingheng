@@ -237,6 +237,25 @@
       }
     } catch (error) {feedback(message, error.message, true);} finally {button.disabled = false;}
   });
+  // vision-eval: export only local evaluation rows (JSONL). The log stores summaries, never photos/keys.
+  $('#export-vision-eval').addEventListener('click', async event => {
+    const button = event.currentTarget, message = $('#data-feedback');
+    try {
+      const text = visionEvalExportText();
+      if (!text) { feedback(message, '还没有可导出的识图日志。'); return; }
+      const filename = `qingheng-vision-eval-${localDate()}.jsonl`;
+      if (window.QinghengAdapter.hasNative() && typeof window.QinghengNative.exportText === 'function') {
+        window.QinghengNative.exportText(filename, text);
+        feedback(message, '请选择保存位置，即可得到识图日志。');
+      } else {
+        const url = URL.createObjectURL(new Blob([text], {type: 'application/x-ndjson;charset=utf-8'}));
+        const link = document.createElement('a');
+        link.href = url; link.download = filename; document.body.append(link); link.click(); link.remove();
+        feedback(message, '识图日志已开始下载。');
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      }
+    } catch (error) { feedback(message, error.message, true); }
+  });
   $('#chat-send').addEventListener('click',sendChat);
   $('#app-dialog-ok').addEventListener('click',()=>closeDialog(true));
   $('#app-dialog-cancel').addEventListener('click',()=>closeDialog(false));

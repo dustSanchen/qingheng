@@ -7,7 +7,7 @@
   // 未确认草稿的写回队列：输入后短延迟落盘，丢弃/保存成功时取消待写，避免旧预览反盖新状态。
   let draftPersistTimer = 0, draftPersistVersion = 0, draftWriteChain = Promise.resolve();
 
-  /**
+/**
    * Exact local-food pre-pass. Only consumes lines that name a USDA-backed entry and an explicit
    * gram/kg amount; any unknown item returns null so the existing AI/local fallback still owns it.
    * This is a matcher, not a second nutrition algorithm: macros come from FoodModels.estimate().
@@ -37,7 +37,7 @@
       const amount = (start + end) / 2;
       if (match[3] !== undefined) rangeNote = '部分是区间，按区间中值估算；';
       const unit = match[4].toLowerCase();
-      const methodHit = namePart.match(/^(爆炒|红烧|干锅|油淋|清蒸|白灼|凉拌|煎|炸|炒|烤|蒸|煮|炖)/);
+      const methodHit = namePart.match(/^(爆炒|红烧|干锅|油淋|清蒸|清炖|清炒|白灼|凉拌|少油煎|香煎|空气炸|煎|炸|炒|烤|蒸|水煮|煮|炖|卤)/);
       const method = methodHit ? methodHit[1] : '蒸';
       const foodName = methodHit ? namePart.slice(methodHit[1].length).trim() : namePart;
       const entry = foods.find(foodName);
@@ -89,7 +89,7 @@
     const marks = [];
     const clean = String(method || '').trim();
     if (clean) marks.push(clean);
-    if ((number(oil) || 0) > 0) marks.push(`油 ${fmt(oil, 1)}g`);
+    if ((number(oil) || 0) > 0) marks.push(`油 ${fmt(oil, 1)} g`);
     return marks.join(' · ');
   }
   /** 折叠摘要行永远从当前编辑字段回算，改克重/营养/油档/做法后无需重建 DOM 就能实时同步。 */
@@ -101,7 +101,7 @@
       const method = String(row.dataset.method || '').trim();
       const oil = number(row.dataset.oil) || 0;
       const nameNode = $('.estimate-item-name', row);
-      if (nameNode) nameNode.textContent = `${draftName}${grams !== null ? `（${fmt(grams, 1)}g）` : ''}`;
+      if (nameNode) nameNode.textContent = `${draftName}${grams !== null ? `（${fmt(grams, 1)} g）` : ''}`;
       const tagsNode = $('.estimate-item-tags', row);
       const tags = estimateItemTagText(method, oil);
       if (tagsNode) { tagsNode.textContent = tags; tagsNode.hidden = !tags; }
@@ -116,7 +116,7 @@
       const oilLine = $('.estimate-item-oil', row);
       if (oilLine) {
         oilLine.hidden = !(oil > 0);
-        if (oil > 0) oilLine.textContent = `油 ${fmt(oil, 1)}g`;
+        if (oil > 0) oilLine.textContent = `油 ${fmt(oil, 1)} g`;
       }
     });
     const count = $('#estimate-item-count');
@@ -173,10 +173,10 @@
       const oil=number(item.oilGrams)||0;
       const grams=number(item.grams);
       const tags=estimateItemTagText(method,oil);
-      const oilLine=oil>0?`油 ${fmt(oil,1)}g`:'';
+      const oilLine=oil>0?`油 ${fmt(oil,1)} g`:'';
       return `<div class="estimate-item" data-expanded="0" data-base-grams="${Number(item.grams)}" data-oil="${oil}" data-method="${esc(method)}"${item.oilIncluded===true?' data-oil-included="1"':''}${item.oilManaged===true?' data-oil-managed="1"':''}>`
         + `<button type="button" class="estimate-item-summary" data-item-toggle aria-expanded="false" aria-controls="estimate-item-edit-${index}" aria-label="展开修改${esc(item.name)}">`
-        + `<span class="estimate-item-summary-main"><strong class="estimate-item-name">${esc(item.name)}${grams!==null?`（${fmt(grams,1)}g）`:''}</strong><span class="estimate-item-tags"${tags?'':' hidden'}>${esc(tags)}</span></span>`
+        + `<span class="estimate-item-summary-main"><strong class="estimate-item-name">${esc(item.name)}${grams!==null?`（${fmt(grams,1)} g）`:''}</strong><span class="estimate-item-tags"${tags?'':' hidden'}>${esc(tags)}</span></span>`
         + `<span class="estimate-item-summary-kcal"><b>${fmt(number(item.calories)??0,0)}</b><small>kcal</small></span><span class="estimate-item-caret" aria-hidden="true"></span></button>`
         + `<div class="estimate-item-editor" id="estimate-item-edit-${index}" hidden>`
         + `<div class="estimate-item-head"><label class="estimate-item-name-field"><input data-item-field="name" value="${esc(item.name)}" maxlength="120" placeholder="菜名" aria-label="菜名" required></label><div class="estimate-item-actions"><button type="button" class="recalc-item" title="按克重和每 100g 数据重算" aria-label="按克重重算${esc(item.name)}"><span class="inline-icon" aria-hidden="true">${uiIcon('refresh')}</span></button><button type="button" class="remove-item" title="移除这项" aria-label="移除${esc(item.name)}">×</button></div></div>`
@@ -232,7 +232,7 @@
       row.dataset.baseGrams = String(grams);
       nutritionKeys.forEach(key => {const field = $(`[data-item-field="${key}"]`, row); if (field) field.dataset.baseValue = number(field.value);});
       const oilLabel = $('.estimate-item-oil', row);
-      if (oilLabel) {oilLabel.hidden = !(newOil > 0); if (newOil > 0) oilLabel.textContent = `油 ${fmt(newOil,1)}g`;}
+      if (oilLabel) {oilLabel.hidden = !(newOil > 0); if (newOil > 0) oilLabel.textContent = `油 ${fmt(newOil,1)} g`;}
     });
     estimateOilLevel = level;
     if (draft) draft.oilLevel = level;
@@ -275,7 +275,7 @@
     const root = $('#item-recalc-dialog'), grams = number($('[data-item-field="grams"]', row)?.value), baseGrams = number(row.dataset.baseGrams);
     if (!(grams > 0) || !(baseGrams > 0)) return;
     itemRecalcReturnFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
-    $('#item-recalc-summary').textContent = `${$('[data-item-field="name"]', row)?.value || '这项食品'}：当前 ${fmt(grams)}g。`;
+    $('#item-recalc-summary').textContent = `${$('[data-item-field="name"]', row)?.value || '这项食品'}：当前 ${fmt(grams)} g。`;
     $('#item-recalc-name').value = $('[data-item-field="name"]', row)?.value || '';
     $('#item-recalc-grams').value = grams;
     for (const key of nutritionKeys) {
@@ -329,6 +329,7 @@
         await syncAfterMealSaved(record.date);
         notice('已撤销刚才记入的这一餐，其他记录未动。');
       }
+      if (typeof visionEvalMarkUndone === 'function') visionEvalMarkUndone(record.savedId);
       return true;
     } catch (error) {
       notice('没能撤销这餐：' + (error && error.message ? error.message : '请稍后再试。'), true);
@@ -367,6 +368,9 @@
       const savedDate=draft.date;
       const savedDraftId=editing?'':draft.id;
       const undoRecord=mealUndoRecord(savedRow,originalSnapshot,wasEditing,savedDate);
+      if (typeof visionEvalRecordSaved === 'function' && typeof visionEvalPending !== 'undefined' && visionEvalPending) {
+        try { visionEvalRecordSaved((savedRow && savedRow.id) || savedDraftId || '', visionEvalSummary({items, totals: snapshot.totals}, estimateOilLevel)); } catch {}
+      }
       cancelDraftPersistence();
       draft=null;$('#estimate-preview').hidden=true;setEstimateReviewing(false);$('#estimate-form').reset();setDefaultDates();clearImage();feedback($('#estimate-feedback'),wasEditing?`餐食已更新到 ${savedDate}。`:`餐食已确认保存到 ${savedDate}，已切换到该日汇总。`);
       try {await syncAfterMealSaved(savedDate);} catch {feedback($('#estimate-feedback'),'已保存；页面刷新遇到问题，请重新打开应用查看，不要重复保存。',true);}
@@ -375,7 +379,7 @@
       if(savedDraftId) dropDraft(savedDraftId).catch(() => {}); else loadDrafts().catch(() => {});
     } catch(error) {feedback(message,error.message,true);} finally {savingDraft=false;button.disabled=false;$('#cancel-estimate').disabled=false;}
   }
-  function discardDraft() {if(savingDraft) return;const id=draft?.id, editing=!!draft?.editingId;cancelDraftPersistence();draft=null;$('#estimate-preview').hidden=true;setEstimateReviewing(false);$('#estimate-items').replaceChildren();if(!editing)dropDraft(id);}
+  function discardDraft() {if(savingDraft) return;const id=draft?.id, editing=!!draft?.editingId;if(!editing && typeof visionEvalRecordAbandoned === 'function') visionEvalRecordAbandoned();cancelDraftPersistence();draft=null;$('#estimate-preview').hidden=true;setEstimateReviewing(false);$('#estimate-items').replaceChildren();if(!editing)dropDraft(id);}
   function readItems(validate=false) {
     const rows=$$('.estimate-item'); if(!rows.length) {if(validate) throw new Error('请至少保留一项食物。');return [];}
     return rows.map((row,index) => {const item={...(estimateRawItems[index]||{})};$$('[data-item-field]',row).forEach(input=>{if(validate && !input.reportValidity()) throw new Error('请补全食物名称并填写有效的非负数值。');item[input.dataset.itemField]=input.dataset.itemField==='name'?input.value.trim():number(input.value);});const oil=number(row.dataset.oil);if(oil>0)item.oilGrams=oil;else delete item.oilGrams;const method=String(row.dataset.method||'').trim().slice(0,8);if(method){item.method=method;item.oilMethod=method;}if(row.dataset.oilIncluded==='1'||oil>0)item.oilIncluded=true;else delete item.oilIncluded;if(row.dataset.oilManaged==='1')item.oilManaged=true;else delete item.oilManaged;if(validate && !item.name) {markFieldInvalid($('[data-item-field="name"]', row), '请填写食物名称。'); throw new Error('请填写食物名称。');}return item;});

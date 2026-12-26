@@ -265,7 +265,7 @@ check('the anchor generator stays a real tool', exists('tools/build-anchors.mjs'
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
 const prompts = read('app/src/main/java/cn/qingheng/health/ai/Prompts.java');
 const routes = read('app/src/main/java/cn/qingheng/health/bridge/MetaRoutes.java');
-check('a prompt version exists', prompts.includes('public static final int PROMPT_VERSION = 9;'));
+check('a prompt version exists', prompts.includes('public static final int PROMPT_VERSION = 11;') && prompts.includes('只返回严格 JSON（json_object）'));
 check('a 口径 version exists', prompts.includes('public static final int RULES_VERSION = 2;'));
 check('the versions explain themselves', main.includes('which prompt produced an answer') && main.includes('which 口径 the numbers were computed with'));
 check('the lean prompt mirrors the preset', prompts.includes('热量缺口 12%') && prompts.includes('2.2~2.6 g/kg') && prompts.includes('12~18 组/肌群/周') && prompts.includes('0.5~0.7%'));
@@ -669,7 +669,7 @@ check('the drift guard test exists', fs.readdirSync('tests').some(name => name.e
 // --- Java: packages own their concern -------------------------------------------------------------------
 const prompts = read('app/src/main/java/cn/qingheng/health/ai/Prompts.java');
 check('prompts live in their own package', prompts.includes('package cn.qingheng.health.ai;'));
-check('the prompt version lives with the prompt text', prompts.includes('public static final int PROMPT_VERSION = 9;') && prompts.includes('public static final int RULES_VERSION = 2;'));
+check('the prompt version lives with the prompt text', prompts.includes('public static final int PROMPT_VERSION = 11;') && prompts.includes('public static final int RULES_VERSION = 2;'));
 check('every prompt is exposed as a method', ['chat()', 'mealEstimate()', 'dailyAdvice(', 'weeklyReview()', 'withAnchors('].every(symbol => prompts.includes(symbol)));
 check('the prompts document the rules they encode', prompts.includes('missing data is stated, never treated as zero') && prompts.includes('must not under-report'));
 check('anchor framing moved into Prompts', prompts.includes('同一食物必须沿用这里的数值'));
@@ -677,7 +677,7 @@ check('anchor framing moved into Prompts', prompts.includes('同一食物必须�
 const main = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
 const alarm = read('app/src/main/java/cn/qingheng/health/AlarmReceiver.java');
 check('the chat prompt is delegated', main.includes('return cn.qingheng.health.ai.Prompts.chat();'));
-check('the estimator prompt is delegated', main.includes('cn.qingheng.health.ai.Prompts.withAnchors(cn.qingheng.health.ai.Prompts.mealEstimate()'));
+check('the estimator static prompt is delegated and dynamic data rides in the user turn', main.includes('cn.qingheng.health.ai.Prompts.mealEstimate())') && main.includes('cn.qingheng.health.ai.Prompts.withAnchors("", b.optString("anchors", ""))'));
 check('the daily push prompt is delegated', alarm.includes('cn.qingheng.health.ai.Prompts.dailyAdvice(mealSlot)'));
 check('the weekly prompt is delegated', alarm.includes('cn.qingheng.health.ai.Prompts.weeklyReview()'));
 check('no prompt text is duplicated in the activity', !main.includes('你是谨慎的餐食营养估算助手') && !main.includes('你是谨慎的个人健康助手'));

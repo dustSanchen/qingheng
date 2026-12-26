@@ -436,7 +436,7 @@
     button.disabled = true; feedback(message,'正在检查 /models…');
     try {
       const result = await api('/api/connection-check',{allowExternal:true});
-      feedback(message, result.message + (result.visionModelListed ? ' 当前视觉模型在列表中。' : ' 当前视觉模型未在列表中，请核对名称。'));
+      feedback(message, result.message + (result.visionModelListed ? ' 当前图片模型在列表中。' : ' 当前图片模型未在列表中，请核对名称。'));
     } catch (error) {feedback(message,error.message,true);} finally {button.disabled = false;}
   });
   $('#key-info').addEventListener('click', async event => {
@@ -2278,8 +2278,8 @@ function applyTrainingVisibility() {
     renderRecordMeals(favoriteOnlyMeals ? recordMeals.filter(row => row.favorite === true) : recordMeals, favoriteOnlyMeals);
     if (typeof renderMealMemory === 'function') renderMealMemory();
     if (typeof renderCopyMeals === 'function') renderCopyMeals();
-    $('#settings-status').textContent = state.settings.apiConfigured === true ? '已配置 · 密钥不回传' : settingsKnown ? '未配置外部 API' : '配置状态未知';
-    $('#estimate-mode').textContent = state.settings.apiConfigured === true ? '文字优先用本机食品库估算；照片识别需启用视觉模型。结果请核对后保存。' : settingsKnown ? '当前用本机食品库估算，记录不会离开这台设备；结果请核对后保存。' : '正在读取设置，请稍后再试。';
+    $('#settings-status').textContent = state.settings.apiConfigured === true ? '已配置 · 密钥不回传' : settingsKnown ? '未配置联网估算' : '配置状态未知';
+    $('#estimate-mode').textContent = state.settings.apiConfigured === true ? '文字优先按本机食物库估算；拍照识别需先在设置中开启。结果请核对后再保存。' : settingsKnown ? '当前用本机食品库估算，记录不会离开这台设备；结果请核对后保存。' : '正在读取设置，请稍后再试。';
     renderChat();
     renderTrainingInsights();
     renderDailyCheck();
@@ -2870,7 +2870,7 @@ function applyTrainingVisibility() {
   }
   function adviceSourceLabel(row) {
     const source = String(row && row.source || '');
-    if (source === 'api') return '外部模型';
+    if (source === 'api') return '联网生成';
     if (source === 'local') return '本地建议';
     if (source === 'skipped') return '已跳过';
     return '提醒';
@@ -3620,6 +3620,25 @@ function applyTrainingVisibility() {
       }
     } catch (error) {feedback(message, error.message, true);} finally {button.disabled = false;}
   });
+  // vision-eval: export only local evaluation rows (JSONL). The log stores summaries, never photos/keys.
+  $('#export-vision-eval').addEventListener('click', async event => {
+    const button = event.currentTarget, message = $('#data-feedback');
+    try {
+      const text = visionEvalExportText();
+      if (!text) { feedback(message, '还没有可导出的识图日志。'); return; }
+      const filename = `qingheng-vision-eval-${localDate()}.jsonl`;
+      if (window.QinghengAdapter.hasNative() && typeof window.QinghengNative.exportText === 'function') {
+        window.QinghengNative.exportText(filename, text);
+        feedback(message, '请选择保存位置，即可得到识图日志。');
+      } else {
+        const url = URL.createObjectURL(new Blob([text], {type: 'application/x-ndjson;charset=utf-8'}));
+        const link = document.createElement('a');
+        link.href = url; link.download = filename; document.body.append(link); link.click(); link.remove();
+        feedback(message, '识图日志已开始下载。');
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      }
+    } catch (error) { feedback(message, error.message, true); }
+  });
   $('#chat-send').addEventListener('click',sendChat);
   $('#app-dialog-ok').addEventListener('click',()=>closeDialog(true));
   $('#app-dialog-cancel').addEventListener('click',()=>closeDialog(false));
@@ -4175,24 +4194,26 @@ const values = points.length<=7 ? points.map((item,i) => {
     const fold = $('#body-data-fold');
     if (fold) fold.addEventListener('toggle', () => { if (fold.open) setTimeout(paintBodyDataHints, 0); });
     const input = $('#scale-photo-input'), shotInput = $('#scale-shot-input'), note = $('#scale-sync-note'), button = $('#scale-photo'), shotButton = $('#scale-shot');
-    // 先在 canvas 缩到 1400px：一张 4000px 原图的 base64 会把整条链路拖慢一倍以上。
+    // 先在 canvas 按总像素面积上限 1,600,000 px 缩小（同时保证单边 ≤8192 px）：竖屏长截图不再被长边上限丢掉短边像素。
     const shrink = file => new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
       const image = new Image();
       image.onload = () => {
-        const scale = Math.min(1, 1400 / Math.max(image.width, image.height));
+        const MAX_PIXELS = 1600000, MAX_SIDE = 8192;
+        const w = image.naturalWidth || image.width, h = image.naturalHeight || image.height;
+        const scale = Math.min(1, Math.sqrt(MAX_PIXELS / (w * h)), MAX_SIDE / Math.max(w, h));
         const canvas = document.createElement('canvas');
-        canvas.width = Math.round(image.width * scale);
-        canvas.height = Math.round(image.height * scale);
+        canvas.width = Math.max(1, Math.floor(w * scale));
+        canvas.height = Math.max(1, Math.floor(h * scale));
         canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
         URL.revokeObjectURL(url);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
       };
       image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('这张图片读不出来，换一张试试')); };
       image.src = url;
     });
     const askFor = picker => {
-      if (!externalConsent()) { note.textContent = '识别秤面需要外部模型：先到「我的 → 数据与关于」开启授权。'; return; }
+      if (!externalConsent()) { note.textContent = '识别秤面需要联网：先到「我的 → 数据与关于」开启授权。'; return; }
       if (!navigator.onLine) { note.textContent = '当前离线，秤面识别需要联网；也可以手动填写。'; return; }
       picker?.click();
     };
@@ -4434,6 +4455,12 @@ const values = points.length<=7 ? points.map((item,i) => {
    * 整餐三档（少/一般/多）只乘一次；旧草稿若已带油（oilIncluded）保持原样，不重复加。
    */
   const OIL_METHOD_FACTORS = {炒: 8.1, 爆炒: 11, 红烧: 12, 干锅: 14, 煎: 9, 炸: 14, 油淋: 12, 烤: 6, 蒸: 0, 煮: 1, 炖: 2, 凉拌: 4, 白灼: 0, 生食: 0, 其他: 6};
+  /** 常见同义做法/英文枚举归到油档基准，不再落到未知「其他」的 6 g/100g（清蒸/白灼=0，水煮=1，清炖/卤=2）。 */
+  const OIL_METHOD_ALIASES = {清蒸: '蒸', 清炖: '炖', 炖煮: '炖', 卤: '炖', 卤制: '炖', 水煮: '煮', 清炒: '炒', 少油煎: '煎', 香煎: '煎', 空气炸: '烤', steamed: '蒸', boiled: '煮', blanched: '白灼', stewed: '炖', braised: '炖', cold_dressed: '凉拌', raw: '生食', stir_fried: '炒', stir_fry: '炒', pan_fried: '煎', deep_fried: '炸', grilled: '烤', roasted: '烤', air_fried: '烤'};
+  function oilMethodKey(method) {
+    const raw = String(method || '').trim();
+    return Object.prototype.hasOwnProperty.call(OIL_METHOD_ALIASES, raw) ? OIL_METHOD_ALIASES[raw] : raw;
+  }
   const OIL_LEVELS = {low: {ratio: 0.6, label: '少'}, normal: {ratio: 1, label: '一般'}, high: {ratio: 1.5, label: '多'}};
   /**
    * 包装/成品（薯片、饼干、坚果、酸奶、饮料…）的营养表里已经含了本身那份脂肪，
@@ -4672,13 +4699,13 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   function isPackagedFood(item) {
     if (!item) return false;
     if (item.packaged === true) return true;
-    const method = String(item.method || '').trim();
+    const method = oilMethodKey(item.method);
     if (PACKAGED_METHODS.includes(method)) return true;
     if (method && Object.prototype.hasOwnProperty.call(OIL_METHOD_FACTORS, method) && method !== '其他') return false;
     return PACKAGED_NAME_HINTS.test(String(item.name || ''));
   }
   function oilRuleFor(method, grams) {
-    const key = String(method || '').trim();
+    const key = oilMethodKey(method);
     const factor = Object.prototype.hasOwnProperty.call(OIL_METHOD_FACTORS, key) ? OIL_METHOD_FACTORS[key] : OIL_METHOD_FACTORS['其他'];
     const g = number(grams);
     if (!(g > 0)) return 0;
@@ -5107,7 +5134,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   // 未确认草稿的写回队列：输入后短延迟落盘，丢弃/保存成功时取消待写，避免旧预览反盖新状态。
   let draftPersistTimer = 0, draftPersistVersion = 0, draftWriteChain = Promise.resolve();
 
-  /**
+/**
    * Exact local-food pre-pass. Only consumes lines that name a USDA-backed entry and an explicit
    * gram/kg amount; any unknown item returns null so the existing AI/local fallback still owns it.
    * This is a matcher, not a second nutrition algorithm: macros come from FoodModels.estimate().
@@ -5137,7 +5164,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       const amount = (start + end) / 2;
       if (match[3] !== undefined) rangeNote = '部分是区间，按区间中值估算；';
       const unit = match[4].toLowerCase();
-      const methodHit = namePart.match(/^(爆炒|红烧|干锅|油淋|清蒸|白灼|凉拌|煎|炸|炒|烤|蒸|煮|炖)/);
+      const methodHit = namePart.match(/^(爆炒|红烧|干锅|油淋|清蒸|清炖|清炒|白灼|凉拌|少油煎|香煎|空气炸|煎|炸|炒|烤|蒸|水煮|煮|炖|卤)/);
       const method = methodHit ? methodHit[1] : '蒸';
       const foodName = methodHit ? namePart.slice(methodHit[1].length).trim() : namePart;
       const entry = foods.find(foodName);
@@ -5189,7 +5216,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     const marks = [];
     const clean = String(method || '').trim();
     if (clean) marks.push(clean);
-    if ((number(oil) || 0) > 0) marks.push(`油 ${fmt(oil, 1)}g`);
+    if ((number(oil) || 0) > 0) marks.push(`油 ${fmt(oil, 1)} g`);
     return marks.join(' · ');
   }
   /** 折叠摘要行永远从当前编辑字段回算，改克重/营养/油档/做法后无需重建 DOM 就能实时同步。 */
@@ -5201,7 +5228,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       const method = String(row.dataset.method || '').trim();
       const oil = number(row.dataset.oil) || 0;
       const nameNode = $('.estimate-item-name', row);
-      if (nameNode) nameNode.textContent = `${draftName}${grams !== null ? `（${fmt(grams, 1)}g）` : ''}`;
+      if (nameNode) nameNode.textContent = `${draftName}${grams !== null ? `（${fmt(grams, 1)} g）` : ''}`;
       const tagsNode = $('.estimate-item-tags', row);
       const tags = estimateItemTagText(method, oil);
       if (tagsNode) { tagsNode.textContent = tags; tagsNode.hidden = !tags; }
@@ -5216,7 +5243,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       const oilLine = $('.estimate-item-oil', row);
       if (oilLine) {
         oilLine.hidden = !(oil > 0);
-        if (oil > 0) oilLine.textContent = `油 ${fmt(oil, 1)}g`;
+        if (oil > 0) oilLine.textContent = `油 ${fmt(oil, 1)} g`;
       }
     });
     const count = $('#estimate-item-count');
@@ -5273,10 +5300,10 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       const oil=number(item.oilGrams)||0;
       const grams=number(item.grams);
       const tags=estimateItemTagText(method,oil);
-      const oilLine=oil>0?`油 ${fmt(oil,1)}g`:'';
+      const oilLine=oil>0?`油 ${fmt(oil,1)} g`:'';
       return `<div class="estimate-item" data-expanded="0" data-base-grams="${Number(item.grams)}" data-oil="${oil}" data-method="${esc(method)}"${item.oilIncluded===true?' data-oil-included="1"':''}${item.oilManaged===true?' data-oil-managed="1"':''}>`
         + `<button type="button" class="estimate-item-summary" data-item-toggle aria-expanded="false" aria-controls="estimate-item-edit-${index}" aria-label="展开修改${esc(item.name)}">`
-        + `<span class="estimate-item-summary-main"><strong class="estimate-item-name">${esc(item.name)}${grams!==null?`（${fmt(grams,1)}g）`:''}</strong><span class="estimate-item-tags"${tags?'':' hidden'}>${esc(tags)}</span></span>`
+        + `<span class="estimate-item-summary-main"><strong class="estimate-item-name">${esc(item.name)}${grams!==null?`（${fmt(grams,1)} g）`:''}</strong><span class="estimate-item-tags"${tags?'':' hidden'}>${esc(tags)}</span></span>`
         + `<span class="estimate-item-summary-kcal"><b>${fmt(number(item.calories)??0,0)}</b><small>kcal</small></span><span class="estimate-item-caret" aria-hidden="true"></span></button>`
         + `<div class="estimate-item-editor" id="estimate-item-edit-${index}" hidden>`
         + `<div class="estimate-item-head"><label class="estimate-item-name-field"><input data-item-field="name" value="${esc(item.name)}" maxlength="120" placeholder="菜名" aria-label="菜名" required></label><div class="estimate-item-actions"><button type="button" class="recalc-item" title="按克重和每 100g 数据重算" aria-label="按克重重算${esc(item.name)}"><span class="inline-icon" aria-hidden="true">${uiIcon('refresh')}</span></button><button type="button" class="remove-item" title="移除这项" aria-label="移除${esc(item.name)}">×</button></div></div>`
@@ -5332,7 +5359,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       row.dataset.baseGrams = String(grams);
       nutritionKeys.forEach(key => {const field = $(`[data-item-field="${key}"]`, row); if (field) field.dataset.baseValue = number(field.value);});
       const oilLabel = $('.estimate-item-oil', row);
-      if (oilLabel) {oilLabel.hidden = !(newOil > 0); if (newOil > 0) oilLabel.textContent = `油 ${fmt(newOil,1)}g`;}
+      if (oilLabel) {oilLabel.hidden = !(newOil > 0); if (newOil > 0) oilLabel.textContent = `油 ${fmt(newOil,1)} g`;}
     });
     estimateOilLevel = level;
     if (draft) draft.oilLevel = level;
@@ -5375,7 +5402,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     const root = $('#item-recalc-dialog'), grams = number($('[data-item-field="grams"]', row)?.value), baseGrams = number(row.dataset.baseGrams);
     if (!(grams > 0) || !(baseGrams > 0)) return;
     itemRecalcReturnFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
-    $('#item-recalc-summary').textContent = `${$('[data-item-field="name"]', row)?.value || '这项食品'}：当前 ${fmt(grams)}g。`;
+    $('#item-recalc-summary').textContent = `${$('[data-item-field="name"]', row)?.value || '这项食品'}：当前 ${fmt(grams)} g。`;
     $('#item-recalc-name').value = $('[data-item-field="name"]', row)?.value || '';
     $('#item-recalc-grams').value = grams;
     for (const key of nutritionKeys) {
@@ -5429,6 +5456,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
         await syncAfterMealSaved(record.date);
         notice('已撤销刚才记入的这一餐，其他记录未动。');
       }
+      if (typeof visionEvalMarkUndone === 'function') visionEvalMarkUndone(record.savedId);
       return true;
     } catch (error) {
       notice('没能撤销这餐：' + (error && error.message ? error.message : '请稍后再试。'), true);
@@ -5467,6 +5495,9 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       const savedDate=draft.date;
       const savedDraftId=editing?'':draft.id;
       const undoRecord=mealUndoRecord(savedRow,originalSnapshot,wasEditing,savedDate);
+      if (typeof visionEvalRecordSaved === 'function' && typeof visionEvalPending !== 'undefined' && visionEvalPending) {
+        try { visionEvalRecordSaved((savedRow && savedRow.id) || savedDraftId || '', visionEvalSummary({items, totals: snapshot.totals}, estimateOilLevel)); } catch {}
+      }
       cancelDraftPersistence();
       draft=null;$('#estimate-preview').hidden=true;setEstimateReviewing(false);$('#estimate-form').reset();setDefaultDates();clearImage();feedback($('#estimate-feedback'),wasEditing?`餐食已更新到 ${savedDate}。`:`餐食已确认保存到 ${savedDate}，已切换到该日汇总。`);
       try {await syncAfterMealSaved(savedDate);} catch {feedback($('#estimate-feedback'),'已保存；页面刷新遇到问题，请重新打开应用查看，不要重复保存。',true);}
@@ -5475,7 +5506,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       if(savedDraftId) dropDraft(savedDraftId).catch(() => {}); else loadDrafts().catch(() => {});
     } catch(error) {feedback(message,error.message,true);} finally {savingDraft=false;button.disabled=false;$('#cancel-estimate').disabled=false;}
   }
-  function discardDraft() {if(savingDraft) return;const id=draft?.id, editing=!!draft?.editingId;cancelDraftPersistence();draft=null;$('#estimate-preview').hidden=true;setEstimateReviewing(false);$('#estimate-items').replaceChildren();if(!editing)dropDraft(id);}
+  function discardDraft() {if(savingDraft) return;const id=draft?.id, editing=!!draft?.editingId;if(!editing && typeof visionEvalRecordAbandoned === 'function') visionEvalRecordAbandoned();cancelDraftPersistence();draft=null;$('#estimate-preview').hidden=true;setEstimateReviewing(false);$('#estimate-items').replaceChildren();if(!editing)dropDraft(id);}
   function readItems(validate=false) {
     const rows=$$('.estimate-item'); if(!rows.length) {if(validate) throw new Error('请至少保留一项食物。');return [];}
     return rows.map((row,index) => {const item={...(estimateRawItems[index]||{})};$$('[data-item-field]',row).forEach(input=>{if(validate && !input.reportValidity()) throw new Error('请补全食物名称并填写有效的非负数值。');item[input.dataset.itemField]=input.dataset.itemField==='name'?input.value.trim():number(input.value);});const oil=number(row.dataset.oil);if(oil>0)item.oilGrams=oil;else delete item.oilGrams;const method=String(row.dataset.method||'').trim().slice(0,8);if(method){item.method=method;item.oilMethod=method;}if(row.dataset.oilIncluded==='1'||oil>0)item.oilIncluded=true;else delete item.oilIncluded;if(row.dataset.oilManaged==='1')item.oilManaged=true;else delete item.oilManaged;if(validate && !item.name) {markFieldInvalid($('[data-item-field="name"]', row), '请填写食物名称。'); throw new Error('请填写食物名称。');}return item;});
@@ -6005,7 +6036,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     return meals.map(meal => {
       const type = esc(mealNames[meal.mealType] || meal.mealType || '餐食');
       const clock = clockPattern.test(String(meal.mealTime||'')) ? esc(meal.mealTime) : '';
-      const source = ({manual:'手动',local:'本地估算',api:'模型估算','quick-copy':'复制','import':'导入'})[meal.source] || '';
+      const source = ({manual:'手动',local:'本地估算',api:'联网估算','quick-copy':'复制','import':'导入'})[meal.source] || '';
       const itemCount = Array.isArray(meal.items) ? meal.items.length : 0;
       const photo = meal.photoTakenAt ? '有照片' : '';
       const oil = oilLabel(meal);
@@ -6156,7 +6187,136 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
 
   // 饮食录入的 DOM 控件安装与事件绑定：从45-diet-ui纯搬家（2026-12-19工程债拆分）。
 
-  function installPhotoEntry() {
+  // ---- vision-eval：仅识图预览餐的本机对照日志 ------------------------------------------------
+  // 独立 localStorage 键（不进 state.json）、环形最多 300 条、只存摘要不存图片/base64；
+  // 纯文字估算、手动记录、单项重算不进入。config_tag 是单一常量，改模型/提示/图片预算时同步改。
+  const VISION_EVAL_KEY = 'qingheng.vision-eval.v1';
+  const VISION_EVAL_LIMIT = 300;
+  const VISION_EVAL_CONFIG_TAG = 'ds-flash-v11_area1.6M_low_json';
+  let visionEvalPending = null, mealEvalImage = null;
+  function visionEvalRows() {
+    try { const rows = JSON.parse(localStorage.getItem(VISION_EVAL_KEY) || '[]'); return Array.isArray(rows) ? rows : []; }
+    catch { return []; }
+  }
+  function visionEvalPush(entry) {
+    if (!entry || typeof entry !== 'object') return false;
+    try {
+      const rows = visionEvalRows();
+      rows.push(entry);
+      localStorage.setItem(VISION_EVAL_KEY, JSON.stringify(rows.length > VISION_EVAL_LIMIT ? rows.slice(rows.length - VISION_EVAL_LIMIT) : rows));
+      return true;
+    } catch { return false; }
+  }
+  function visionEvalSummary(snapshot, oilLevel) {
+    const items = Array.isArray(snapshot && snapshot.items) ? snapshot.items : [];
+    const kcal = Number(snapshot && snapshot.totals && snapshot.totals.calories);
+    return {
+      kcal: Number.isFinite(kcal) ? Math.round(kcal * 10) / 10 : 0,
+      oil_level: String(oilLevel || 'normal'),
+      items: items.map(item => ({
+        name: String((item && item.name) || '').slice(0, 120),
+        method: String((item && (item.method || item.oilMethod)) || '').slice(0, 24),
+        g: Number.isFinite(Number(item && item.grams)) ? Math.round(Number(item.grams) * 10) / 10 : 0
+      }))
+    };
+  }
+  function visionEvalDiff(draftSummary, finalSummary) {
+    const before = (draftSummary && Array.isArray(draftSummary.items)) ? draftSummary.items : [];
+    const after = (finalSummary && Array.isArray(finalSummary.items)) ? finalSummary.items : [];
+    let methodChanged = false, renamed = false;
+    for (let i = 0; i < Math.min(before.length, after.length); i++) {
+      if (String(before[i].method || '') !== String(after[i].method || '')) methodChanged = true;
+      if (String(before[i].name || '') !== String(after[i].name || '')) renamed = true;
+    }
+    if (before.length !== after.length) {
+      // 增删优先按同名项配对，剩下的项视为改名/替换。
+      const pool = before.map(row => row.name);
+      for (const row of after) { const hit = pool.indexOf(row.name); if (hit >= 0) pool.splice(hit, 1); else renamed = true; }
+    }
+    const draftKcal = Number(draftSummary && draftSummary.kcal), finalKcal = Number(finalSummary && finalSummary.kcal);
+    const pct = Number.isFinite(finalKcal) && finalKcal > 0 && Number.isFinite(draftKcal)
+      ? Math.abs(draftKcal - finalKcal) / finalKcal * 100 : null;
+    return {
+      kcal_pct: pct === null ? null : Math.round(pct * 100) / 100,
+      method_changed: methodChanged,
+      oil_level_changed: String((draftSummary && draftSummary.oil_level) || '') !== String((finalSummary && finalSummary.oil_level) || ''),
+      renamed_or_swapped: renamed,
+      added_or_removed: before.length !== after.length
+    };
+  }
+  /** 预览生成时武装待记录上下文；draft 已在上游做纯数据摘要，之后不再引用任何表单节点。 */
+  function visionEvalArm(info) {
+    if (!info || !info.draft) { visionEvalPending = null; return false; }
+    visionEvalPending = {
+      draft: JSON.parse(JSON.stringify(info.draft)),
+      latency_ms: Number.isFinite(Number(info.latency_ms)) ? Math.max(0, Math.round(Number(info.latency_ms))) : 0,
+      finish_reason: String(info.finish_reason || 'unknown').slice(0, 32),
+      retried: info.retried === true,
+      image_meta: {
+        w: Math.max(0, Math.round(Number(info.image_meta && info.image_meta.w) || 0)),
+        h: Math.max(0, Math.round(Number(info.image_meta && info.image_meta.h) || 0)),
+        kb: Math.max(0, Math.round((Number(info.image_meta && info.image_meta.kb) || 0) * 10) / 10),
+        count: 1
+      },
+      abandoned: false
+    };
+    return true;
+  }
+  function visionEvalRecordSaved(mealId, finalSummary) {
+    const pending = visionEvalPending;
+    if (!pending || pending.abandoned) return null;
+    visionEvalPending = null;
+    const final = JSON.parse(JSON.stringify(finalSummary));
+    const entry = {ts: new Date().toISOString(), meal_id: String(mealId || ''), config_tag: VISION_EVAL_CONFIG_TAG,
+      latency_ms: pending.latency_ms, finish_reason: pending.finish_reason, retried: pending.retried,
+      image_meta: pending.image_meta, draft: pending.draft, final, diff: visionEvalDiff(pending.draft, final),
+      saved_photo_file: '', undone: false};
+    return visionEvalPush(entry) ? entry : null;
+  }
+  function visionEvalRecordAbandoned() {
+    const pending = visionEvalPending;
+    if (!pending || pending.abandoned) return null;
+    visionEvalPending = null;
+    // 放弃只记轻量一行，不携带 draft/final/items 等饮食细节。
+    return visionEvalPush({ts: new Date().toISOString(), config_tag: VISION_EVAL_CONFIG_TAG, latency_ms: pending.latency_ms,
+      finish_reason: pending.finish_reason, retried: pending.retried, image_meta: pending.image_meta, abandoned: true}) ? true : null;
+  }
+  function visionEvalMarkUndone(mealId) {
+    const id = String(mealId || '');
+    if (!id) return false;
+    try {
+      const rows = visionEvalRows();
+      let changed = false;
+      for (const row of rows) {
+        if (row && row.abandoned !== true && String(row.meal_id || '') === id && row.undone !== true) { row.undone = true; changed = true; }
+      }
+      if (changed) localStorage.setItem(VISION_EVAL_KEY, JSON.stringify(rows));
+      return changed;
+    } catch { return false; }
+  }
+  function visionEvalExportText() {
+    const rows = visionEvalRows();
+    return rows.map(row => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : '');
+  }
+  /** 只读图片尺寸与体积；任何失败都退回 0，不把 data URL 或 base64 写进日志。 */
+  function visionEvalImageMeta(dataUrl, stored) {
+    const base64 = String(dataUrl || '').split(',').pop() || '';
+    const bytes = Number.isFinite(Number(stored && stored.bytes)) && Number(stored.bytes) > 0
+      ? Number(stored.bytes) : Math.round(base64.length * 3 / 4);
+    const meta = {w: Math.round(Number(stored && stored.w) || 0), h: Math.round(Number(stored && stored.h) || 0),
+      kb: Math.round(bytes / 102.4) / 10, count: 1};
+    if (meta.w > 0 && meta.h > 0) return Promise.resolve(meta);
+    return new Promise(resolve => {
+      if (typeof Image !== 'function' || !/^data:image\//.test(String(dataUrl || ''))) { resolve(meta); return; }
+      const img = new Image();
+      const done = () => { if (img.naturalWidth > 0 && img.naturalHeight > 0) { meta.w = img.naturalWidth; meta.h = img.naturalHeight; } resolve(meta); };
+      img.onload = done; img.onerror = () => resolve(meta);
+      img.src = dataUrl;
+      if (img.complete && img.naturalWidth > 0) done();
+    });
+  }
+
+    function installPhotoEntry() {
     const open = $("#photo-add"), sheet = $("#photo-sheet");
     if (!open || !sheet || sheet.dataset.wired) return;
     sheet.dataset.wired = "1";
@@ -6209,11 +6369,12 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),message=$('#estimate-feedback');if(estimateBusy || savingDraft || !form.reportValidity())return;
       if(imageBusy){feedback(message,'图片仍在压缩，请稍等。',true);return;}
       if(!loaded || !settingsKnown){feedback(message,'设置还在读取，请稍后再试。',true);return;}
-      if(imageData && (!state.settings.apiConfigured || !state.settings.visionEnabled || !state.settings.visionModel)){feedback(message,'照片识别还没有启用：请到「我的 → AI 与提醒」启用视觉模型。',true);return;}
+      if(imageData && (!state.settings.apiConfigured || !state.settings.visionEnabled || !state.settings.visionModel)){feedback(message,'拍照识别还没有开启：请到「我的 → AI 与提醒」打开图片识别。',true);return;}
       if(imageData && !externalConsent()){feedback(message,'照片识别需要先开启 AI 处理授权：请到「我的 → 数据与关于」开启。',true);return;}
       if(imageData && !navigator.onLine){feedback(message,'当前离线，照片无法识别；请移除照片，改用文字估算。',true);return;}
       const text=form.elements.text.value.trim();if(!text && !imageData){feedback(message,'请描述餐食或添加一张图片。',true);return;}
       if(draft && !await askConfirm('新估算会替换当前未保存的预览，继续吗？', {title:'替换预览'}))return;
+      if(draft && typeof visionEvalRecordAbandoned === 'function') visionEvalRecordAbandoned();
       const submittedForm={elements:{date:{value:form.elements.date.value},mealType:{value:form.elements.mealType.value}},
         text, photo:photoMeta(imageData?mealPhotoMeta:null)};
       // Exact USDA/local entries can finish instantly and offline; unknown or estimated portions
@@ -6229,7 +6390,11 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
         }
       }
       estimateBusy=true;button.disabled=true;feedback(message,'');
-      const payload={text,allowExternal:externalConsent() && navigator.onLine,anchors:anchorSummary(),preferences:readPreferences(),...(imageData?{image:imageData}:{})};
+      const requestStarted=Date.now();
+      // 上一次失败后的再次提交按「复核/重试」下发 review:true，原生层直接走高档思考 + 8192。
+      const review=form.dataset.estimateReview==='1';
+      delete form.dataset.estimateReview;
+      const payload={text,allowExternal:externalConsent() && navigator.onLine,anchors:anchorSummary(),preferences:readPreferences(),...(imageData?{image:imageData}:{}),...(review?{review:true}:{})};
       // Render the first useful frame before settings, transport, or model latency can delay it.
       const busy=$('#estimate-busy'),busyText=$('.inline-busy-text',busy);
       const retry=$('#estimate-retry');retry.hidden=true;
@@ -6282,15 +6447,27 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       try {
         let data;
         try {data=await api('/api/estimate/stream',payload);}
-        catch(streamError){data=await api('/api/estimate',payload);}
+        catch(streamError){data=await api('/api/estimate',{...payload,review:true});}
+        const evalInfo=data && data.eval && typeof data.eval==='object' ? data.eval : null;
+        if(data) delete data.eval;
         // 视觉识读走同一份契约：只用来统计被丢弃的异常项，不改变“先确认再保存”的流程。
         const vision = normaliseVision(data, 'meal');
         previewDraft(data,submittedForm);
+        // vision-eval：仅识图预览餐。此时 draft 已渲染成初始预览，立即深拷贝摘要并记住请求元信息；
+        // 纯文字 / 本地演示 / 手动记录没有 eval 元信息，直接跳过，不产生任何日志。
+        if (imageData && evalInfo && data && data.source === 'api') {
+          try {
+            const evalSnap=previewSnapshot();
+            const imageMeta=await visionEvalImageMeta(imageData, mealEvalImage);
+            visionEvalArm({draft:visionEvalSummary(evalSnap, estimateOilLevel), latency_ms:Number(evalInfo.latency_ms) || (Date.now()-requestStarted),
+              finish_reason:evalInfo.finish_reason || 'unknown', retried:evalInfo.retried === true || review, image_meta:imageMeta});
+          } catch {}
+        }
         feedback(message, vision.rejected.length
           ? `估算完成，有 ${vision.rejected.length} 项读数异常已跳过。请在下方修改并确认，才会保存。`
           : '估算完成。请在下方修改并确认，才会保存。');
       }
-      catch(error){feedback(message,error.message,true);retry.hidden=false;}
+      catch(error){form.dataset.estimateReview='1';feedback(message,error.message,true);retry.hidden=false;}
       finally{window.QinghengEstimateStream=null;busy.hidden=true;busy.classList.remove('estimate-progress');estimateBusy=false;button.disabled=false;}
     });
     $('#estimate-items').addEventListener('input',event=>{
@@ -6379,7 +6556,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     $('#confirm-estimate').addEventListener('click',confirmDraft);$('#cancel-estimate').addEventListener('click',discardDraft);
   }
 
-  /** 「按食品模型校核」：只换食材营养，保留烹饪方式与已算用油。1.5.42 Phase 2 从 00-head 迁入。 */
+  /** 「查食物库核对」：只换食材营养，保留烹饪方式与已算用油。1.5.42 Phase 2 从 00-head 迁入。 */
   function installDietCalibrate() {
     $('#calibrate-foods').addEventListener('click',()=>{
       const message=$('#preview-feedback');
@@ -6450,11 +6627,11 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
           // a mixed dish keeps its base oil included (no extra grams), never the old "用油 N g".
           const oilLine = $('.estimate-item-oil', row);
           if (number(next.oilGrams) > 0) {
-            if (oilLine) oilLine.textContent = `油 ${fmt(next.oilGrams,1)}g`;
+            if (oilLine) oilLine.textContent = `油 ${fmt(next.oilGrams,1)} g`;
             else {
               const line = document.createElement('p');
               line.className = 'fine-print estimate-item-oil';
-              line.textContent = `油 ${fmt(next.oilGrams,1)}g`;
+              line.textContent = `油 ${fmt(next.oilGrams,1)} g`;
               const grid = $('.form-grid', row);
               if (grid) row.insertBefore(line, grid);
             }
@@ -9365,7 +9542,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     }
     finally {clearInterval(adviceTicker); button.disabled=false;}
   }
-  function clearImage() {lastCaptureId='';mealPhotoMeta=photoMeta(null);imageVersion++;imageData=null;imageBusy=false;$('#meal-image').value='';$('#meal-gallery').value='';$('#image-preview').hidden=true;$('#meal-image-preview').removeAttribute('src');}
+  function clearImage() {lastCaptureId='';mealPhotoMeta=photoMeta(null);mealEvalImage=null;imageVersion++;imageData=null;imageBusy=false;$('#meal-image').value='';$('#meal-gallery').value='';$('#image-preview').hidden=true;$('#meal-image-preview').removeAttribute('src');}
   async function compressImage(file) {
     if (/\.hei[cf]$/i.test(file.name) || /hei[cf]/i.test(file.type)) throw new Error('暂不支持 HEIC / HEIF。请先在相册导出为 JPEG，再上传。');
     if (!['image/jpeg','image/png','image/webp'].includes(file.type)) throw new Error('请选择 JPEG、PNG 或 WebP 图片；暂不支持此格式。');
@@ -9374,11 +9551,15 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     try {
       const image=await new Promise((resolve,reject) => {const node=new Image();node.onload=()=>resolve(node);node.onerror=()=>reject(new Error('无法解码这张图片，请换一张 JPEG / PNG 图片。'));node.src=url;});
       if (!image.naturalWidth || !image.naturalHeight) throw new Error('图片尺寸无效。');
-      const scale=Math.min(1,1280/Math.max(image.naturalWidth,image.naturalHeight));
-      const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+      // 总像素面积上限 1,600,000 px：按面积缩放能保住竖屏/长图的短边像素，只限长边会把它压得太小。
+      // 同时限制单边不超过 8192 px（模型侧上限），min 里的 1 保证绝不放大。
+      const MAX_PIXELS=1600000,MAX_SIDE=8192;
+      const scale=Math.min(1,Math.sqrt(MAX_PIXELS/(image.naturalWidth*image.naturalHeight)),MAX_SIDE/Math.max(image.naturalWidth,image.naturalHeight));
+      const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.floor(image.naturalWidth*scale));canvas.height=Math.max(1,Math.floor(image.naturalHeight*scale));
       const context=canvas.getContext('2d');if(!context) throw new Error('此浏览器不支持图片压缩，请使用餐食文字描述。');
       context.fillStyle='#ffffff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0,canvas.width,canvas.height);
-      return canvas.toDataURL('image/jpeg',.82);
+      compressImage.lastMeta={w:canvas.width,h:canvas.height};
+      return canvas.toDataURL('image/jpeg',.85);
     } finally {URL.revokeObjectURL(url);}
   }
   let itemRecalcReturnFocus = null;
@@ -12045,8 +12226,8 @@ function metricIcon(label) {
     if(goal==='lean' && !(state.profile && state.profile.leanPhaseStartedAt)) payload.leanPhaseStartedAt=localDate();
     return payload;
   });});
-  $('#settings-form').addEventListener('submit',event=>{event.preventDefault();submitForm(event.currentTarget,'/api/settings',form=>{const provider=form.elements.provider.value,baseUrl=form.elements.baseUrl.value.trim(),model=form.elements.model.value.trim(),visionModel=form.elements.visionModel.value.trim(),visionEnabled=form.elements.visionEnabled.checked,key=form.elements.apiKey.value.trim(),clear=form.elements.clearKey.checked;if(key && clear)throw new Error('请不要同时填写新密钥并清除密钥。');if(key && !window.QinghengAdapter.hasNative()){form.elements.apiKey.value='';throw new Error('浏览器演示不保存 API Key；请在 APK 中配置。');}if(!/^https:\/\//i.test(baseUrl))throw new Error('API 地址必须使用 https://。');if(visionEnabled && !visionModel)throw new Error('启用图片需要填写已验证支持图片的视觉模型。');return {provider,baseUrl,model,visionModel,visionEnabled,allowExternal:form.elements.allowExternal.checked,...(key?{apiKey:key}:{}),...(clear?{clearKey:true}:{})};});});
-  $('#meal-image').addEventListener('change',async event=>{const file=event.target.files[0];if(!file){feedback($('#estimate-feedback'),'没有选择照片，原来的内容没动。');return;}const revision=++imageVersion;imageData=null;imageBusy=true;feedback($('#estimate-feedback'),'正在本地压缩图片…');try{const result=await compressImage(file);if(revision!==imageVersion)return;imageData=result;mealPhotoMeta=photoMeta(null);showPhotoTime('meal',mealPhotoMeta);$('#meal-image-preview').src=result;$('#image-preview').hidden=false;feedback($('#estimate-feedback'),'图片已压缩为 JPEG，原始元数据不会上传。');}catch(error){if(revision===imageVersion){clearImage();feedback($('#estimate-feedback'),error.message,true);}}finally{if(revision===imageVersion)imageBusy=false;}});
+  $('#settings-form').addEventListener('submit',event=>{event.preventDefault();submitForm(event.currentTarget,'/api/settings',form=>{const provider=form.elements.provider.value,baseUrl=form.elements.baseUrl.value.trim(),model=form.elements.model.value.trim(),visionModel=form.elements.visionModel.value.trim(),visionEnabled=form.elements.visionEnabled.checked,key=form.elements.apiKey.value.trim(),clear=form.elements.clearKey.checked;if(key && clear)throw new Error('请不要同时填写新密钥并清除密钥。');if(key && !window.QinghengAdapter.hasNative()){form.elements.apiKey.value='';throw new Error('浏览器演示不保存 API Key；请在 APK 中配置。');}if(!/^https:\/\//i.test(baseUrl))throw new Error('API 地址必须使用 https://。');if(visionEnabled && !visionModel)throw new Error('启用识图需要填写已验证支持图片的模型。');return {provider,baseUrl,model,visionModel,visionEnabled,allowExternal:form.elements.allowExternal.checked,...(key?{apiKey:key}:{}),...(clear?{clearKey:true}:{})};});});
+  $('#meal-image').addEventListener('change',async event=>{const file=event.target.files[0];if(!file){feedback($('#estimate-feedback'),'没有选择照片，原来的内容没动。');return;}const revision=++imageVersion;imageData=null;imageBusy=true;feedback($('#estimate-feedback'),'正在本地压缩图片…');try{const result=await compressImage(file);if(revision!==imageVersion)return;imageData=result;mealEvalImage={w:(compressImage.lastMeta&&compressImage.lastMeta.w)||0,h:(compressImage.lastMeta&&compressImage.lastMeta.h)||0,kb:Math.round(file.size/102.4)/10,bytes:file.size,count:1};mealPhotoMeta=photoMeta(null);showPhotoTime('meal',mealPhotoMeta);$('#meal-image-preview').src=result;$('#image-preview').hidden=false;feedback($('#estimate-feedback'),'图片已压缩为 JPEG，原始元数据不会上传。');}catch(error){if(revision===imageVersion){clearImage();feedback($('#estimate-feedback'),error.message,true);}}finally{if(revision===imageVersion)imageBusy=false;}});
   $('#remove-image').addEventListener('click',clearImage);
   const MIGRATION_LABELS = {measurements: '身体', meals: '餐食', habits: '习惯', chats: '问答'};
   $('#export-data').addEventListener('click',async()=>{const button=$('#export-data'),message=$('#data-feedback');button.disabled=true;feedback(message,'正在生成备份…');let url;try{const data=await api('/api/export');data.meta=buildMigrationMeta(data);if(window.QinghengAdapter.hasNative()){if(typeof window.QinghengNative.exportJson!=='function')throw new Error('手机导出功能未连接。');window.QinghengNative.exportJson(JSON.stringify(data));await markBackedUp();feedback(message,'请选择保存位置。备份含健康记录，请妥善保管。');return;}url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download=`qingheng-backup-${localDate()}.json`;document.body.append(link);link.click();link.remove();feedback(message,'备份下载已开始。文件含健康记录，请妥善保管。');setTimeout(()=>URL.revokeObjectURL(url),10000);await markBackedUp();}catch(error){feedback(message,error.message,true);}finally{button.disabled=false;}});
@@ -13381,7 +13562,7 @@ feedback(message,'数据已导入。'+report);
       feedback($('#training-advice-feedback'),'照片已就绪，已压缩并移除元数据。');
       $('#advice-image-preview').scrollIntoView({block:'nearest',behavior:'auto'});
     } else {
-      syncCalendarDay(); imageVersion++; imageBusy = false; imageData = parsed.data; mealPhotoMeta=photoMeta(parsed); showPhotoTime('meal',mealPhotoMeta);
+      syncCalendarDay(); imageVersion++; imageBusy = false; imageData = parsed.data; mealEvalImage=null; mealPhotoMeta=photoMeta(parsed); showPhotoTime('meal',mealPhotoMeta);
       $('#meal-image-preview').src = parsed.data; $('#image-preview').hidden = false;
       switchTab('records');
       feedback($('#estimate-feedback'),'照片已就绪，已压缩并移除元数据。确认同意后可生成估算预览。');
@@ -13448,7 +13629,7 @@ feedback(message,'数据已导入。'+report);
       if (draft) showTrainingDraft(draft); else renderTrainingDraft(null);
     }
     if (!externalConsent()) {feedback(message,'请先到「我的 → 数据与关于」开启外部模型授权。',true); return;}
-    if (chatImage && (state.settings.apiConfigured !== true || state.settings.visionEnabled !== true || !state.settings.visionModel)) {feedback(message,'带照片提问需要已启用的视觉模型：DeepSeek 请使用 deepseek-flash，B.AI 请填写其支持图片的模型。',true); return;}
+    if (chatImage && (state.settings.apiConfigured !== true || state.settings.visionEnabled !== true || !state.settings.visionModel)) {feedback(message,'带照片提问需要先开启图片识别：请到「我的 → AI 与提醒」打开识图。',true); return;}
     if (!navigator.onLine) {feedback(message,'当前离线；可先记录数据，联网后再问。',true); return;}
     // 同一时刻只跑一条 AI 流（见 80-ai-chat 的 claimAiChatStream）：两条会互相覆盖回调。
     if (typeof claimAiChatStream === 'function' && !claimAiChatStream('chat')) {feedback(message,'另一条 AI 请求还在进行，等它结束后再问。',true); return;}
@@ -14608,7 +14789,7 @@ feedback(message,'数据已导入。'+report);
       if (adviceImageBusy) {feedback(feedbackBox, '照片还在压缩，请稍等一下。', true); return;}
       if (!question) {feedback(feedbackBox, '先写一句要问的训练问题。', true); return;}
       if (!externalConsent()) {feedback(feedbackBox, '请先到「我的 → 数据与关于」开启外部模型授权。', true); return;}
-      if (adviceImage && (state.settings.apiConfigured !== true || state.settings.visionEnabled !== true || !state.settings.visionModel)) {feedback(feedbackBox, '带照片提问需要已启用的视觉模型：请先在「我的 → AI 模型与密钥」配置。', true); return;}
+      if (adviceImage && (state.settings.apiConfigured !== true || state.settings.visionEnabled !== true || !state.settings.visionModel)) {feedback(feedbackBox, '带照片提问需要先开启图片识别：请到「我的 → AI 与提醒」打开识图。', true); return;}
       if (!navigator.onLine) {feedback(feedbackBox, '当前离线；可先记录数据，联网后再问。', true); return;}
       if (typeof claimAiChatStream === 'function' && !claimAiChatStream('advice')) {feedback(feedbackBox, '另一条 AI 请求还在进行，等它结束后再问。', true); return;}
       uiHaptic('light');
@@ -14703,7 +14884,6 @@ feedback(message,'数据已导入。'+report);
       }
     });
   }
-
 /* Fragment 90-trends-settings -- 趋势与设置层（2026-11-27 Phase 3，从 70-rest 迁入）
  * 趋势面板、外观皮肤、我的页抽屉、数据管理与偏好编辑。
  */

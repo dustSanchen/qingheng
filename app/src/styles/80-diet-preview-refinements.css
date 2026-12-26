@@ -348,7 +348,7 @@
    已入账的历史餐食仍是纸感零容器＋发丝线；正在填写、草拟与待确认的校核卡才是薄荷—暖沙表达层。
    只改预览区域：草稿卡是轻表面，表单退成次要动作，全页只留「保存记录」一枚实心主确认。 */
 #view-records #estimate-preview.draft-surface{
-  display:block;margin:16px 0 0!important;padding:16px 14px 14px!important;
+  display:block;margin:16px 0 0!important;padding:16px 12px 12px!important;
   border:1px solid var(--ai-border)!important;border-radius:var(--radius-ai)!important;
   background:var(--surface-ai)!important;
   box-shadow:inset 0 1px 0 color-mix(in srgb,var(--paper) 72%,transparent)!important;
@@ -360,6 +360,7 @@
 }
 #view-records #estimate-preview .preview-hero-kcal strong{font-size:32px!important;line-height:1.05;letter-spacing:-.02em;font-weight:600}
 #view-records #estimate-preview .preview-macro i{width:8px;height:8px;margin-right:5px;transform:translateY(-.5px)}
+#view-records #estimate-preview .preview-macro small{margin-left:0}
 #view-records #estimate-preview .estimate-item-tags{color:var(--ink-soft);font-weight:500}
 
 /* 校核态的输入仍可编辑：奶白/暗色轻岛＋16px 圆角（ledger 走自己的 field 令牌）。 */
@@ -368,16 +369,16 @@
   min-width:0;border:1px solid var(--ai-border)!important;border-radius:var(--radius-field)!important;
   background:color-mix(in srgb,var(--paper) 72%,transparent)!important;
 }
-#view-records #estimate-preview > .preview-name-field{padding:7px 10px!important}
+#view-records #estimate-preview > .preview-name-field{gap:0;padding:4px 10px!important}
 #view-records #estimate-preview > .preview-name-field > input{
   border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;
 }
 #view-records #estimate-preview > .preview-name-field > input:focus-visible{outline:none!important;box-shadow:inset 0 -1px 0 var(--accent)!important;border-radius:0!important}
 #view-records #estimate-preview .preview-actions .preview-calibrate{color:var(--ink-soft)!important}
 #view-records #estimate-preview .preview-actions .preview-cancel{color:var(--ink-soft)!important}
-/* 390px 仍让三枚动作同一行：主确认 94→90、校准 117→113、放弃 68→64，热区高度不变。 */
+/* 390px 仍让三枚动作同一行：主确认 94→86、校准 117→113、放弃 68→64，热区高度不变。 */
 #view-records #estimate-preview .preview-actions{gap:6px!important}
-#view-records #estimate-preview .preview-actions .preview-confirm{padding:0 14px!important}
+#view-records #estimate-preview .preview-actions .preview-confirm{padding:0 12px!important}
 #view-records #estimate-preview .preview-actions .preview-calibrate{padding:0 10px!important}
 #view-records #estimate-preview .preview-actions .preview-cancel{padding:0 6px!important}
 
@@ -391,7 +392,7 @@
 
 /* 草拟中：同一表达层承接进度，圆环真正可见；估算中不叠第二行重复文案。 */
 .inline-busy.estimate-progress{
-  border:1px solid var(--ai-border);border-radius:var(--radius-field);background:var(--surface-ai);padding:12px 13px;
+  border:1px solid var(--ai-border);border-radius:var(--radius-field);background:var(--surface-ai);padding:12px;
 }
 .inline-busy.estimate-progress .busy-ring{display:inline-block;vertical-align:-4px;margin-right:8px}
 .inline-busy.estimate-progress .inline-busy-text{display:inline;color:var(--ink);font-weight:600}
@@ -416,7 +417,7 @@
   #view-records #estimate-preview > .form-grid input::-webkit-calendar-picker-indicator{
     width:auto!important;height:auto!important;margin:0!important;padding:0!important;opacity:1!important;
   }
-  #view-records #estimate-preview.draft-surface{padding:14px 8px 12px!important}
+  #view-records #estimate-preview.draft-surface{padding:12px 8px!important}
   #view-records #estimate-preview .preview-hero{padding:0 1px 10px}
   #view-records #estimate-preview .preview-hero-macros{flex-wrap:nowrap;gap:2px 5px}
   #view-records #estimate-preview .preview-macro i{width:7px;height:7px;margin-right:2px}
