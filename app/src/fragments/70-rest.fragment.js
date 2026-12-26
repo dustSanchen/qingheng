@@ -13,7 +13,7 @@
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.95';
+  const APP_VERSION = '1.5.96';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -160,7 +160,7 @@
   let lastOverviewSig = '';
 
   const RECORD_PANELS = [
-    {key: 'food', label: '饮食', headings: ['轻松记一餐', '最近的餐食记录']},
+    {key: 'food', label: '饮食', headings: ['记下这一餐', '最近的餐食记录']},
     {key: 'training', label: '训练', headings: ['训练计划', '今日顺序', '训练日志'], trainingOnly: true},
     {key: 'body', label: '身体', headings: ['今天体重', '身体数据', '日常习惯']}
   ];

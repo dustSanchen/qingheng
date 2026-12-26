@@ -372,7 +372,7 @@ details:where(:not(.advanced))>summary{padding:0;color:var(--ink-soft)}
 /* 4) 高频入口（换一天 / 复制一餐）保持可见、弱化为 13px 文字 */
 html[data-tab="today"] .date-jump{display:inline-flex;align-items:center;min-height:32px;padding:0 4px;border:0;background:transparent;color:var(--muted);font-size:var(--text-xs)}
 html[data-tab="today"] .date-jump:active{color:var(--ink)}
-#quick-record{display:inline-flex;align-items:center;min-height:32px;padding:0 4px;font-size:var(--text-xs);color:var(--muted);background:transparent;border:0}
+#quick-record{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;font-size:var(--text-xs);color:var(--muted);background:transparent;border:0}
 #quick-record:active{color:var(--ink)}
 #view-today .energy-card .card-heading{align-items:center;gap:8px}
 

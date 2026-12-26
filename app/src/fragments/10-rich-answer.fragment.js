@@ -380,7 +380,7 @@
       const over = key !== 'protein' && value !== null && capValue > 0 && value > capValue;
       const targetText = min !== null && number(min)!==null && number(max)!==null ? `目标 ${fmt(min)}–${fmt(max)} g` : key === 'carbs' ? (number(max)>0 ? `上限 ${fmt(max,0)} g` : '') : '';
       const remain = value === null ? '' : key === 'protein'
-        ? (focusConclusion.includes('蛋白还差') ? '' : number(min) !== null && value < number(min) ? `还差 ${fmt(number(min) - value, 0)} g` : '已达标')
+        ? ((focusConclusion.includes('蛋白还差') || focusConclusion.includes('蛋白 ')) ? '' : number(min) !== null && value < number(min) ? `还差 ${fmt(number(min) - value, 0)} g` : '已达标')
         : (capValue > 0 ? (value > capValue ? `超 ${fmt(value - capValue, 0)} g` : `余 ${fmt(capValue - value, 0)} g`) : '');
       return `<div class="macro-cell${over ? ' is-over' : ''}"><span class="macro-line"><span class="macro-label">${label}</span>`
         + `<b class="macro-value">${fmt(value)}</b><small class="macro-unit">g</small></span>`
@@ -451,7 +451,7 @@
     if (typeof renderMealMemory === 'function') renderMealMemory();
     if (typeof renderCopyMeals === 'function') renderCopyMeals();
     $('#settings-status').textContent = state.settings.apiConfigured === true ? '已配置 · 密钥不回传' : settingsKnown ? '未配置外部 API' : '配置状态未知';
-    $('#estimate-mode').textContent = state.settings.apiConfigured === true ? '照片还需已启用视觉模型。' : settingsKnown ? '当前使用本地估算，不发送给外部模型；结果仍需手动检查确认。' : '尚未加载手机配置，请稍后重试。';
+    $('#estimate-mode').textContent = state.settings.apiConfigured === true ? '文字优先用本机食品库估算；照片识别需启用视觉模型。结果请核对后保存。' : settingsKnown ? '当前用本机食品库估算，记录不会离开这台设备；结果请核对后保存。' : '正在读取设置，请稍后再试。';
     renderChat();
     renderTrainingInsights();
     renderDailyCheck();
@@ -523,23 +523,23 @@
       const past = measurements.find(row => row.date <= markDate && number(row.weight) !== null);
       if (past) weekDelta = currentWeight - number(past.weight);
     }
-    const bodySub = [targetLine,
+    const bodySubParts = [targetLine,
       weekDelta === null ? '' : `7 日 ${weekDelta >= 0 ? '+' : '−'}${fmt(Math.abs(weekDelta), 1)} kg`,
       !targetLine && bodyFat && number(bodyFat.bodyFat) !== null ? `体脂 ${fmt(bodyFat.bodyFat, 1)}%` : ''
-    ].filter(Boolean).join(' · ');
+    ].filter(Boolean);
 
     const cards = [
       {label: '本周训练', value: thisWeek.sessions ? `${fmt(thisWeek.sessions, 0)}${planDays ? ' / ' + fmt(planDays, 0) : ''} 次` : '还没练',
-        sub: thisWeek.sessions ? `容量 ${fmt(thisWeek.volume, 0)} kg${volumeDelta === null ? '' : ` · 较上周 ${volumeDelta >= 0 ? '+' : '−'}${Math.abs(volumeDelta)}%`}` : '先记一节',
+        subParts: thisWeek.sessions ? [`容量 ${fmt(thisWeek.volume, 0)} kg`, ...(volumeDelta === null ? [] : [`较上周 ${volumeDelta >= 0 ? '+' : '−'}${Math.abs(volumeDelta)}%`])] : ['先记一节'],
         progress: planDays ? Math.min(1, thisWeek.sessions / planDays) : null, focus: 'training-form'},
       {label: '身体', value: currentWeight !== null ? `${fmt(currentWeight, 1)} kg` : '—',
         // 只有一条实测体重、尚无目标区间或七日对比时，bodySub 为空；不能反过来写成「还没有体重记录」。
-        sub: bodySub || (currentWeight !== null ? '已记录体重' : '还没有体重记录'), progress: null, focus: 'measurement-weight'}
+        subParts: bodySubParts.length ? bodySubParts : [currentWeight !== null ? '已记录体重' : '还没有体重记录'], progress: null, focus: 'measurement-weight'}
     ];
     box.innerHTML = cards.map(card =>
       `<button type="button" class="peek-card" data-go="records" data-focus="${card.focus}" role="listitem">`
       + `<span class="peek-label">${esc(card.label)}</span><b class="peek-value">${esc(card.value)}</b>`
-      + (card.sub ? `<span class="peek-sub">${esc(card.sub)}</span>` : '')
+      + (card.subParts && card.subParts.length ? `<span class="peek-sub">${card.subParts.map(part => `<span class="peek-fact">${esc(part)}</span>`).join('')}</span>` : '')
       + (card.progress === null ? '' : `<span class="peek-bar" aria-hidden="true"><i style="width:${(card.progress * 100).toFixed(0)}%"></i></span>`)
       + '</button>'
     ).join('');

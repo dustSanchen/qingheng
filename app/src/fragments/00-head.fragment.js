@@ -727,7 +727,7 @@
       } catch {}
     } catch {}
     const decision = typeof buildTodayDecision === "function" ? buildTodayDecision({
-      agenda: items, trained, hasFood, proteinNow, proteinMin, caloriesNow, calorieRange, fatNow, fatMax, sleepHours, sleepAvg7, sleepNights, plannedToday, load,
+      agenda: items, trained, hasFood, mealsCount: (state.meals || []).filter(meal => meal && meal.date === activeDate).length, proteinNow, proteinMin, caloriesNow, calorieRange, fatNow, fatMax, sleepHours, sleepAvg7, sleepNights, plannedToday, load,
       trainingEnabled: typeof trainingEnabled === "function" ? trainingEnabled() : false,
       today: activeDate === localDate()
     }) : null;
@@ -739,9 +739,15 @@
       proteinMin,
       trainingEnabled: typeof trainingEnabled === "function" ? trainingEnabled() : false,
       today: activeDate === localDate(),
+      mealsCount: (state.meals || []).filter(meal => meal && meal.date === activeDate).length,
       reasons: todayStatusList().map(item => item.text)
     });
     text.textContent = model.conclusion;
+    const echoNode = $("#today-focus-echo");
+    if (echoNode) {
+      echoNode.textContent = model.echo || "";
+      echoNode.hidden = !model.echo;
+    }
     if (typeof TODAY_SIGNALS !== 'undefined' && TODAY_SIGNALS) TODAY_SIGNALS.focusConclusion = model.conclusion;
     const basisLines = [...new Set([...(model.reasons || []), ...todayStatusList().map(item => item.text)].filter(Boolean))];
     for (const id of ["#calorie-caption", "#calorie-basis"]) {
@@ -771,7 +777,7 @@
       list.innerHTML = rows.length
         ? rows.map((item, index) =>
           `<button type="button" class="sheet-option" data-brief-index="${index}"><span class="sheet-option-label">${esc(item.label)}</span><span class="hub-arrow" aria-hidden="true">›</span></button>`).join("")
-        : '<p class="fine-print">今天没有别的缺口了。</p>';
+        : '<p class="fine-print">今天记录里的线索都在这里。</p>';
       list.querySelectorAll("[data-brief-index]").forEach(button => {
         button.addEventListener("click", () => {
           const item = rows[Number(button.dataset.briefIndex)];

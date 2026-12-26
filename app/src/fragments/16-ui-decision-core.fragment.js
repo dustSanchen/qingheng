@@ -15,6 +15,7 @@
     const sleepAvg7 = num(src.sleepAvg7), sleepNights = Math.max(0, Math.round(num(src.sleepNights) || 0));
     const hasFood = src.hasFood !== false && (proteinNow !== null || caloriesNow !== null);
     const trained = src.trained === true;
+    const mealCount = Number.isFinite(Number(src.mealsCount)) ? Math.max(0, Math.round(Number(src.mealsCount))) : 0;
     const plannedToday = src.plannedToday === true;
     const load = src.load && Number.isFinite(Number(src.load.ratio)) ? {flag:String(src.load.flag || 'ok'), ratio:Number(src.load.ratio)} : null;
     const reasons = [], missing = [], evidence = [];
@@ -35,6 +36,13 @@
 
     let conclusion = '', primaryKey = 'meal', tone = 'info';
     const proteinGap = proteinNow !== null && proteinMin !== null ? Math.round(proteinMin - proteinNow) : 0;
+    const proteinProgress = proteinNow !== null && proteinMin !== null
+      ? `${trained ? '训练日 · ' : ''}蛋白 ${fmt(proteinNow, proteinNow % 1 ? 1 : 0)} / ${fmt(proteinMin, 0)} g`
+      : '';
+    const echoFacts = [];
+    if (hasFood || mealCount > 0) echoFacts.push(mealCount > 0 ? `已记下 ${mealCount} 餐` : '今天已有饮食记录');
+    if (trained) echoFacts.push('训练已记下');
+    const echo = echoFacts.join(' · ');
     if (proteinGap > 0) reasons.push(`蛋白还差 ${proteinGap} g`);
     const fatOver = fatNow !== null && fatMax !== null ? fatNow - fatMax : 0;
     const calorieOver = caloriesNow !== null && range && range.max !== null ? caloriesNow - range.max : 0;
@@ -43,7 +51,7 @@
     const todayTrainingDue = today && trainingAllowed && plannedToday && !trained;
     const target = String((agenda[0] && agenda[0].target) || '');
     if (!hasFood && caloriesNow === null) {
-      conclusion = today ? '今天还没有记录 · 先记一餐，再谈缺口' : '查看这一天的记录与建议。';
+      conclusion = today ? '今天还没有记录 · 从第一餐开始' : '查看这一天的记录与建议。';
       primaryKey = 'meal';
     } else if (todayTrainingDue && lowSleep) {
       conclusion = `昨夜睡眠 ${fmt(sleep, 1)} 小时 · 今天训练建议减量`;
@@ -58,8 +66,8 @@
       primaryKey = 'training'; tone = 'warn';
       reasons.unshift('近期训练负荷偏高，今天优先保证动作质量或缩短时长');
     } else if (proteinGap > 0) {
-      conclusion = `${trained ? '训练日 · ' : ''}蛋白还差 ${proteinGap} g`;
-      primaryKey = 'meal'; tone = 'warn';
+      conclusion = proteinProgress;
+      primaryKey = 'meal'; tone = 'info';
     } else if (fatOver > 0) {
       conclusion = `脂肪已超 ${fmt(fatOver, 0)} g · 下一餐清淡些`;
       primaryKey = 'meal'; tone = 'warn';
@@ -73,8 +81,8 @@
       conclusion = String(agenda[0].label);
       primaryKey = target === 'training-form' || target === 'ai-plan' ? 'training'
         : (/measurement|body|weight|habit-sleep/.test(target) ? 'body' : 'meal');
-    } else if (trained) conclusion = '今天已训练 · 按计划补齐记录';
-    else conclusion = '今天整体到位 · 按计划走就好';
+    } else if (trained) conclusion = proteinProgress || '今天已训练 · 按计划补齐记录';
+    else conclusion = proteinProgress || '今天就按计划走';
     if (!trainingAllowed && primaryKey === 'training') primaryKey = 'meal';
     if (trained) reasons.unshift('今天已记录训练');
     const actions = ['meal', trainingAllowed ? 'training' : '', 'body'].filter(Boolean).map(key => ({
@@ -82,7 +90,7 @@
       target: key === 'meal' ? 'meal-text' : key === 'training' ? 'training-form' : 'measurement-weight'
     }));
     return {
-      conclusion, primaryKey, tone, actions,
+      conclusion, echo, primaryKey, tone, actions,
       reasons: [...new Set(reasons.filter(Boolean))],
       evidence: [...new Set(evidence.filter(Boolean))],
       missing: [...new Set(missing.filter(Boolean))],

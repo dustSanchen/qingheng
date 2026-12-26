@@ -57,7 +57,7 @@
     --muted:#8d949a;
     --accent:#87b594;
     --accent-press:#a3ccb0;
-    --accent-deep:#1c2b22;
+    --accent-deep:var(--accent-press);
     --accent-soft:#26312b;
     --near:#7fc0c6;
     --near-soft:#182a2c;
@@ -84,9 +84,33 @@
     --diet-track:#262b2f;
     --diet-band:#242e28;
     --diet-band-line:#3a4a42;
+    /* 暗色语义文字：先给静态回退（仅引用既有暗色语义色），支持 color-mix 的 WebView 在下方柔化。 */
+    --warn-ink:var(--warn);
+    --danger-ink:var(--danger);
+    --tone-protein:var(--macro-dot-fat);
+    --tone-carb:var(--macro-dot-carbs);
+    --tone-training:var(--near);
+    --tone-sleep:var(--macro-dot-carbs);
+    --tone-water:var(--near);
+    --tone-tip:var(--warn);
+    --tone-neutral:var(--ok);
+    --tone-weight:var(--accent);
     --shadow-rgb:0 0 0;
     --overlay:rgb(0 0 0/.62);
     --overlay-weak:rgb(0 0 0/.4);
+  }
+}
+
+/* Chromium <111 不解析 color-mix：上面的静态暗色 token 直接生效；只有支持时才叠加柔化值。
+   @supports 条件是功能探测，不能把 color-mix 直接写进 custom property 再指望旧版回退到前一条声明。 */
+@supports (color: color-mix(in srgb, black, white)) {
+  [data-theme="dark"][data-skin="ledger"] {
+    --tone-protein:color-mix(in srgb,var(--macro-dot-fat) 76%,var(--ink));
+    --tone-carb:color-mix(in srgb,var(--macro-dot-carbs) 72%,var(--ink));
+    --tone-training:color-mix(in srgb,var(--near) 62%,var(--ink));
+    --tone-tip:color-mix(in srgb,var(--warn) 70%,var(--ink));
+    --tone-neutral:color-mix(in srgb,var(--ok) 55%,var(--ink));
+    --tone-weight:color-mix(in srgb,var(--accent) 78%,var(--ink));
   }
 }
 
@@ -298,7 +322,7 @@ details[open]{background:var(--surface)}
 /* 添加照片：一行入口（44px），比两个大砖省空间，比两个小胶囊好点。 */
 .photo-add{display:flex;align-items:center;gap:var(--space-2);width:100%;min-height:var(--btn-h);margin:var(--space-2) 0 0;padding:11px 12px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);text-align:left}
 .photo-add:active{background:var(--surface-soft)}
-.photo-add-icon{width:var(--icon-md);height:var(--icon-md);opacity:.8;flex:0 0 auto}
+.photo-add-icon{width:var(--icon-md);height:var(--icon-md);opacity:.8;flex:0 0 auto;color:var(--tone-weight)}
 .photo-add>span{font-size:var(--text-md);color:var(--body-text);flex:0 0 auto}
 .photo-add small{margin-left:auto;font-size:var(--text-xs);color:var(--muted)}
 
@@ -375,4 +399,3 @@ details[open] .preview-panel, .data-preview-panel{border:1px solid var(--line);b
 .adv-order{flex:0 0 20px;height:20px;border-radius:50%;background:var(--surface-soft);color:var(--muted);font-size:var(--text-xs);display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
 .adv-name{flex:1 1 auto;color:var(--ink)}
 .adv-dose{flex:0 0 auto;color:var(--muted);font-size:var(--text-sm);font-variant-numeric:tabular-nums}
-

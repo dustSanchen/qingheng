@@ -35,7 +35,8 @@ const diet = fs.readFileSync('app/src/fragments/42-diet-domain.fragment.js', 'ut
 const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
   + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8')
-  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java', 'utf8');
 const prompts = fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8');
 const routes = fs.readFileSync('app/src/main/java/cn/qingheng/health/bridge/MetaRoutes.java', 'utf8');
 const alarm = fs.readFileSync('app/src/main/java/cn/qingheng/health/AlarmReceiver.java', 'utf8');
@@ -81,7 +82,7 @@ check('oil is attached to each dish, not edited separately', (training + diet).i
 check('the estimate contract no longer asks the model for totals', !prompts.includes('\\"totals\\":{') && prompts.includes('不要 totals'));
 check('recalc re-estimates from the edited name and grams', html.includes('id="item-recalc-name"') && app.includes("text:`${name} ${grams} g`") && app.includes('noDraft:true'));
 check('a recalc that only wants numbers leaves no draft behind', main.includes('b.optBoolean("noDraft", false)') && main.includes('drafts.add(id);'));
-check('recalc still offers the manual per-100g path offline', app.includes('离线或未授权外部模型：请填上每 100g 四项数值'));
+check('recalc still offers the manual per-100g path offline', app.includes('现在无法联网重算这一项；可以直接填每 100g 四项数值，或保留原值。'));
 check('estimates can stream and the page shows progress', main.includes('/api/estimate/stream') && main.includes('startEstimateStream') && app.includes("api('/api/estimate/stream'") && app.includes('正在识别'));
 check('a streaming estimate still falls back to the buffered route', app.includes("catch(streamError){data=await api('/api/estimate',payload);}"));
 const progressStart = diet.indexOf('  function estimateInputNames(');
@@ -102,7 +103,7 @@ check('estimate progress uses actions instead of a seconds ticker',
   !diet.includes('已等 ${') && !diet.includes('已收到 ${seen.length}'));
 check('interval bounds are computed for display', main.includes('draft.put(k + "Low"') && main.includes('draft.put(k + "High"'));
 check('an absurd uncertainty falls back to 15', main.includes('if (uncertainty <= 0 || uncertainty > 60) uncertainty = 15;'));
-check('oil is bounded', main.includes('if (topOil > 500) throw fail'));
+check('oil is bounded', main.includes('if (topOil > 500) throw new PublicError'));
 check('oil fields survive record validation', main.includes('"oilGrams", "oilSpoons", "oilAddedKcal", "oilAddedFat", "uncertaintyPercent"'));
 check('the advice payload carries anchors', /targets\.put\("anchors", adviceAnchors\)/.test(main));
 check('the chat context carries anchors', /context\.put\("anchors", anchors\)/.test(main));
@@ -678,7 +679,7 @@ check('a 121-character name is rejected', valid({...base, name: '米'.repeat(121
 check('non-numeric nutrition is rejected', valid({...base, calories: 'lots'}) === false);
 check('negative or oversized values are rejected', valid({...base, fat: -1}) === false && valid({...base, grams: 20001}) === false);
 check('an array is not a row', valid([base]) === false);
-check('preview uses the row validator', app.includes('data.items.every(validEstimateItem)') && app.includes('估算明细格式不对'));
+check('preview uses the row validator', app.includes('data.items.every(validEstimateItem)') && app.includes('这份估算的明细不完整，请重新生成。'));
 check('notes are filtered and capped', app.includes('data.notes.filter(note => typeof note === \'string\'') && app.includes('slice(0, ESTIMATE_LIMITS.notes)'));
 check('draft id has a length and type guard', app.includes('typeof data.draftId !== \'string\'') && app.includes('ESTIMATE_LIMITS.draftId'));
 
@@ -996,7 +997,8 @@ console.log('PASS meal date context: capture time is kept or declared unknown, n
 await __run("meal-date-java", async () => {
 const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
   + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8')
-  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java', 'utf8');
 const prompts = fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8');
 const alarm = fs.readFileSync('app/src/main/java/cn/qingheng/health/AlarmReceiver.java', 'utf8');
 const sched = fs.readFileSync('app/src/main/java/cn/qingheng/health/AlarmScheduler.java', 'utf8');
@@ -1139,7 +1141,7 @@ check('entering a sub-page pushes history for the system back button', app.inclu
 check('restoring the tab ignores the sub-page', /function restoreTab\(\) \{\s*const fromHash = parseHash\(\)\.tab;/.test(app));
 check('hub summaries are refreshed from state', app.includes('function renderHub()') && app.includes('renderHub();'));
 check('the storage panel is driven by the new route', app.includes("api(remirror ? '/api/storage-remirror' : '/api/storage-status'"));
-check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.95'"));
+check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.96'"));
 check('the shown version matches the build script', (() => {
   const shown = /const APP_VERSION = '([0-9.]+)'/.exec(app);
   const built = /\$Version='([0-9.]+)'/.exec(fs.readFileSync('build.ps1', 'utf8'));
@@ -1300,8 +1302,8 @@ check('the edit button is exposed on meal rows', app.includes('data-edit-meal') 
 check('the edit button has a 44px target', css.includes('.row-edit{') && css.includes('min-height:44px'));
 check('opening an edit preview uses the existing preview renderer', app.includes('function beginMealEdit(record)') && app.includes('renderPreview(view, true)'));
 check('editing preserves stored oil instead of applying it again', app.includes('const effectiveSnapshot = !!view.editingId || view.snapshotVersion === 2;') && app.includes('const oiledItems = effectiveSnapshot ? estimateRawItems.map(item => ({...item})) : applyOilToItems(estimateRawItems, estimateOilLevel);'));
-check('confirming an edit updates by id', app.includes("if (editing) await api('/api/meals',{...editing,id:editing.id,...values})"));
-check('a normal estimate still uses estimateId idempotency', app.includes("else await api('/api/meals',{estimateId:draft.id,...values})"));
+check('confirming an edit updates by id', app.includes("if(editing) savedRow=await api('/api/meals',{...editing,id:editing.id,...values});"));
+check('a normal estimate still uses estimateId idempotency', app.includes("else savedRow=await api('/api/meals',{estimateId:draft.id,...values})"));
 check('discarding an edit does not delete the saved meal', app.includes('const id=draft?.id, editing=!!draft?.editingId') && app.includes('if(!editing)dropDraft(id)'));
 check('the row edit click resolves the saved record id', app.includes("document.addEventListener('click', event =>") && app.includes('beginMealEdit(record)'));
 
@@ -1487,7 +1489,8 @@ check('bad values are replaced, near misses kept', lines.fixed === '500,530', li
 // 源码层面：不再抛错，而是走同一口径
 const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
   + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8')
-  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java', 'utf8');
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 check('the hard failure is gone', !main.includes('API 营养总量与明细不一致'));
 check('the estimate uses the canonical totals', main.includes('NutritionMath.totals(itemValues, oilToAdd)'));
@@ -1554,7 +1557,8 @@ check('an explicit packaged marker also skips oil', sandbox.applyOilToItems([{na
 const prompts = fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8');
 const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
   + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8')
-  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java', 'utf8');
 const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 check('the prompt asks for a cooking method, not grams of oil', prompts.includes('每道菜必须给 method') && prompts.includes('不要输出 oilGrams'));
@@ -1624,7 +1628,8 @@ const check = (label, ok, detail) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + 
 // --- 1. 保存时不再丢每项用油 ---------------------------------------------------------------
 const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
   + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8')
-  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8');
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8')
+  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java', 'utf8');
 const cleanStart = main.indexOf('private static JSONArray cleanMealItems(');
 const cleanEnd = main.indexOf('private static', cleanStart + 10);
 const cleanFn = main.slice(cleanStart, cleanEnd > 0 ? cleanEnd : cleanStart + 4000);
@@ -1756,7 +1761,7 @@ const mainNow = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivi
 const adapterNow = fs.readFileSync('app/src/main/assets/native-adapter.js', 'utf8');
 check('native meal idempotency is gated on creating (no existing id) — confirmation retries still dedupe', mainNow.includes('boolean creating = post && id.isEmpty();') && mainNow.includes('if (creating && collection.equals("meals") && !draftId.isEmpty()) {') && mainNow.includes('if (creating && collection.equals("meals") && !draftId.isEmpty())\n                next.put(DraftStore.KEY, DraftStore.without(next.optJSONArray(DraftStore.KEY), draftId));') && mainNow.includes('if (creating && collection.equals("meals") && !draftId.isEmpty()) {\n                drafts.remove(draftId); confirmedDrafts.put(draftId, record);'));
 check('native still refuses an unknown draft only on create', (() => { const at = mainNow.indexOf('boolean creating = post && id.isEmpty();'); const block = at < 0 ? '' : mainNow.slice(at, at + 900); return block.includes('if (creating && collection.equals("meals") && !draftId.isEmpty()) {') && block.includes('throw fail("估算草稿已失效，请重新估算");'); })());
-check('editing a saved meal drops the creation-only estimateId/draftId before posting by id', appNow.includes('const editing = editingFound ? (({estimateId, draftId, ...rest}) => rest)(editingFound) : null;') && appNow.includes("if (editing) await api('/api/meals',{...editing,id:editing.id,...values});") && appNow.includes("else await api('/api/meals',{estimateId:draft.id,...values});"));
+check('editing a saved meal drops the creation-only estimateId/draftId before posting by id', appNow.includes('const editing = editingFound ? (({estimateId, draftId, ...rest}) => rest)(editingFound) : null;') && appNow.includes("if(editing) savedRow=await api('/api/meals',{...editing,id:editing.id,...values});") && appNow.includes("else savedRow=await api('/api/meals',{estimateId:draft.id,...values});"));
 check('favouriting an estimated meal sends only an update (no stale estimateId/draftId)', appNow.includes("if (kind !== 'chat') {delete next.estimateId; delete next.draftId;}") && appNow.includes("api(kind === 'chat' ? '/api/chats' : '/api/meals', next)"));
 check('assigning a missing date to an estimated meal also strips the old idempotency keys', appNow.includes('undatedMeals().map(({needsDate, estimateId, draftId, ...rest}) => ({...rest, needsDate}))'));
 check('browser demo updates existing meals by id instead of returning the pre-edit record', adapterNow.includes("body.id?state.meals.find(row=>row.id===body.id):(body.estimateId?state.meals.find(row=>row.estimateId===body.estimateId):null)") && adapterNow.includes('if(previous) {Object.assign(previous,body);save();return copy(previous);}'));

@@ -18,6 +18,7 @@
 #training-exercises .set-values{gap:2px}
 #training-exercises .set-value{min-height:44px;align-items:center}
 #view-records #training-exercises .training-row .set-value input,.cardio-row .set-value input{min-height:44px!important;padding:4px 2px!important}
+#view-records #training-exercises .training-row .set-value input{min-width:44px!important}
 #training-exercises .set-remove{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;font-size:20px!important}
 #training-exercises .set-foot{margin-left:0;margin-top:2px}
 #training-exercises .set-foot .text-button{min-height:44px;padding:0 4px 0 0}
@@ -262,7 +263,7 @@
 }
 
 /* ── 2026-12-16 预览主按钮与宏量色点精修：实心主操作 + 描边次操作 + 文字放弃；三宏量色相拉开 ── */
-:root{--macro-dot-protein:#2f7d5a;--macro-dot-fat:#c07a22;--macro-dot-carbs:#6f63b5}
+:root{--macro-dot-protein:#16735b;--macro-dot-fat:#b86112;--macro-dot-carbs:#3f57c4}
 [data-theme="dark"][data-skin="ledger"]{--macro-dot-protein:#78c99a;--macro-dot-fat:#e8ad62;--macro-dot-carbs:#b3a3ff}
 .preview-macro--protein i{background:var(--macro-dot-protein)!important}
 .preview-macro--fat i{background:var(--macro-dot-fat)!important}
@@ -342,3 +343,90 @@
 .rir-chip{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink-soft);font:inherit;font-size:var(--text-sm);font-variant-numeric:tabular-nums}
 .rir-chip[aria-checked="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:var(--fw-semibold)}
 .training-row.is-complete .rir-row{display:none}
+
+/* ── 2026-12-26 记录 × 校核双态收口 ─────────────────────────────────────────────────────────────
+   已入账的历史餐食仍是纸感零容器＋发丝线；正在填写、草拟与待确认的校核卡才是薄荷—暖沙表达层。
+   只改预览区域：草稿卡是轻表面，表单退成次要动作，全页只留「保存记录」一枚实心主确认。 */
+#view-records #estimate-preview.draft-surface{
+  display:block;margin:16px 0 0!important;padding:16px 14px 14px!important;
+  border:1px solid var(--ai-border)!important;border-radius:var(--radius-ai)!important;
+  background:var(--surface-ai)!important;
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--paper) 72%,transparent)!important;
+}
+[data-skin="ledger"] #view-records #estimate-preview.draft-surface{box-shadow:none!important}
+#view-records #estimate-preview .preview-hero{
+  padding:0 2px 11px;border:0;border-bottom:1px solid color-mix(in srgb,var(--ink) 10%,transparent);
+  border-radius:0;background:transparent;
+}
+#view-records #estimate-preview .preview-hero-kcal strong{font-size:32px!important;line-height:1.05;letter-spacing:-.02em;font-weight:600}
+#view-records #estimate-preview .preview-macro i{width:8px;height:8px;margin-right:5px;transform:translateY(-.5px)}
+#view-records #estimate-preview .estimate-item-tags{color:var(--ink-soft);font-weight:500}
+
+/* 校核态的输入仍可编辑：奶白/暗色轻岛＋16px 圆角（ledger 走自己的 field 令牌）。 */
+#view-records #estimate-preview > .form-grid > label,
+#view-records #estimate-preview > .preview-name-field{
+  min-width:0;border:1px solid var(--ai-border)!important;border-radius:var(--radius-field)!important;
+  background:color-mix(in srgb,var(--paper) 72%,transparent)!important;
+}
+#view-records #estimate-preview > .preview-name-field{padding:7px 10px!important}
+#view-records #estimate-preview > .preview-name-field > input{
+  border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;
+}
+#view-records #estimate-preview > .preview-name-field > input:focus-visible{outline:none!important;box-shadow:inset 0 -1px 0 var(--accent)!important;border-radius:0!important}
+#view-records #estimate-preview .preview-actions .preview-calibrate{color:var(--ink-soft)!important}
+#view-records #estimate-preview .preview-actions .preview-cancel{color:var(--ink-soft)!important}
+/* 390px 仍让三枚动作同一行：主确认 94→90、校准 117→113、放弃 68→64，热区高度不变。 */
+#view-records #estimate-preview .preview-actions{gap:6px!important}
+#view-records #estimate-preview .preview-actions .preview-confirm{padding:0 14px!important}
+#view-records #estimate-preview .preview-actions .preview-calibrate{padding:0 10px!important}
+#view-records #estimate-preview .preview-actions .preview-cancel{padding:0 6px!important}
+
+/* 预览打开后，「生成估算预览」退成描边次操作并改称重新估算；实心主操作只剩保存记录。 */
+.estimate-card.is-reviewing #estimate-form .button.primary.full-width{
+  border:1px solid var(--line)!important;border-radius:var(--radius-field)!important;
+  background:transparent!important;background-image:none!important;color:var(--accent-deep)!important;
+  box-shadow:none!important;font-weight:600!important;
+}
+.estimate-card.is-reviewing #estimate-form .button.primary.full-width:active{background:var(--accent-soft)!important;border-color:var(--accent-line)!important}
+
+/* 草拟中：同一表达层承接进度，圆环真正可见；估算中不叠第二行重复文案。 */
+.inline-busy.estimate-progress{
+  border:1px solid var(--ai-border);border-radius:var(--radius-field);background:var(--surface-ai);padding:12px 13px;
+}
+.inline-busy.estimate-progress .busy-ring{display:inline-block;vertical-align:-4px;margin-right:8px}
+.inline-busy.estimate-progress .inline-busy-text{display:inline;color:var(--ink);font-weight:600}
+
+/* 入账撤销提示条：动作永远横排，两个按钮都保持44px热区。 */
+#global-notice .notice-action{flex:0 0 auto;align-self:center;min-height:44px;min-width:52px;padding:0 12px;margin-left:auto;white-space:nowrap;line-height:1.2}
+#global-notice .notice-close{align-self:center;width:44px;height:44px}
+#view-records #estimate-preview .estimate-item-editor .estimate-item-actions{flex-direction:row!important;align-items:center!important;align-self:flex-end;gap:0}
+
+/* 320px 级窄屏：原生日期控件需要完整宽度。表单两列改纵向；预览日期独占一行，餐次/时间并排。 */
+@media(max-width:350px){
+  #view-records #estimate-form > .form-grid{grid-template-columns:minmax(0,1fr)!important;gap:8px!important}
+  #view-records #estimate-form > .form-grid > label{min-width:0}
+  #view-records #estimate-form input[type="date"]{min-width:0;width:100%}
+  #view-records #estimate-preview > .form-grid{
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:6px!important;margin-bottom:8px!important;
+  }
+  #view-records #estimate-preview > .form-grid > label:first-child{grid-column:1/-1}
+  #view-records #estimate-preview > .form-grid > label{padding:6px 8px!important}
+  #view-records #estimate-preview > .form-grid > label > input,
+  #view-records #estimate-preview > .form-grid > label > select{font-size:15px!important;min-width:0;width:100%}
+  #view-records #estimate-preview > .form-grid input::-webkit-calendar-picker-indicator{
+    width:auto!important;height:auto!important;margin:0!important;padding:0!important;opacity:1!important;
+  }
+  #view-records #estimate-preview.draft-surface{padding:14px 8px 12px!important}
+  #view-records #estimate-preview .preview-hero{padding:0 1px 10px}
+  #view-records #estimate-preview .preview-hero-macros{flex-wrap:nowrap;gap:2px 5px}
+  #view-records #estimate-preview .preview-macro i{width:7px;height:7px;margin-right:2px}
+  #view-records #estimate-preview .preview-macro b{margin-left:1px;font-size:13px!important}
+  #view-records #estimate-preview .preview-macro small{margin-left:0}
+  #view-records #estimate-preview .preview-actions{display:grid!important;grid-template-columns:auto auto;justify-content:start;align-items:center;gap:6px!important}
+  #view-records #estimate-preview .preview-actions .preview-confirm{grid-column:1/-1}
+  #view-records #estimate-preview .estimate-item .form-grid{gap:2px 2px!important}
+  #training-exercises .rir-row .rir-label{flex:1 0 100%;margin-right:0}
+}
+@media(max-width:370px){
+  #view-records #estimate-preview .preview-hero-kcal strong{font-size:32px!important}
+}

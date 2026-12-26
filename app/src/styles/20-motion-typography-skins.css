@@ -3,6 +3,7 @@
 .sheet-option-icon svg{width:19px;height:19px;display:block}
 .fav-badge svg{width:14px;height:14px;display:block}
 .bottom-nav button:not([aria-current=page]) .nav-icon img{opacity:.55;transition:opacity var(--dur-fast)}
+.bottom-nav button:not([aria-current=page]) .nav-icon svg{opacity:.55;transition:opacity var(--dur-fast)}
 /* ---- 2026-10-19: motion — tab switch is direction-aware; dialogs, collapsibles and result lists enter smoothly.
    Transform/opacity only, so everything runs on the compositor at full frame rate.
    位移只有三档（--rise-1/2/3），页面内不再出现第四种距离。 ---- */
@@ -201,4 +202,3 @@ details summary,caption,small{font-family:var(--font-ui);font-size:var(--text-xs
 
 /* form controls must inherit the same voice as body text, not the system default. */
 button,input,select,textarea{font-family:var(--font-ui);font-size:var(--text-md);line-height:1.4}
-

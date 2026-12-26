@@ -60,7 +60,7 @@
       confidence: 'medium',
       uncertaintyPercent: 8,
       items,
-      notes: [rangeNote + '按本地食品库精确匹配，未调用外部模型；份量与烹饪油仍需在预览里确认。']
+      notes: [rangeNote + '已按本地食品库匹配；份量与用油请核对后再保存。']
     };
   }
   function estimateInputNames(value) {
@@ -126,7 +126,7 @@
     if (!data || typeof data.draftId !== 'string' || !data.draftId || data.draftId.length > ESTIMATE_LIMITS.draftId
       || !Array.isArray(data.items) || !data.items.length || data.items.length > ESTIMATE_LIMITS.items
       || !['api','local'].includes(data.source)) throw new Error('未返回有效估算预览，请重试。');
-    if (!data.items.every(validEstimateItem)) throw new Error('估算明细格式不对，请重新生成。');
+    if (!data.items.every(validEstimateItem)) throw new Error('这份估算的明细不完整，请重新生成。');
     const suggested = defaultMealTime(form.photo, form.text, form.elements.mealType.value);
     const notes = Array.isArray(data.notes)
       ? data.notes.filter(note => typeof note === 'string' && note.length > 0 && note.length <= ESTIMATE_LIMITS.note).slice(0, ESTIMATE_LIMITS.notes)
@@ -143,7 +143,7 @@
   function renderPreview(view, restored) {
     estimateView = view;
     estimateRawItems = (view && Array.isArray(view.items) ? view.items : []).map(item => ({...item}));
-    if (!view?.id || !Array.isArray(view.items) || !view.items.length) throw new Error('这份草稿不完整，请重新估算。');
+    if (!view?.id || !Array.isArray(view.items) || !view.items.length) throw new Error('这份估算不完整，请重新估算。');
     const mealTime = clockPattern.test(String(view.mealTime||'')) ? view.mealTime : nowClock();
     const source = ['photo','text','now','manual','typical'].includes(view.mealTimeSource) ? view.mealTimeSource : 'now';
     // 新一轮估算从「一般」油档重新起算；只有恢复草稿/编辑已存餐才继承原油档，避免上一张预览的少/多油残留。
@@ -179,7 +179,7 @@
         + `<span class="estimate-item-summary-main"><strong class="estimate-item-name">${esc(item.name)}${grams!==null?`（${fmt(grams,1)}g）`:''}</strong><span class="estimate-item-tags"${tags?'':' hidden'}>${esc(tags)}</span></span>`
         + `<span class="estimate-item-summary-kcal"><b>${fmt(number(item.calories)??0,0)}</b><small>kcal</small></span><span class="estimate-item-caret" aria-hidden="true"></span></button>`
         + `<div class="estimate-item-editor" id="estimate-item-edit-${index}" hidden>`
-        + `<div class="estimate-item-head"><label class="estimate-item-name-field"><input data-item-field="name" value="${esc(item.name)}" maxlength="120" placeholder="菜名" aria-label="菜名" required></label><div class="estimate-item-actions"><button type="button" class="recalc-item" title="按克重和每 100g 数据重算" aria-label="按克重重算${esc(item.name)}"><span class="inline-icon" aria-hidden="true"><img src="./icon-refresh.svg" alt="" width="17" height="17"></span></button><button type="button" class="remove-item" title="移除这项" aria-label="移除${esc(item.name)}">×</button></div></div>`
+        + `<div class="estimate-item-head"><label class="estimate-item-name-field"><input data-item-field="name" value="${esc(item.name)}" maxlength="120" placeholder="菜名" aria-label="菜名" required></label><div class="estimate-item-actions"><button type="button" class="recalc-item" title="按克重和每 100g 数据重算" aria-label="按克重重算${esc(item.name)}"><span class="inline-icon" aria-hidden="true">${uiIcon('refresh')}</span></button><button type="button" class="remove-item" title="移除这项" aria-label="移除${esc(item.name)}">×</button></div></div>`
         + `${modelNote(item)}`
         + `<div class="estimate-item-method-row"><label class="estimate-item-method"><span>做法</span><select data-item-method aria-label="第 ${index+1} 项做法">${estimateMethodOptions(method)}</select></label><p class="fine-print estimate-item-oil"${oilLine?'':' hidden'}>${oilLine}</p></div>`
         + `<div class="form-grid">${fields.map(([key,label]) => `<label>${label}<input data-item-field="${key}" type="number" value="${Number(item[key])}" ${key === 'grams' ? '' : `data-base-value="${Number(item[key])}"`} min="0" max="20000" step="0.01" required></label>`).join('')}</div>`
@@ -188,7 +188,7 @@
     const uncertainty=number(view.uncertaintyPercent) ?? 15;
     draft.uncertaintyPercent=uncertainty; draft.oilGrams=number(view.oilGrams) ?? 0;
     $('#estimate-name').value=view.name || view.items.map(item=>item.name).join('、').slice(0,120);
-    $('#estimate-preview').classList.add('draft-surface','draft-surface--meal'); $('#estimate-preview').hidden=false;
+    $('#estimate-preview').classList.add('draft-surface','draft-surface--meal'); $('#estimate-preview').hidden=false; setEstimateReviewing(true);
     feedback($('#preview-feedback'), '');
     renderOilLevel();
     updatePreviewTotals();
@@ -297,6 +297,44 @@
     const returnTo = itemRecalcReturnFocus; itemRecalcReturnFocus = null;
     if (returnTo && returnTo.isConnected && typeof returnTo.focus === 'function') returnTo.focus({preventScroll: true});
   }
+  /** Review is the expressive layer: while it is open, the form submit yields to the one solid save action. */
+  function setEstimateReviewing(active) {
+    const preview = $('#estimate-preview'), card = preview?.closest('.estimate-card');
+    if (card) card.classList.toggle('is-reviewing', !!active);
+    const submit = $('#estimate-form button[type=submit]');
+    if (submit) submit.innerHTML = active ? '重新估算 <span aria-hidden="true">↻</span>' : '生成估算预览 <span aria-hidden="true">→</span>';
+  }
+  /** Snapshot for the one-step meal undo. Creation deletes only the saved row; editing restores the pre-save row. */
+  function mealUndoRecord(savedRow, originalRow, wasEditing, savedDate) {
+    const savedId = savedRow && savedRow.id ? String(savedRow.id) : '';
+    if (!savedId) return null;
+    return {kind: wasEditing && originalRow ? 'edit' : 'create', savedId,
+      original: originalRow ? JSON.parse(JSON.stringify(originalRow)) : null, date: savedDate};
+  }
+  async function undoMealSave(record) {
+    if (!record || !record.savedId) return false;
+    try {
+      if (record.kind === 'edit' && record.original) {
+        const current = (state.meals || []).find(row => row && String(row.id) === record.savedId);
+        await api(`/api/meals/${encodeURIComponent(record.savedId)}`, undefined, 'DELETE');
+        try {await api('/api/meals', record.original);}
+        catch (restoreError) {
+          if (current) {try {await api('/api/meals', current);} catch {}}
+          throw restoreError;
+        }
+        await syncAfterMealSaved(record.original.date || record.date);
+        notice(`已撤销这次修改，恢复为 ${record.original.date || record.date} 的原记录。`);
+      } else {
+        await api(`/api/meals/${encodeURIComponent(record.savedId)}`, undefined, 'DELETE');
+        await syncAfterMealSaved(record.date);
+        notice('已撤销刚才记入的这一餐，其他记录未动。');
+      }
+      return true;
+    } catch (error) {
+      notice('没能撤销这餐：' + (error && error.message ? error.message : '请稍后再试。'), true);
+      return false;
+    }
+  }
   async function confirmDraft() {
     if(!draft || savingDraft) return;
     const button=$('#confirm-estimate'),message=$('#preview-feedback');
@@ -320,18 +358,24 @@
         // 顶层油量与明细同源：调过油档后记录卡、当日汇总与趋势都读同一个数。
         ...(snapshot.oilGrams>0?{oilGrams:snapshot.oilGrams,oilIncluded:true}:{}),
         ...(number(draft.uncertaintyPercent)!==null?{uncertaintyPercent:number(draft.uncertaintyPercent)}:{})};
+      const originalSnapshot=editingFound?JSON.parse(JSON.stringify(editingFound)):null;
       savingDraft=true;button.disabled=true;$('#cancel-estimate').disabled=true;feedback(message,wasEditing?'正在更新已保存餐食…':'正在保存确认后的餐食…');
-      if (editing) await api('/api/meals',{...editing,id:editing.id,...values});
-      else await api('/api/meals',{estimateId:draft.id,...values});
+      let savedRow;
+      if(editing) savedRow=await api('/api/meals',{...editing,id:editing.id,...values});
+      else savedRow=await api('/api/meals',{estimateId:draft.id,...values});
       // Keep draftId on failures so native idempotency prevents duplicate confirmations.
       const savedDate=draft.date;
+      const savedDraftId=editing?'':draft.id;
+      const undoRecord=mealUndoRecord(savedRow,originalSnapshot,wasEditing,savedDate);
       cancelDraftPersistence();
-      draft=null;$('#estimate-preview').hidden=true;$('#estimate-form').reset();setDefaultDates();clearImage();feedback($('#estimate-feedback'),wasEditing?`餐食已更新到 ${savedDate}。`:`餐食已确认保存到 ${savedDate}，已切换到该日汇总。`);
-      try {await syncAfterMealSaved(savedDate);} catch {feedback($('#estimate-feedback'),'已保存，但刷新失败。请重新加载检查记录，不要再次估算保存。',true);}
-      loadDrafts().catch(() => {});
+      draft=null;$('#estimate-preview').hidden=true;setEstimateReviewing(false);$('#estimate-form').reset();setDefaultDates();clearImage();feedback($('#estimate-feedback'),wasEditing?`餐食已更新到 ${savedDate}。`:`餐食已确认保存到 ${savedDate}，已切换到该日汇总。`);
+      try {await syncAfterMealSaved(savedDate);} catch {feedback($('#estimate-feedback'),'已保存；页面刷新遇到问题，请重新打开应用查看，不要重复保存。',true);}
+      if(undoRecord) notice(wasEditing?`已更新 ${savedDate} 的「${name}」，20 秒内可撤销。`:`已记入 ${savedDate} 的「${name}」，20 秒内可撤销。`,false,{label:'撤销',run:()=>undoMealSave(undoRecord)});
+      // A confirmed meal is no longer an unconfirmed estimate in either adapter; native already removes it, DELETE is idempotent there.
+      if(savedDraftId) dropDraft(savedDraftId).catch(() => {}); else loadDrafts().catch(() => {});
     } catch(error) {feedback(message,error.message,true);} finally {savingDraft=false;button.disabled=false;$('#cancel-estimate').disabled=false;}
   }
-  function discardDraft() {if(savingDraft) return;const id=draft?.id, editing=!!draft?.editingId;cancelDraftPersistence();draft=null;$('#estimate-preview').hidden=true;$('#estimate-items').replaceChildren();if(!editing)dropDraft(id);}
+  function discardDraft() {if(savingDraft) return;const id=draft?.id, editing=!!draft?.editingId;cancelDraftPersistence();draft=null;$('#estimate-preview').hidden=true;setEstimateReviewing(false);$('#estimate-items').replaceChildren();if(!editing)dropDraft(id);}
   function readItems(validate=false) {
     const rows=$$('.estimate-item'); if(!rows.length) {if(validate) throw new Error('请至少保留一项食物。');return [];}
     return rows.map((row,index) => {const item={...(estimateRawItems[index]||{})};$$('[data-item-field]',row).forEach(input=>{if(validate && !input.reportValidity()) throw new Error('请补全食物名称并填写有效的非负数值。');item[input.dataset.itemField]=input.dataset.itemField==='name'?input.value.trim():number(input.value);});const oil=number(row.dataset.oil);if(oil>0)item.oilGrams=oil;else delete item.oilGrams;const method=String(row.dataset.method||'').trim().slice(0,8);if(method){item.method=method;item.oilMethod=method;}if(row.dataset.oilIncluded==='1'||oil>0)item.oilIncluded=true;else delete item.oilIncluded;if(row.dataset.oilManaged==='1')item.oilManaged=true;else delete item.oilManaged;if(validate && !item.name) {markFieldInvalid($('[data-item-field="name"]', row), '请填写食物名称。'); throw new Error('请填写食物名称。');}return item;});
@@ -440,7 +484,7 @@
   function openMealDraft(draft) {
     const payload = draft && draft.payload || {};
     const text = String(payload.text || '').trim();
-    if (!text) {notice('这条餐食草稿没有可带入的描述。', true); return;}
+    if (!text) {notice('这条记录没有可带入的描述。', true); return;}
     if (validDate(draft.date)) setActiveDate(draft.date);
     switchTab('records', true);
     if (typeof switchRecordPanel === 'function') switchRecordPanel('food');
@@ -468,7 +512,7 @@
     if (!$('#quick-record-dialog')) {
       const root = document.createElement('div');
       root.className = 'app-dialog'; root.id = 'quick-record-dialog'; root.hidden = true;
-      root.innerHTML = `<div class="app-dialog-panel app-dialog-panel--quick" role="dialog" aria-modal="true" aria-labelledby="quick-record-title"><h2 id="quick-record-title">快速记录</h2><form id="quick-record-form"><label>日期<input id="quick-record-date" type="date" required></label><div class="quick-type"><span class="quick-type-label">餐次</span><div class="quick-type-row" id="quick-record-type" role="radiogroup" aria-label="餐次">${QUICK_MEAL_TYPES.map(([value, label]) => `<button type="button" class="quick-type-chip" data-meal-type="${value}" role="radio" aria-checked="false">${label}</button>`).join('')}</div></div><div class="quick-source"><span class="quick-source-label">复制哪一餐</span><div class="quick-source-list" id="quick-record-source" role="radiogroup" aria-label="复制哪一餐"></div></div><label>份量比例<input id="quick-record-scale" type="number" min="0.1" max="10" step="0.1" value="1"></label><label>进餐时间<input id="quick-record-time" type="time" required></label><label>名称补充<span class="field-with-action"><input id="quick-record-text" maxlength="120" placeholder="可选，也可使用语音输入"><button type="button" class="mic-button" data-voice-target="quick" aria-label="用语音补充名称"><span class="mic-icon" aria-hidden="true"><img src="./icon-mic.svg" alt="" width="20" height="20"></span></button></span></label><p class="form-feedback" id="quick-record-feedback" role="status" aria-live="polite"></p><div class="app-dialog-actions"><button type="button" class="button subtle" id="quick-record-cancel">取消</button><button type="submit" class="button primary">保存</button></div></form></div>`;
+      root.innerHTML = `<div class="app-dialog-panel app-dialog-panel--quick" role="dialog" aria-modal="true" aria-labelledby="quick-record-title"><h2 id="quick-record-title">快速记录</h2><form id="quick-record-form"><label>日期<input id="quick-record-date" type="date" required></label><div class="quick-type"><span class="quick-type-label">餐次</span><div class="quick-type-row" id="quick-record-type" role="radiogroup" aria-label="餐次">${QUICK_MEAL_TYPES.map(([value, label]) => `<button type="button" class="quick-type-chip" data-meal-type="${value}" role="radio" aria-checked="false">${label}</button>`).join('')}</div></div><div class="quick-source"><span class="quick-source-label">复制哪一餐</span><div class="quick-source-list" id="quick-record-source" role="radiogroup" aria-label="复制哪一餐"></div></div><label>份量比例<input id="quick-record-scale" type="number" min="0.1" max="10" step="0.1" value="1"></label><label>进餐时间<input id="quick-record-time" type="time" required></label><label>名称补充<span class="field-with-action"><input id="quick-record-text" maxlength="120" placeholder="可选，也可使用语音输入"><button type="button" class="mic-button" data-voice-target="quick" aria-label="用语音补充名称"><span class="mic-icon" aria-hidden="true">${uiIcon('mic')}</span></button></span></label><p class="form-feedback" id="quick-record-feedback" role="status" aria-live="polite"></p><div class="app-dialog-actions"><button type="button" class="button subtle" id="quick-record-cancel">取消</button><button type="submit" class="button primary">保存</button></div></form></div>`;
       document.body.appendChild(root);
       $('#quick-record-cancel').addEventListener('click', () => closeQuickRecord());
       root.addEventListener('click', event => {if (event.target === root) closeQuickRecord();});

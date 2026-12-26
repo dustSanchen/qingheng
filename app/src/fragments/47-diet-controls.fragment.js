@@ -7,10 +7,6 @@
     const open = $("#photo-add"), sheet = $("#photo-sheet");
     if (!open || !sheet || sheet.dataset.wired) return;
     sheet.dataset.wired = "1";
-    const addIcon = open.querySelector(".photo-add-icon");
-    if (addIcon) addIcon.setAttribute("src", "./icon-glyph-camera.svg");
-    const takeIcon = $("#photo-take img", sheet);
-    if (takeIcon) takeIcon.setAttribute("src", "./icon-glyph-camera.svg");
     const hide = restoreFocus => {
       sheet.hidden = true;
       open.setAttribute("aria-expanded", "false");
@@ -59,9 +55,9 @@
     $('#estimate-form').addEventListener('submit',async event=>{
       event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),message=$('#estimate-feedback');if(estimateBusy || savingDraft || !form.reportValidity())return;
       if(imageBusy){feedback(message,'图片仍在压缩，请稍等。',true);return;}
-      if(!loaded || !settingsKnown){feedback(message,'尚未加载手机模型配置，请重新打开应用后再估算。',true);return;}
-      if(imageData && (!state.settings.apiConfigured || !state.settings.visionEnabled || !state.settings.visionModel)){feedback(message,'照片需要已启用的视觉模型：请到「我的 → AI 模型与密钥」填写并启用。',true);return;}
-      if(imageData && !externalConsent()){feedback(message,'照片估算需要外部模型：请到「我的 → 数据与关于」开启授权。',true);return;}
+      if(!loaded || !settingsKnown){feedback(message,'设置还在读取，请稍后再试。',true);return;}
+      if(imageData && (!state.settings.apiConfigured || !state.settings.visionEnabled || !state.settings.visionModel)){feedback(message,'照片识别还没有启用：请到「我的 → AI 与提醒」启用视觉模型。',true);return;}
+      if(imageData && !externalConsent()){feedback(message,'照片识别需要先开启 AI 处理授权：请到「我的 → 数据与关于」开启。',true);return;}
       if(imageData && !navigator.onLine){feedback(message,'当前离线，照片无法识别；请移除照片，改用文字估算。',true);return;}
       const text=form.elements.text.value.trim();if(!text && !imageData){feedback(message,'请描述餐食或添加一张图片。',true);return;}
       if(draft && !await askConfirm('新估算会替换当前未保存的预览，继续吗？', {title:'替换预览'}))return;
@@ -79,7 +75,7 @@
           return;
         }
       }
-      estimateBusy=true;button.disabled=true;feedback(message,'正在准备估算…');
+      estimateBusy=true;button.disabled=true;feedback(message,'');
       const payload={text,allowExternal:externalConsent() && navigator.onLine,anchors:anchorSummary(),preferences:readPreferences(),...(imageData?{image:imageData}:{})};
       // Render the first useful frame before settings, transport, or model latency can delay it.
       const busy=$('#estimate-busy'),busyText=$('.inline-busy-text',busy);
@@ -210,7 +206,7 @@
       }
       // 没填每 100g：按「名称 + 克重」让模型重算这一项，而不是拿旧比例缩放。
       if(!externalConsent() || !navigator.onLine){
-        message.textContent='离线或未授权外部模型：请填上每 100g 四项数值，或保留原值。';
+        message.textContent='现在无法联网重算这一项；可以直接填每 100g 四项数值，或保留原值。';
         return;
       }
       if(button) button.disabled=true;
@@ -218,7 +214,7 @@
       try {
         const data=await api('/api/estimate',{text:`${name} ${grams} g`,allowExternal:true,anchors:anchorSummary(),noDraft:true,preferences:readPreferences()});
         const item=(Array.isArray(data?.items)?data.items:[])[0];
-        if(!item) throw new Error('模型没有返回这一项的数据，请稍后再试。');
+        if(!item) throw new Error('这一项暂时没有算出结果，请稍后再试，或手动填写每 100g 数值。');
         const returned=number(item.grams);
         const ratio=returned>0?grams/returned:1;
         apply(Object.fromEntries(nutritionKeys.map(key=>[key,nutritionPrecision((number(item[key])||0)*ratio)])));
@@ -364,4 +360,3 @@
       });
     }
   }
-

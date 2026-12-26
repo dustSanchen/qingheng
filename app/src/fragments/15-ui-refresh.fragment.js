@@ -9,8 +9,10 @@
     evidence: '<path d="M6 3.5h9l3 3V20.5H6Z"/><path d="M15 3.5v3h3M9 11h6M9 14.5h6M9 18h3.5"/>',
     calc: '<rect x="5" y="3.5" width="14" height="17" rx="3"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01M8.5 18h3.5"/>',
     reminder: '<path d="M6 16.5c1.5-1.6 2.2-3.6 2.2-6a3.8 3.8 0 0 1 7.6 0c0 2.4.7 4.4 2.2 6Z"/><path d="M10 19a2 2 0 0 0 4 0M12 4v2"/>',
+    refresh: '<path d="M14.9 5.6A7.5 7.5 0 1 0 12 19.5"/><path d="M18.1 3.1l.76 5.09-5.1-.72"/>',
     summary: '<path d="M5 6h14M5 10h14M5 14h9M5 18h6"/>',
     growth: '<path d="M12 20v-7"/><path d="M12 13c-3.8 0-5.6-2.1-5.6-5.6 3.8 0 5.6 2.1 5.6 5.6ZM12 15c0-3.4 1.8-5.5 5.6-5.5 0 3.4-1.8 5.5-5.6 5.5Z"/>',
+    trends: '<circle cx="12" cy="12" r="8"/><path d="m7 15 3-3 2 2 5-6"/><path d="M14 8h3v3"/>',
     camera: '<path d="M4 8.5h3l1.4-2h7.2L17 8.5h3v10H4Z"/><circle cx="12" cy="13.5" r="3"/>',
     gallery: '<rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="8.5" cy="9.5" r="1.3"/><path d="m5 17 4.5-4 3 2.8 2.5-2.2L20 18"/>',
     mic: '<rect x="9" y="4" width="6" height="11" rx="3"/><path d="M6.5 12.5a5.5 5.5 0 0 0 11 0M12 18v3M9 21h6"/>',
@@ -52,11 +54,17 @@
     const trainingAllowed = src.trainingEnabled !== false;
     const proteinNow = Number.isFinite(Number(src.proteinNow)) && src.proteinNow !== null && src.proteinNow !== undefined ? Number(src.proteinNow) : null;
     const proteinMin = Number.isFinite(Number(src.proteinMin)) && src.proteinMin !== null && src.proteinMin !== undefined ? Number(src.proteinMin) : null;
+    const mealCount = Number.isFinite(Number(src.mealsCount)) ? Math.max(0, Math.round(Number(src.mealsCount))) : 0;
+    const proteinGrams = value => value % 1 ? String(Math.round(value * 10) / 10) : String(Math.round(value));
+    const echoFacts = [];
+    if (src.hasFood === true) echoFacts.push(mealCount > 0 ? `已记下 ${mealCount} 餐` : '今天已有饮食记录');
+    if (src.trained === true) echoFacts.push('训练已记下');
+    const echo = echoFacts.join(' · ');
     let conclusion = '';
     let proteinGap = false;
     if (proteinNow !== null && proteinMin !== null && proteinNow < proteinMin) {
       const gap = Math.round(proteinMin - proteinNow);
-      if (gap > 0) {conclusion = `${src.trained ? '训练日 · ' : ''}蛋白还差 ${gap} g`; proteinGap = true;}
+      if (gap > 0) {conclusion = `${src.trained ? '训练日 · ' : ''}蛋白 ${proteinGrams(proteinNow)} / ${Math.round(proteinMin)} g`; proteinGap = true;}
     }
     let primaryKey = 'meal';
     if (!proteinGap) {
@@ -67,13 +75,15 @@
     if (!conclusion) {
       if (src.today === false) conclusion = agenda[0] ? String(agenda[0].label) : '查看这一天的记录与建议。';
       else if (agenda[0]) conclusion = String(agenda[0].label);
-      else if (src.hasFood === false) conclusion = '今天还没有记录 · 先记一餐，再谈缺口';
+      else if (src.hasFood === false) conclusion = '今天还没有记录 · 从第一餐开始';
+      else if (proteinNow !== null && proteinMin !== null) conclusion = `${src.trained ? '训练日 · ' : ''}蛋白 ${proteinGrams(proteinNow)} / ${Math.round(proteinMin)} g`;
       else if (src.trained) conclusion = '今天已训练 · 按计划补齐记录';
-      else conclusion = '今天没有要补的缺口，按计划走就好';
+      else conclusion = '今天就按计划走';
     }
     const actions = ['meal', trainingAllowed ? 'training' : '', 'body'].filter(Boolean).map(key => FOCUS_ACTIONS[key]);
     return {
       conclusion,
+      echo,
       primaryKey,
       actions,
       reasons: [...new Set((Array.isArray(src.reasons) ? src.reasons : []).map(x => String(x || '').trim()).filter(Boolean))]

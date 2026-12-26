@@ -727,7 +727,7 @@
       } catch {}
     } catch {}
     const decision = typeof buildTodayDecision === "function" ? buildTodayDecision({
-      agenda: items, trained, hasFood, proteinNow, proteinMin, caloriesNow, calorieRange, fatNow, fatMax, sleepHours, sleepAvg7, sleepNights, plannedToday, load,
+      agenda: items, trained, hasFood, mealsCount: (state.meals || []).filter(meal => meal && meal.date === activeDate).length, proteinNow, proteinMin, caloriesNow, calorieRange, fatNow, fatMax, sleepHours, sleepAvg7, sleepNights, plannedToday, load,
       trainingEnabled: typeof trainingEnabled === "function" ? trainingEnabled() : false,
       today: activeDate === localDate()
     }) : null;
@@ -739,9 +739,15 @@
       proteinMin,
       trainingEnabled: typeof trainingEnabled === "function" ? trainingEnabled() : false,
       today: activeDate === localDate(),
+      mealsCount: (state.meals || []).filter(meal => meal && meal.date === activeDate).length,
       reasons: todayStatusList().map(item => item.text)
     });
     text.textContent = model.conclusion;
+    const echoNode = $("#today-focus-echo");
+    if (echoNode) {
+      echoNode.textContent = model.echo || "";
+      echoNode.hidden = !model.echo;
+    }
     if (typeof TODAY_SIGNALS !== 'undefined' && TODAY_SIGNALS) TODAY_SIGNALS.focusConclusion = model.conclusion;
     const basisLines = [...new Set([...(model.reasons || []), ...todayStatusList().map(item => item.text)].filter(Boolean))];
     for (const id of ["#calorie-caption", "#calorie-basis"]) {
@@ -771,7 +777,7 @@
       list.innerHTML = rows.length
         ? rows.map((item, index) =>
           `<button type="button" class="sheet-option" data-brief-index="${index}"><span class="sheet-option-label">${esc(item.label)}</span><span class="hub-arrow" aria-hidden="true">›</span></button>`).join("")
-        : '<p class="fine-print">今天没有别的缺口了。</p>';
+        : '<p class="fine-print">今天记录里的线索都在这里。</p>';
       list.querySelectorAll("[data-brief-index]").forEach(button => {
         button.addEventListener("click", () => {
           const item = rows[Number(button.dataset.briefIndex)];
@@ -1334,8 +1340,16 @@ function applyTrainingVisibility() {
     'icon-warn.svg': svgIcon('<path d="M10.2 4.1a2.1 2.1 0 0 1 3.6 0l6.3 11a2.1 2.1 0 0 1-1.8 3.1H5.7a2.1 2.1 0 0 1-1.8-3.1Z"/><path d="M12 9v4"/><path d="M12 16.4h.01"/>'),
     'icon-tip.svg': svgIcon('<circle cx="12" cy="10" r="5.5"/><path d="M9.5 18h5M10.5 21h3"/><path d="M12 3v2"/>'),
     'icon-habit-steps.svg': svgIcon('<path d="M7 19.5c-1.6 0-2.4-1.2-2.4-3 0-2.1 1-3.5 2.1-4.4.9-.8 1.5-1.5 1.7-2.8.1-.9.6-1.4 1.3-1.4 1 0 1.5.8 1.3 2-.2 1.4-.8 2.3-.8 3.3 0 .9.5 1.4 1.4 1.9 1.1.6 1.7 1.5 1.7 2.7 0 1.5-1 2.7-2.7 2.7"/><path d="M5.2 16.8h4.2"/>'),
+    'icon-gallery.svg': svgIcon('<rect x="6" y="4.5" width="13.5" height="15" rx="2.5"/><path d="M4.5 8v9a2.5 2.5 0 0 0 2.5 2.5h9.5"/><circle cx="10.5" cy="9" r="1.5"/><path d="m7.5 16 3.2-3 2.6 2.2 2-2 2.2 2.8"/>'),
+    'icon-glyph-camera.svg': svgIcon('<path d="M6 8h2l1.5-3h5L16 8h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.5"/>'),
+    'icon-glyph-chat.svg': svgIcon('<path d="M5 5.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/><path d="M8 13c2.2-3.2 4.7-4.7 8-5"/><path d="M8 13c2.1 0 4.2 1 6 3"/>'),
+    'icon-glyph-trends.svg': svgIcon('<circle cx="12" cy="12" r="8"/><path d="m7 15 3-3 2 2 5-6"/><path d="M14 8h3v3"/>'),
+    'icon-mic.svg': svgIcon('<path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Z"/><path d="M5.5 12a6.5 6.5 0 0 0 13 0"/><path d="M12 18.5V21M8.5 21h7"/>'),
+    'icon-nav-back.svg': svgIcon('<path d="M14.5 6.5 9 12l5.5 5.5"/>'),
+    'icon-nav-profile.svg': svgIcon('<circle cx="12" cy="8" r="4"/><path d="M4 20v-.8a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5V20"/>'),
+    'icon-refresh.svg': svgIcon('<path d="M14.9 5.6A7.5 7.5 0 1 0 12 19.5"/><path d="M18.1 3.1l.76 5.09-5.1-.72"/>'),
   };
-  /** Inline markup for tinted symbols; other icons use their single-color SVG asset. */
+  /** Inline markup for tinted symbols; every monochrome icon resolves to currentColor inline SVG. */
   const iconMarkup = name => SVG_ICONS[name] || `<img src="./${esc(name)}" alt="" width="24" height="24">`;
   function sheetOpen() {const root = $('#action-sheet'); return !!root && !root.hidden;}
   function openSheet(config) {
@@ -2194,7 +2208,7 @@ function applyTrainingVisibility() {
       const over = key !== 'protein' && value !== null && capValue > 0 && value > capValue;
       const targetText = min !== null && number(min)!==null && number(max)!==null ? `目标 ${fmt(min)}–${fmt(max)} g` : key === 'carbs' ? (number(max)>0 ? `上限 ${fmt(max,0)} g` : '') : '';
       const remain = value === null ? '' : key === 'protein'
-        ? (focusConclusion.includes('蛋白还差') ? '' : number(min) !== null && value < number(min) ? `还差 ${fmt(number(min) - value, 0)} g` : '已达标')
+        ? ((focusConclusion.includes('蛋白还差') || focusConclusion.includes('蛋白 ')) ? '' : number(min) !== null && value < number(min) ? `还差 ${fmt(number(min) - value, 0)} g` : '已达标')
         : (capValue > 0 ? (value > capValue ? `超 ${fmt(value - capValue, 0)} g` : `余 ${fmt(capValue - value, 0)} g`) : '');
       return `<div class="macro-cell${over ? ' is-over' : ''}"><span class="macro-line"><span class="macro-label">${label}</span>`
         + `<b class="macro-value">${fmt(value)}</b><small class="macro-unit">g</small></span>`
@@ -2265,7 +2279,7 @@ function applyTrainingVisibility() {
     if (typeof renderMealMemory === 'function') renderMealMemory();
     if (typeof renderCopyMeals === 'function') renderCopyMeals();
     $('#settings-status').textContent = state.settings.apiConfigured === true ? '已配置 · 密钥不回传' : settingsKnown ? '未配置外部 API' : '配置状态未知';
-    $('#estimate-mode').textContent = state.settings.apiConfigured === true ? '照片还需已启用视觉模型。' : settingsKnown ? '当前使用本地估算，不发送给外部模型；结果仍需手动检查确认。' : '尚未加载手机配置，请稍后重试。';
+    $('#estimate-mode').textContent = state.settings.apiConfigured === true ? '文字优先用本机食品库估算；照片识别需启用视觉模型。结果请核对后保存。' : settingsKnown ? '当前用本机食品库估算，记录不会离开这台设备；结果请核对后保存。' : '正在读取设置，请稍后再试。';
     renderChat();
     renderTrainingInsights();
     renderDailyCheck();
@@ -2337,23 +2351,23 @@ function applyTrainingVisibility() {
       const past = measurements.find(row => row.date <= markDate && number(row.weight) !== null);
       if (past) weekDelta = currentWeight - number(past.weight);
     }
-    const bodySub = [targetLine,
+    const bodySubParts = [targetLine,
       weekDelta === null ? '' : `7 日 ${weekDelta >= 0 ? '+' : '−'}${fmt(Math.abs(weekDelta), 1)} kg`,
       !targetLine && bodyFat && number(bodyFat.bodyFat) !== null ? `体脂 ${fmt(bodyFat.bodyFat, 1)}%` : ''
-    ].filter(Boolean).join(' · ');
+    ].filter(Boolean);
 
     const cards = [
       {label: '本周训练', value: thisWeek.sessions ? `${fmt(thisWeek.sessions, 0)}${planDays ? ' / ' + fmt(planDays, 0) : ''} 次` : '还没练',
-        sub: thisWeek.sessions ? `容量 ${fmt(thisWeek.volume, 0)} kg${volumeDelta === null ? '' : ` · 较上周 ${volumeDelta >= 0 ? '+' : '−'}${Math.abs(volumeDelta)}%`}` : '先记一节',
+        subParts: thisWeek.sessions ? [`容量 ${fmt(thisWeek.volume, 0)} kg`, ...(volumeDelta === null ? [] : [`较上周 ${volumeDelta >= 0 ? '+' : '−'}${Math.abs(volumeDelta)}%`])] : ['先记一节'],
         progress: planDays ? Math.min(1, thisWeek.sessions / planDays) : null, focus: 'training-form'},
       {label: '身体', value: currentWeight !== null ? `${fmt(currentWeight, 1)} kg` : '—',
         // 只有一条实测体重、尚无目标区间或七日对比时，bodySub 为空；不能反过来写成「还没有体重记录」。
-        sub: bodySub || (currentWeight !== null ? '已记录体重' : '还没有体重记录'), progress: null, focus: 'measurement-weight'}
+        subParts: bodySubParts.length ? bodySubParts : [currentWeight !== null ? '已记录体重' : '还没有体重记录'], progress: null, focus: 'measurement-weight'}
     ];
     box.innerHTML = cards.map(card =>
       `<button type="button" class="peek-card" data-go="records" data-focus="${card.focus}" role="listitem">`
       + `<span class="peek-label">${esc(card.label)}</span><b class="peek-value">${esc(card.value)}</b>`
-      + (card.sub ? `<span class="peek-sub">${esc(card.sub)}</span>` : '')
+      + (card.subParts && card.subParts.length ? `<span class="peek-sub">${card.subParts.map(part => `<span class="peek-fact">${esc(part)}</span>`).join('')}</span>` : '')
       + (card.progress === null ? '' : `<span class="peek-bar" aria-hidden="true"><i style="width:${(card.progress * 100).toFixed(0)}%"></i></span>`)
       + '</button>'
     ).join('');
@@ -2744,8 +2758,10 @@ function applyTrainingVisibility() {
     evidence: '<path d="M6 3.5h9l3 3V20.5H6Z"/><path d="M15 3.5v3h3M9 11h6M9 14.5h6M9 18h3.5"/>',
     calc: '<rect x="5" y="3.5" width="14" height="17" rx="3"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01M8.5 18h3.5"/>',
     reminder: '<path d="M6 16.5c1.5-1.6 2.2-3.6 2.2-6a3.8 3.8 0 0 1 7.6 0c0 2.4.7 4.4 2.2 6Z"/><path d="M10 19a2 2 0 0 0 4 0M12 4v2"/>',
+    refresh: '<path d="M14.9 5.6A7.5 7.5 0 1 0 12 19.5"/><path d="M18.1 3.1l.76 5.09-5.1-.72"/>',
     summary: '<path d="M5 6h14M5 10h14M5 14h9M5 18h6"/>',
     growth: '<path d="M12 20v-7"/><path d="M12 13c-3.8 0-5.6-2.1-5.6-5.6 3.8 0 5.6 2.1 5.6 5.6ZM12 15c0-3.4 1.8-5.5 5.6-5.5 0 3.4-1.8 5.5-5.6 5.5Z"/>',
+    trends: '<circle cx="12" cy="12" r="8"/><path d="m7 15 3-3 2 2 5-6"/><path d="M14 8h3v3"/>',
     camera: '<path d="M4 8.5h3l1.4-2h7.2L17 8.5h3v10H4Z"/><circle cx="12" cy="13.5" r="3"/>',
     gallery: '<rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="8.5" cy="9.5" r="1.3"/><path d="m5 17 4.5-4 3 2.8 2.5-2.2L20 18"/>',
     mic: '<rect x="9" y="4" width="6" height="11" rx="3"/><path d="M6.5 12.5a5.5 5.5 0 0 0 11 0M12 18v3M9 21h6"/>',
@@ -2787,11 +2803,17 @@ function applyTrainingVisibility() {
     const trainingAllowed = src.trainingEnabled !== false;
     const proteinNow = Number.isFinite(Number(src.proteinNow)) && src.proteinNow !== null && src.proteinNow !== undefined ? Number(src.proteinNow) : null;
     const proteinMin = Number.isFinite(Number(src.proteinMin)) && src.proteinMin !== null && src.proteinMin !== undefined ? Number(src.proteinMin) : null;
+    const mealCount = Number.isFinite(Number(src.mealsCount)) ? Math.max(0, Math.round(Number(src.mealsCount))) : 0;
+    const proteinGrams = value => value % 1 ? String(Math.round(value * 10) / 10) : String(Math.round(value));
+    const echoFacts = [];
+    if (src.hasFood === true) echoFacts.push(mealCount > 0 ? `已记下 ${mealCount} 餐` : '今天已有饮食记录');
+    if (src.trained === true) echoFacts.push('训练已记下');
+    const echo = echoFacts.join(' · ');
     let conclusion = '';
     let proteinGap = false;
     if (proteinNow !== null && proteinMin !== null && proteinNow < proteinMin) {
       const gap = Math.round(proteinMin - proteinNow);
-      if (gap > 0) {conclusion = `${src.trained ? '训练日 · ' : ''}蛋白还差 ${gap} g`; proteinGap = true;}
+      if (gap > 0) {conclusion = `${src.trained ? '训练日 · ' : ''}蛋白 ${proteinGrams(proteinNow)} / ${Math.round(proteinMin)} g`; proteinGap = true;}
     }
     let primaryKey = 'meal';
     if (!proteinGap) {
@@ -2802,13 +2824,15 @@ function applyTrainingVisibility() {
     if (!conclusion) {
       if (src.today === false) conclusion = agenda[0] ? String(agenda[0].label) : '查看这一天的记录与建议。';
       else if (agenda[0]) conclusion = String(agenda[0].label);
-      else if (src.hasFood === false) conclusion = '今天还没有记录 · 先记一餐，再谈缺口';
+      else if (src.hasFood === false) conclusion = '今天还没有记录 · 从第一餐开始';
+      else if (proteinNow !== null && proteinMin !== null) conclusion = `${src.trained ? '训练日 · ' : ''}蛋白 ${proteinGrams(proteinNow)} / ${Math.round(proteinMin)} g`;
       else if (src.trained) conclusion = '今天已训练 · 按计划补齐记录';
-      else conclusion = '今天没有要补的缺口，按计划走就好';
+      else conclusion = '今天就按计划走';
     }
     const actions = ['meal', trainingAllowed ? 'training' : '', 'body'].filter(Boolean).map(key => FOCUS_ACTIONS[key]);
     return {
       conclusion,
+      echo,
       primaryKey,
       actions,
       reasons: [...new Set((Array.isArray(src.reasons) ? src.reasons : []).map(x => String(x || '').trim()).filter(Boolean))]
@@ -2883,6 +2907,7 @@ function applyTrainingVisibility() {
     const sleepAvg7 = num(src.sleepAvg7), sleepNights = Math.max(0, Math.round(num(src.sleepNights) || 0));
     const hasFood = src.hasFood !== false && (proteinNow !== null || caloriesNow !== null);
     const trained = src.trained === true;
+    const mealCount = Number.isFinite(Number(src.mealsCount)) ? Math.max(0, Math.round(Number(src.mealsCount))) : 0;
     const plannedToday = src.plannedToday === true;
     const load = src.load && Number.isFinite(Number(src.load.ratio)) ? {flag:String(src.load.flag || 'ok'), ratio:Number(src.load.ratio)} : null;
     const reasons = [], missing = [], evidence = [];
@@ -2903,6 +2928,13 @@ function applyTrainingVisibility() {
 
     let conclusion = '', primaryKey = 'meal', tone = 'info';
     const proteinGap = proteinNow !== null && proteinMin !== null ? Math.round(proteinMin - proteinNow) : 0;
+    const proteinProgress = proteinNow !== null && proteinMin !== null
+      ? `${trained ? '训练日 · ' : ''}蛋白 ${fmt(proteinNow, proteinNow % 1 ? 1 : 0)} / ${fmt(proteinMin, 0)} g`
+      : '';
+    const echoFacts = [];
+    if (hasFood || mealCount > 0) echoFacts.push(mealCount > 0 ? `已记下 ${mealCount} 餐` : '今天已有饮食记录');
+    if (trained) echoFacts.push('训练已记下');
+    const echo = echoFacts.join(' · ');
     if (proteinGap > 0) reasons.push(`蛋白还差 ${proteinGap} g`);
     const fatOver = fatNow !== null && fatMax !== null ? fatNow - fatMax : 0;
     const calorieOver = caloriesNow !== null && range && range.max !== null ? caloriesNow - range.max : 0;
@@ -2911,7 +2943,7 @@ function applyTrainingVisibility() {
     const todayTrainingDue = today && trainingAllowed && plannedToday && !trained;
     const target = String((agenda[0] && agenda[0].target) || '');
     if (!hasFood && caloriesNow === null) {
-      conclusion = today ? '今天还没有记录 · 先记一餐，再谈缺口' : '查看这一天的记录与建议。';
+      conclusion = today ? '今天还没有记录 · 从第一餐开始' : '查看这一天的记录与建议。';
       primaryKey = 'meal';
     } else if (todayTrainingDue && lowSleep) {
       conclusion = `昨夜睡眠 ${fmt(sleep, 1)} 小时 · 今天训练建议减量`;
@@ -2926,8 +2958,8 @@ function applyTrainingVisibility() {
       primaryKey = 'training'; tone = 'warn';
       reasons.unshift('近期训练负荷偏高，今天优先保证动作质量或缩短时长');
     } else if (proteinGap > 0) {
-      conclusion = `${trained ? '训练日 · ' : ''}蛋白还差 ${proteinGap} g`;
-      primaryKey = 'meal'; tone = 'warn';
+      conclusion = proteinProgress;
+      primaryKey = 'meal'; tone = 'info';
     } else if (fatOver > 0) {
       conclusion = `脂肪已超 ${fmt(fatOver, 0)} g · 下一餐清淡些`;
       primaryKey = 'meal'; tone = 'warn';
@@ -2941,8 +2973,8 @@ function applyTrainingVisibility() {
       conclusion = String(agenda[0].label);
       primaryKey = target === 'training-form' || target === 'ai-plan' ? 'training'
         : (/measurement|body|weight|habit-sleep/.test(target) ? 'body' : 'meal');
-    } else if (trained) conclusion = '今天已训练 · 按计划补齐记录';
-    else conclusion = '今天整体到位 · 按计划走就好';
+    } else if (trained) conclusion = proteinProgress || '今天已训练 · 按计划补齐记录';
+    else conclusion = proteinProgress || '今天就按计划走';
     if (!trainingAllowed && primaryKey === 'training') primaryKey = 'meal';
     if (trained) reasons.unshift('今天已记录训练');
     const actions = ['meal', trainingAllowed ? 'training' : '', 'body'].filter(Boolean).map(key => ({
@@ -2950,7 +2982,7 @@ function applyTrainingVisibility() {
       target: key === 'meal' ? 'meal-text' : key === 'training' ? 'training-form' : 'measurement-weight'
     }));
     return {
-      conclusion, primaryKey, tone, actions,
+      conclusion, echo, primaryKey, tone, actions,
       reasons: [...new Set(reasons.filter(Boolean))],
       evidence: [...new Set(evidence.filter(Boolean))],
       missing: [...new Set(missing.filter(Boolean))],
@@ -3666,7 +3698,7 @@ function applyTrainingVisibility() {
       const flat = Math.abs(diff) < Math.max(0.05, Math.abs(before) * 0.005);
       const wants = spec.key === 'muscle' || spec.key === 'bmr' ? 'up' : (lighterIsGoal ? 'down' : 'up');
       const tone = flat ? 'flat' : ((diff > 0 ? 'up' : 'down') === wants ? 'good' : 'bad');
-      const arrow = flat ? '' : `<span class="inline-icon" aria-hidden="true"><img src="./icon-glyph-trends.svg" alt="" width="15" height="15" style="transform:${diff > 0 ? 'none' : 'scale(-1,-1)'}"></span>`;
+      const arrow = flat ? '' : `<span class="inline-icon" aria-hidden="true" style="transform:${diff > 0 ? 'none' : 'scale(-1,-1)'}">${uiIcon('trends')}</span>`;
       const label = flat ? '基本持平' : `${diff > 0 ? '+' : '−'}${fmt(Math.abs(diff), spec.digits)}${spec.unit}`;
       rows.push(`<tr><td>${esc(spec.label)}</td><td class="num">${fmt(before, spec.digits)}${spec.unit ? ` <small>${esc(spec.unit)}</small>` : ''}</td>`
         + `<td class="num">${fmt(after, spec.digits)}${spec.unit ? ` <small>${esc(spec.unit)}</small>` : ''}</td>`
@@ -5128,7 +5160,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       confidence: 'medium',
       uncertaintyPercent: 8,
       items,
-      notes: [rangeNote + '按本地食品库精确匹配，未调用外部模型；份量与烹饪油仍需在预览里确认。']
+      notes: [rangeNote + '已按本地食品库匹配；份量与用油请核对后再保存。']
     };
   }
   function estimateInputNames(value) {
@@ -5194,7 +5226,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     if (!data || typeof data.draftId !== 'string' || !data.draftId || data.draftId.length > ESTIMATE_LIMITS.draftId
       || !Array.isArray(data.items) || !data.items.length || data.items.length > ESTIMATE_LIMITS.items
       || !['api','local'].includes(data.source)) throw new Error('未返回有效估算预览，请重试。');
-    if (!data.items.every(validEstimateItem)) throw new Error('估算明细格式不对，请重新生成。');
+    if (!data.items.every(validEstimateItem)) throw new Error('这份估算的明细不完整，请重新生成。');
     const suggested = defaultMealTime(form.photo, form.text, form.elements.mealType.value);
     const notes = Array.isArray(data.notes)
       ? data.notes.filter(note => typeof note === 'string' && note.length > 0 && note.length <= ESTIMATE_LIMITS.note).slice(0, ESTIMATE_LIMITS.notes)
@@ -5211,7 +5243,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   function renderPreview(view, restored) {
     estimateView = view;
     estimateRawItems = (view && Array.isArray(view.items) ? view.items : []).map(item => ({...item}));
-    if (!view?.id || !Array.isArray(view.items) || !view.items.length) throw new Error('这份草稿不完整，请重新估算。');
+    if (!view?.id || !Array.isArray(view.items) || !view.items.length) throw new Error('这份估算不完整，请重新估算。');
     const mealTime = clockPattern.test(String(view.mealTime||'')) ? view.mealTime : nowClock();
     const source = ['photo','text','now','manual','typical'].includes(view.mealTimeSource) ? view.mealTimeSource : 'now';
     // 新一轮估算从「一般」油档重新起算；只有恢复草稿/编辑已存餐才继承原油档，避免上一张预览的少/多油残留。
@@ -5247,7 +5279,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
         + `<span class="estimate-item-summary-main"><strong class="estimate-item-name">${esc(item.name)}${grams!==null?`（${fmt(grams,1)}g）`:''}</strong><span class="estimate-item-tags"${tags?'':' hidden'}>${esc(tags)}</span></span>`
         + `<span class="estimate-item-summary-kcal"><b>${fmt(number(item.calories)??0,0)}</b><small>kcal</small></span><span class="estimate-item-caret" aria-hidden="true"></span></button>`
         + `<div class="estimate-item-editor" id="estimate-item-edit-${index}" hidden>`
-        + `<div class="estimate-item-head"><label class="estimate-item-name-field"><input data-item-field="name" value="${esc(item.name)}" maxlength="120" placeholder="菜名" aria-label="菜名" required></label><div class="estimate-item-actions"><button type="button" class="recalc-item" title="按克重和每 100g 数据重算" aria-label="按克重重算${esc(item.name)}"><span class="inline-icon" aria-hidden="true"><img src="./icon-refresh.svg" alt="" width="17" height="17"></span></button><button type="button" class="remove-item" title="移除这项" aria-label="移除${esc(item.name)}">×</button></div></div>`
+        + `<div class="estimate-item-head"><label class="estimate-item-name-field"><input data-item-field="name" value="${esc(item.name)}" maxlength="120" placeholder="菜名" aria-label="菜名" required></label><div class="estimate-item-actions"><button type="button" class="recalc-item" title="按克重和每 100g 数据重算" aria-label="按克重重算${esc(item.name)}"><span class="inline-icon" aria-hidden="true">${uiIcon('refresh')}</span></button><button type="button" class="remove-item" title="移除这项" aria-label="移除${esc(item.name)}">×</button></div></div>`
         + `${modelNote(item)}`
         + `<div class="estimate-item-method-row"><label class="estimate-item-method"><span>做法</span><select data-item-method aria-label="第 ${index+1} 项做法">${estimateMethodOptions(method)}</select></label><p class="fine-print estimate-item-oil"${oilLine?'':' hidden'}>${oilLine}</p></div>`
         + `<div class="form-grid">${fields.map(([key,label]) => `<label>${label}<input data-item-field="${key}" type="number" value="${Number(item[key])}" ${key === 'grams' ? '' : `data-base-value="${Number(item[key])}"`} min="0" max="20000" step="0.01" required></label>`).join('')}</div>`
@@ -5256,7 +5288,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     const uncertainty=number(view.uncertaintyPercent) ?? 15;
     draft.uncertaintyPercent=uncertainty; draft.oilGrams=number(view.oilGrams) ?? 0;
     $('#estimate-name').value=view.name || view.items.map(item=>item.name).join('、').slice(0,120);
-    $('#estimate-preview').classList.add('draft-surface','draft-surface--meal'); $('#estimate-preview').hidden=false;
+    $('#estimate-preview').classList.add('draft-surface','draft-surface--meal'); $('#estimate-preview').hidden=false; setEstimateReviewing(true);
     feedback($('#preview-feedback'), '');
     renderOilLevel();
     updatePreviewTotals();
@@ -5365,6 +5397,44 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     const returnTo = itemRecalcReturnFocus; itemRecalcReturnFocus = null;
     if (returnTo && returnTo.isConnected && typeof returnTo.focus === 'function') returnTo.focus({preventScroll: true});
   }
+  /** Review is the expressive layer: while it is open, the form submit yields to the one solid save action. */
+  function setEstimateReviewing(active) {
+    const preview = $('#estimate-preview'), card = preview?.closest('.estimate-card');
+    if (card) card.classList.toggle('is-reviewing', !!active);
+    const submit = $('#estimate-form button[type=submit]');
+    if (submit) submit.innerHTML = active ? '重新估算 <span aria-hidden="true">↻</span>' : '生成估算预览 <span aria-hidden="true">→</span>';
+  }
+  /** Snapshot for the one-step meal undo. Creation deletes only the saved row; editing restores the pre-save row. */
+  function mealUndoRecord(savedRow, originalRow, wasEditing, savedDate) {
+    const savedId = savedRow && savedRow.id ? String(savedRow.id) : '';
+    if (!savedId) return null;
+    return {kind: wasEditing && originalRow ? 'edit' : 'create', savedId,
+      original: originalRow ? JSON.parse(JSON.stringify(originalRow)) : null, date: savedDate};
+  }
+  async function undoMealSave(record) {
+    if (!record || !record.savedId) return false;
+    try {
+      if (record.kind === 'edit' && record.original) {
+        const current = (state.meals || []).find(row => row && String(row.id) === record.savedId);
+        await api(`/api/meals/${encodeURIComponent(record.savedId)}`, undefined, 'DELETE');
+        try {await api('/api/meals', record.original);}
+        catch (restoreError) {
+          if (current) {try {await api('/api/meals', current);} catch {}}
+          throw restoreError;
+        }
+        await syncAfterMealSaved(record.original.date || record.date);
+        notice(`已撤销这次修改，恢复为 ${record.original.date || record.date} 的原记录。`);
+      } else {
+        await api(`/api/meals/${encodeURIComponent(record.savedId)}`, undefined, 'DELETE');
+        await syncAfterMealSaved(record.date);
+        notice('已撤销刚才记入的这一餐，其他记录未动。');
+      }
+      return true;
+    } catch (error) {
+      notice('没能撤销这餐：' + (error && error.message ? error.message : '请稍后再试。'), true);
+      return false;
+    }
+  }
   async function confirmDraft() {
     if(!draft || savingDraft) return;
     const button=$('#confirm-estimate'),message=$('#preview-feedback');
@@ -5388,18 +5458,24 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
         // 顶层油量与明细同源：调过油档后记录卡、当日汇总与趋势都读同一个数。
         ...(snapshot.oilGrams>0?{oilGrams:snapshot.oilGrams,oilIncluded:true}:{}),
         ...(number(draft.uncertaintyPercent)!==null?{uncertaintyPercent:number(draft.uncertaintyPercent)}:{})};
+      const originalSnapshot=editingFound?JSON.parse(JSON.stringify(editingFound)):null;
       savingDraft=true;button.disabled=true;$('#cancel-estimate').disabled=true;feedback(message,wasEditing?'正在更新已保存餐食…':'正在保存确认后的餐食…');
-      if (editing) await api('/api/meals',{...editing,id:editing.id,...values});
-      else await api('/api/meals',{estimateId:draft.id,...values});
+      let savedRow;
+      if(editing) savedRow=await api('/api/meals',{...editing,id:editing.id,...values});
+      else savedRow=await api('/api/meals',{estimateId:draft.id,...values});
       // Keep draftId on failures so native idempotency prevents duplicate confirmations.
       const savedDate=draft.date;
+      const savedDraftId=editing?'':draft.id;
+      const undoRecord=mealUndoRecord(savedRow,originalSnapshot,wasEditing,savedDate);
       cancelDraftPersistence();
-      draft=null;$('#estimate-preview').hidden=true;$('#estimate-form').reset();setDefaultDates();clearImage();feedback($('#estimate-feedback'),wasEditing?`餐食已更新到 ${savedDate}。`:`餐食已确认保存到 ${savedDate}，已切换到该日汇总。`);
-      try {await syncAfterMealSaved(savedDate);} catch {feedback($('#estimate-feedback'),'已保存，但刷新失败。请重新加载检查记录，不要再次估算保存。',true);}
-      loadDrafts().catch(() => {});
+      draft=null;$('#estimate-preview').hidden=true;setEstimateReviewing(false);$('#estimate-form').reset();setDefaultDates();clearImage();feedback($('#estimate-feedback'),wasEditing?`餐食已更新到 ${savedDate}。`:`餐食已确认保存到 ${savedDate}，已切换到该日汇总。`);
+      try {await syncAfterMealSaved(savedDate);} catch {feedback($('#estimate-feedback'),'已保存；页面刷新遇到问题，请重新打开应用查看，不要重复保存。',true);}
+      if(undoRecord) notice(wasEditing?`已更新 ${savedDate} 的「${name}」，20 秒内可撤销。`:`已记入 ${savedDate} 的「${name}」，20 秒内可撤销。`,false,{label:'撤销',run:()=>undoMealSave(undoRecord)});
+      // A confirmed meal is no longer an unconfirmed estimate in either adapter; native already removes it, DELETE is idempotent there.
+      if(savedDraftId) dropDraft(savedDraftId).catch(() => {}); else loadDrafts().catch(() => {});
     } catch(error) {feedback(message,error.message,true);} finally {savingDraft=false;button.disabled=false;$('#cancel-estimate').disabled=false;}
   }
-  function discardDraft() {if(savingDraft) return;const id=draft?.id, editing=!!draft?.editingId;cancelDraftPersistence();draft=null;$('#estimate-preview').hidden=true;$('#estimate-items').replaceChildren();if(!editing)dropDraft(id);}
+  function discardDraft() {if(savingDraft) return;const id=draft?.id, editing=!!draft?.editingId;cancelDraftPersistence();draft=null;$('#estimate-preview').hidden=true;setEstimateReviewing(false);$('#estimate-items').replaceChildren();if(!editing)dropDraft(id);}
   function readItems(validate=false) {
     const rows=$$('.estimate-item'); if(!rows.length) {if(validate) throw new Error('请至少保留一项食物。');return [];}
     return rows.map((row,index) => {const item={...(estimateRawItems[index]||{})};$$('[data-item-field]',row).forEach(input=>{if(validate && !input.reportValidity()) throw new Error('请补全食物名称并填写有效的非负数值。');item[input.dataset.itemField]=input.dataset.itemField==='name'?input.value.trim():number(input.value);});const oil=number(row.dataset.oil);if(oil>0)item.oilGrams=oil;else delete item.oilGrams;const method=String(row.dataset.method||'').trim().slice(0,8);if(method){item.method=method;item.oilMethod=method;}if(row.dataset.oilIncluded==='1'||oil>0)item.oilIncluded=true;else delete item.oilIncluded;if(row.dataset.oilManaged==='1')item.oilManaged=true;else delete item.oilManaged;if(validate && !item.name) {markFieldInvalid($('[data-item-field="name"]', row), '请填写食物名称。'); throw new Error('请填写食物名称。');}return item;});
@@ -5508,7 +5584,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   function openMealDraft(draft) {
     const payload = draft && draft.payload || {};
     const text = String(payload.text || '').trim();
-    if (!text) {notice('这条餐食草稿没有可带入的描述。', true); return;}
+    if (!text) {notice('这条记录没有可带入的描述。', true); return;}
     if (validDate(draft.date)) setActiveDate(draft.date);
     switchTab('records', true);
     if (typeof switchRecordPanel === 'function') switchRecordPanel('food');
@@ -5536,7 +5612,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     if (!$('#quick-record-dialog')) {
       const root = document.createElement('div');
       root.className = 'app-dialog'; root.id = 'quick-record-dialog'; root.hidden = true;
-      root.innerHTML = `<div class="app-dialog-panel app-dialog-panel--quick" role="dialog" aria-modal="true" aria-labelledby="quick-record-title"><h2 id="quick-record-title">快速记录</h2><form id="quick-record-form"><label>日期<input id="quick-record-date" type="date" required></label><div class="quick-type"><span class="quick-type-label">餐次</span><div class="quick-type-row" id="quick-record-type" role="radiogroup" aria-label="餐次">${QUICK_MEAL_TYPES.map(([value, label]) => `<button type="button" class="quick-type-chip" data-meal-type="${value}" role="radio" aria-checked="false">${label}</button>`).join('')}</div></div><div class="quick-source"><span class="quick-source-label">复制哪一餐</span><div class="quick-source-list" id="quick-record-source" role="radiogroup" aria-label="复制哪一餐"></div></div><label>份量比例<input id="quick-record-scale" type="number" min="0.1" max="10" step="0.1" value="1"></label><label>进餐时间<input id="quick-record-time" type="time" required></label><label>名称补充<span class="field-with-action"><input id="quick-record-text" maxlength="120" placeholder="可选，也可使用语音输入"><button type="button" class="mic-button" data-voice-target="quick" aria-label="用语音补充名称"><span class="mic-icon" aria-hidden="true"><img src="./icon-mic.svg" alt="" width="20" height="20"></span></button></span></label><p class="form-feedback" id="quick-record-feedback" role="status" aria-live="polite"></p><div class="app-dialog-actions"><button type="button" class="button subtle" id="quick-record-cancel">取消</button><button type="submit" class="button primary">保存</button></div></form></div>`;
+      root.innerHTML = `<div class="app-dialog-panel app-dialog-panel--quick" role="dialog" aria-modal="true" aria-labelledby="quick-record-title"><h2 id="quick-record-title">快速记录</h2><form id="quick-record-form"><label>日期<input id="quick-record-date" type="date" required></label><div class="quick-type"><span class="quick-type-label">餐次</span><div class="quick-type-row" id="quick-record-type" role="radiogroup" aria-label="餐次">${QUICK_MEAL_TYPES.map(([value, label]) => `<button type="button" class="quick-type-chip" data-meal-type="${value}" role="radio" aria-checked="false">${label}</button>`).join('')}</div></div><div class="quick-source"><span class="quick-source-label">复制哪一餐</span><div class="quick-source-list" id="quick-record-source" role="radiogroup" aria-label="复制哪一餐"></div></div><label>份量比例<input id="quick-record-scale" type="number" min="0.1" max="10" step="0.1" value="1"></label><label>进餐时间<input id="quick-record-time" type="time" required></label><label>名称补充<span class="field-with-action"><input id="quick-record-text" maxlength="120" placeholder="可选，也可使用语音输入"><button type="button" class="mic-button" data-voice-target="quick" aria-label="用语音补充名称"><span class="mic-icon" aria-hidden="true">${uiIcon('mic')}</span></button></span></label><p class="form-feedback" id="quick-record-feedback" role="status" aria-live="polite"></p><div class="app-dialog-actions"><button type="button" class="button subtle" id="quick-record-cancel">取消</button><button type="submit" class="button primary">保存</button></div></form></div>`;
       document.body.appendChild(root);
       $('#quick-record-cancel').addEventListener('click', () => closeQuickRecord());
       root.addEventListener('click', event => {if (event.target === root) closeQuickRecord();});
@@ -6084,10 +6160,6 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     const open = $("#photo-add"), sheet = $("#photo-sheet");
     if (!open || !sheet || sheet.dataset.wired) return;
     sheet.dataset.wired = "1";
-    const addIcon = open.querySelector(".photo-add-icon");
-    if (addIcon) addIcon.setAttribute("src", "./icon-glyph-camera.svg");
-    const takeIcon = $("#photo-take img", sheet);
-    if (takeIcon) takeIcon.setAttribute("src", "./icon-glyph-camera.svg");
     const hide = restoreFocus => {
       sheet.hidden = true;
       open.setAttribute("aria-expanded", "false");
@@ -6136,9 +6208,9 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     $('#estimate-form').addEventListener('submit',async event=>{
       event.preventDefault();const form=event.currentTarget,button=$('button[type=submit]',form),message=$('#estimate-feedback');if(estimateBusy || savingDraft || !form.reportValidity())return;
       if(imageBusy){feedback(message,'图片仍在压缩，请稍等。',true);return;}
-      if(!loaded || !settingsKnown){feedback(message,'尚未加载手机模型配置，请重新打开应用后再估算。',true);return;}
-      if(imageData && (!state.settings.apiConfigured || !state.settings.visionEnabled || !state.settings.visionModel)){feedback(message,'照片需要已启用的视觉模型：请到「我的 → AI 模型与密钥」填写并启用。',true);return;}
-      if(imageData && !externalConsent()){feedback(message,'照片估算需要外部模型：请到「我的 → 数据与关于」开启授权。',true);return;}
+      if(!loaded || !settingsKnown){feedback(message,'设置还在读取，请稍后再试。',true);return;}
+      if(imageData && (!state.settings.apiConfigured || !state.settings.visionEnabled || !state.settings.visionModel)){feedback(message,'照片识别还没有启用：请到「我的 → AI 与提醒」启用视觉模型。',true);return;}
+      if(imageData && !externalConsent()){feedback(message,'照片识别需要先开启 AI 处理授权：请到「我的 → 数据与关于」开启。',true);return;}
       if(imageData && !navigator.onLine){feedback(message,'当前离线，照片无法识别；请移除照片，改用文字估算。',true);return;}
       const text=form.elements.text.value.trim();if(!text && !imageData){feedback(message,'请描述餐食或添加一张图片。',true);return;}
       if(draft && !await askConfirm('新估算会替换当前未保存的预览，继续吗？', {title:'替换预览'}))return;
@@ -6156,7 +6228,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
           return;
         }
       }
-      estimateBusy=true;button.disabled=true;feedback(message,'正在准备估算…');
+      estimateBusy=true;button.disabled=true;feedback(message,'');
       const payload={text,allowExternal:externalConsent() && navigator.onLine,anchors:anchorSummary(),preferences:readPreferences(),...(imageData?{image:imageData}:{})};
       // Render the first useful frame before settings, transport, or model latency can delay it.
       const busy=$('#estimate-busy'),busyText=$('.inline-busy-text',busy);
@@ -6287,7 +6359,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       }
       // 没填每 100g：按「名称 + 克重」让模型重算这一项，而不是拿旧比例缩放。
       if(!externalConsent() || !navigator.onLine){
-        message.textContent='离线或未授权外部模型：请填上每 100g 四项数值，或保留原值。';
+        message.textContent='现在无法联网重算这一项；可以直接填每 100g 四项数值，或保留原值。';
         return;
       }
       if(button) button.disabled=true;
@@ -6295,7 +6367,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       try {
         const data=await api('/api/estimate',{text:`${name} ${grams} g`,allowExternal:true,anchors:anchorSummary(),noDraft:true,preferences:readPreferences()});
         const item=(Array.isArray(data?.items)?data.items:[])[0];
-        if(!item) throw new Error('模型没有返回这一项的数据，请稍后再试。');
+        if(!item) throw new Error('这一项暂时没有算出结果，请稍后再试，或手动填写每 100g 数值。');
         const returned=number(item.grams);
         const ratio=returned>0?grams/returned:1;
         apply(Object.fromEntries(nutritionKeys.map(key=>[key,nutritionPrecision((number(item[key])||0)*ratio)])));
@@ -6441,7 +6513,6 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       });
     }
   }
-
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
   // ---------------------------------------------------------------------------------------------
@@ -11434,7 +11505,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.95';
+  const APP_VERSION = '1.5.96';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}
@@ -11581,7 +11652,7 @@ function metricIcon(label) {
   let lastOverviewSig = '';
 
   const RECORD_PANELS = [
-    {key: 'food', label: '饮食', headings: ['轻松记一餐', '最近的餐食记录']},
+    {key: 'food', label: '饮食', headings: ['记下这一餐', '最近的餐食记录']},
     {key: 'training', label: '训练', headings: ['训练计划', '今日顺序', '训练日志'], trainingOnly: true},
     {key: 'body', label: '身体', headings: ['今天体重', '身体数据', '日常习惯']}
   ];
@@ -14785,12 +14856,12 @@ feedback(message,'数据已导入。'+report);
     // 以 24px 实际显示为准：主体撑满 16–17 单位，内部细节 ≤2 条线，实心只做小记号。
     const PROFILE_ICONS = {
       targets: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="7.9" r="3.6"/><path d="M3.9 20.6v-.7a4.9 4.9 0 0 1 4.9-4.9h4.6a4.9 4.9 0 0 1 4.9 4.9v.7"/><circle cx="18.9" cy="5.7" r="1.2" fill="currentColor" stroke="none"/></svg>',
-      model: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="8.8" width="11.2" height="11.2" rx="2.6"/><path d="M18.4 3.4v5M15.9 5.9h5"/><path d="M8.8 11.6v4.8M6.4 14.4h4.8" stroke-width="1.2" opacity=".5"/></svg>',
+      model: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="8.8" width="11.2" height="11.2" rx="2.6"/><path d="M18.4 3.4v5M15.9 5.9h5"/><path d="M8.8 11.6v4.8M6.4 14.4h4.8" stroke-width="1.5" opacity=".5"/></svg>',
       push: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.4 16.8c1.5-1.6 2.4-3.5 2.4-5.9a4.2 4.2 0 0 1 8.4 0c0 2.4.9 4.3 2.4 5.9Z"/><path d="M9.9 19.6a2.1 2.1 0 0 0 4.2 0"/><circle cx="12" cy="16.8" r="1.25" fill="currentColor" stroke="none"/></svg>',
-      prefs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.6" y="3.6" width="12.4" height="16.8" rx="2.6"/><path d="M8.2 8.4h5.4M8.2 12.4h5.4"/><path d="M17 6.4v11.2" stroke-width="1.2" opacity=".45"/></svg>',
+      prefs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.6" y="3.6" width="12.4" height="16.8" rx="2.6"/><path d="M8.2 8.4h5.4M8.2 12.4h5.4"/><path d="M17 6.4v11.2" stroke-width="1.5" opacity=".45"/></svg>',
       appearance: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M12 8.4v3.9l2.8 2"/><path d="M12 3.8a8.2 8.2 0 0 1 0 16.4Z" fill="currentColor" stroke="none"/></svg>',
       more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M12 3.4v3M12 17.6v3M3.4 12h3M17.6 12h3M5.9 5.9l2.1 2.1M16 16l2.1 2.1M18.1 5.9L16 8M8 16l-2.1 2.1"/><circle cx="12" cy="12" r="1.15" fill="currentColor" stroke="none"/></svg>',
-      data: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.8" y="7.6" width="16.4" height="13" rx="2.6"/><path d="M3.8 11.8h16.4"/><path d="M12 14.4v3.4M9.9 16.2l2.1 2 2.1-2" stroke-width="1.4"/></svg>',
+      data: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.8" y="7.6" width="16.4" height="13" rx="2.6"/><path d="M3.8 11.8h16.4"/><path d="M12 14.4v3.4M9.9 16.2l2.1 2 2.1-2" stroke-width="1.5"/></svg>',
       about: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.4 9.2c0-3.6-3.8-5.9-8.3-4.9-4 1-6.3 4.2-6.1 8.2.2 3.7 3.1 6.4 6.9 6.4 3.9 0 7.5-4.6 7.5-9.7Z"/><path d="M6.4 19.4c1-4.4 4-7.6 8.4-9.6"/></svg>'
     };
     Object.entries(PROFILE_ICONS).forEach(([id, markup]) => {

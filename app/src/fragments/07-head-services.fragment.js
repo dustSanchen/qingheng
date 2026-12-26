@@ -53,8 +53,16 @@
     'icon-warn.svg': svgIcon('<path d="M10.2 4.1a2.1 2.1 0 0 1 3.6 0l6.3 11a2.1 2.1 0 0 1-1.8 3.1H5.7a2.1 2.1 0 0 1-1.8-3.1Z"/><path d="M12 9v4"/><path d="M12 16.4h.01"/>'),
     'icon-tip.svg': svgIcon('<circle cx="12" cy="10" r="5.5"/><path d="M9.5 18h5M10.5 21h3"/><path d="M12 3v2"/>'),
     'icon-habit-steps.svg': svgIcon('<path d="M7 19.5c-1.6 0-2.4-1.2-2.4-3 0-2.1 1-3.5 2.1-4.4.9-.8 1.5-1.5 1.7-2.8.1-.9.6-1.4 1.3-1.4 1 0 1.5.8 1.3 2-.2 1.4-.8 2.3-.8 3.3 0 .9.5 1.4 1.4 1.9 1.1.6 1.7 1.5 1.7 2.7 0 1.5-1 2.7-2.7 2.7"/><path d="M5.2 16.8h4.2"/>'),
+    'icon-gallery.svg': svgIcon('<rect x="6" y="4.5" width="13.5" height="15" rx="2.5"/><path d="M4.5 8v9a2.5 2.5 0 0 0 2.5 2.5h9.5"/><circle cx="10.5" cy="9" r="1.5"/><path d="m7.5 16 3.2-3 2.6 2.2 2-2 2.2 2.8"/>'),
+    'icon-glyph-camera.svg': svgIcon('<path d="M6 8h2l1.5-3h5L16 8h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.5"/>'),
+    'icon-glyph-chat.svg': svgIcon('<path d="M5 5.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/><path d="M8 13c2.2-3.2 4.7-4.7 8-5"/><path d="M8 13c2.1 0 4.2 1 6 3"/>'),
+    'icon-glyph-trends.svg': svgIcon('<circle cx="12" cy="12" r="8"/><path d="m7 15 3-3 2 2 5-6"/><path d="M14 8h3v3"/>'),
+    'icon-mic.svg': svgIcon('<path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Z"/><path d="M5.5 12a6.5 6.5 0 0 0 13 0"/><path d="M12 18.5V21M8.5 21h7"/>'),
+    'icon-nav-back.svg': svgIcon('<path d="M14.5 6.5 9 12l5.5 5.5"/>'),
+    'icon-nav-profile.svg': svgIcon('<circle cx="12" cy="8" r="4"/><path d="M4 20v-.8a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5V20"/>'),
+    'icon-refresh.svg': svgIcon('<path d="M14.9 5.6A7.5 7.5 0 1 0 12 19.5"/><path d="M18.1 3.1l.76 5.09-5.1-.72"/>'),
   };
-  /** Inline markup for tinted symbols; other icons use their single-color SVG asset. */
+  /** Inline markup for tinted symbols; every monochrome icon resolves to currentColor inline SVG. */
   const iconMarkup = name => SVG_ICONS[name] || `<img src="./${esc(name)}" alt="" width="24" height="24">`;
   function sheetOpen() {const root = $('#action-sheet'); return !!root && !root.hidden;}
   function openSheet(config) {

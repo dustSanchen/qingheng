@@ -407,7 +407,7 @@ check('no second action surface is left', !html.includes('id="slot-note"') && !h
 check('the sleep entry is an inline slider tile that never navigates on a number tap', app.includes("color: 'var(--tone-sleep)'") &&
   app.includes('data-habit-slider="${cell.key}"') && !app.includes('data-habit-jump') && !app.includes('data-habit-bump'));
 check('the reason moved into the sheet', !html.includes('id="slot-reason"') && app.includes('function openDayBrief()'));
-check('an empty day still shows a calm line', app.includes('今天没有要补的缺口，按计划走就好'));
+check('an empty day still shows a calm line', app.includes('今天就按计划走') && !app.includes('今天没有要补的缺口，按计划走就好'));
 
 console.log('FAIL total: ' + fail);
 ;return typeof fail === 'number' ? fail : 0;
