@@ -10,6 +10,8 @@
   const VISION_EVAL_LIMIT = 300;
   const VISION_EVAL_CONFIG_TAG = 'ds-flash-v13_area1.6M_low_json';
   let visionEvalPending = null, mealEvalImage = null, mealEvalImage2 = null;
+  /** 上一次估算返回的菜品名：图片场景没有文字输入时，重试/复核用它检索相关锚点（P1-5）。 */
+  let lastEstimateItemNames = [];
   function visionEvalRows() {
     try { const rows = JSON.parse(localStorage.getItem(VISION_EVAL_KEY) || '[]'); return Array.isArray(rows) ? rows : []; }
     catch { return []; }
@@ -39,7 +41,8 @@
       items: items.map(item => ({
         name: String((item && item.name) || '').slice(0, 120),
         method: String((item && (item.method || item.oilMethod)) || '').slice(0, 24),
-        g: round1(item && item.grams)
+        g: round1(item && item.grams),
+        label: item && item.fromLabel === true
       }))
     };
   }
@@ -77,11 +80,24 @@
       added_or_removed: before.length !== after.length
     };
   }
+  /** 样本类型（P0-1）：label=纯标签换算；combo=双图或标签+菜品混合；dish=普通菜品照。 */
+  function visionSampleType(summary, imageCount) {
+    const items = Array.isArray(summary && summary.items) ? summary.items : [];
+    const labels = items.filter(item => item && item.label === true).length;
+    const count = Math.max(1, Math.round(Number(imageCount) || 1));
+    if (count >= 2) return 'combo';
+    if (labels > 0 && labels === items.length) return 'label';
+    if (labels > 0) return 'combo';
+    return 'dish';
+  }
   /** 预览生成时武装待记录上下文；draft 已在上游做纯数据摘要，之后不再引用任何表单节点。 */
   function visionEvalArm(info) {
     if (!info || !info.draft) { visionEvalPending = null; return false; }
+    const imageCount = Math.max(1, Math.round(Number(info.image_meta && info.image_meta.count) || 1));
     visionEvalPending = {
       draft: JSON.parse(JSON.stringify(info.draft)),
+      sample_type: visionSampleType(info.draft, imageCount),
+      anchors_hit: Math.max(0, Math.round(Number(info.anchors_hit) || 0)),
       latency_ms: Number.isFinite(Number(info.latency_ms)) ? Math.max(0, Math.round(Number(info.latency_ms))) : 0,
       finish_reason: String(info.finish_reason || 'unknown').slice(0, 32),
       retried: info.retried === true,
@@ -89,7 +105,7 @@
         w: Math.max(0, Math.round(Number(info.image_meta && info.image_meta.w) || 0)),
         h: Math.max(0, Math.round(Number(info.image_meta && info.image_meta.h) || 0)),
         kb: Math.max(0, Math.round((Number(info.image_meta && info.image_meta.kb) || 0) * 10) / 10),
-        count: Math.max(1, Math.round(Number(info.image_meta && info.image_meta.count) || 1))
+        count: imageCount
       },
       abandoned: false
     };
@@ -101,6 +117,7 @@
     visionEvalPending = null;
     const final = JSON.parse(JSON.stringify(finalSummary));
     const entry = {ts: new Date().toISOString(), meal_id: String(mealId || ''), config_tag: VISION_EVAL_CONFIG_TAG,
+      sample_type: pending.sample_type, anchors_hit: pending.anchors_hit,
       latency_ms: pending.latency_ms, finish_reason: pending.finish_reason, retried: pending.retried,
       image_meta: pending.image_meta, draft: pending.draft, final, diff: visionEvalDiff(pending.draft, final),
       saved_photo_file: '', undone: false};
@@ -229,6 +246,7 @@
         if (local) {
           try {
             previewDraft(local, submittedForm);
+            lastEstimateItemNames = (Array.isArray(local.items) ? local.items : []).map(item => String(item && item.name || '').trim()).filter(Boolean);
             feedback(message, '本地食品库已匹配；已按菜品/官方数据直算，请核对克重后确认。');
           } catch (error) { feedback(message, error.message, true); }
           return;
@@ -239,7 +257,9 @@
       // 上一次失败后的再次提交按「复核/重试」下发 review:true，原生层直接走高档思考 + 8192。
       const review=form.dataset.estimateReview==='1';
       delete form.dataset.estimateReview;
-      const payload={text,allowExternal:externalConsent() && navigator.onLine,anchors:anchorSummary(text),preferences:readPreferences(),...(imageData?{image:imageData,...(imageData2?{image2:imageData2}:{})}:{}),...(review?{review:true}:{})};
+      // P1-5：纯图片输入没有文字可检索锚点；重试/复核或替换预览时用上次识别的菜名补上相关锚点。
+      const anchorText = text || ((review || (draft && imageData)) && lastEstimateItemNames.length ? lastEstimateItemNames.join(' ') : '');
+      const payload={text,allowExternal:externalConsent() && navigator.onLine,anchors:anchorSummary(anchorText),preferences:readPreferences(),...(imageData?{image:imageData,...(imageData2?{image2:imageData2}:{})}:{}),...(review?{review:true}:{})};
       // Render the first useful frame before settings, transport, or model latency can delay it.
       const busy=$('#estimate-busy'),busyText=$('.inline-busy-text',busy);
       const retry=$('#estimate-retry');retry.hidden=true;
@@ -295,17 +315,20 @@
         catch(streamError){data=await api('/api/estimate',{...payload,review:true});}
         const evalInfo=data && data.eval && typeof data.eval==='object' ? data.eval : null;
         if(data) delete data.eval;
+        if(data && imageData) data.images = imageData2 ? 2 : 1;
         // 视觉识读走同一份契约：只用来统计被丢弃的异常项，不改变“先确认再保存”的流程。
         const vision = normaliseVision(data, 'meal');
         previewDraft(data,submittedForm);
+        lastEstimateItemNames = (Array.isArray(data && data.items) ? data.items : []).map(item => String(item && item.name || '').trim()).filter(Boolean);
         // vision-eval：仅识图预览餐。此时 draft 已渲染成初始预览，立即深拷贝摘要并记住请求元信息；
         // 纯文字 / 本地演示 / 手动记录没有 eval 元信息，直接跳过，不产生任何日志。
         if (imageData && evalInfo && data && data.source === 'api') {
           try {
             const evalSnap=previewSnapshot();
             const imageMeta=await visionEvalImageMeta(imageData, mealEvalImage, imageData2 ? 2 : 1);
+            const anchorsHit = Math.max(0, Number(typeof anchorsHitCount === 'function' ? anchorsHitCount() : 0) || 0);
             visionEvalArm({draft:visionEvalSummary(evalSnap, estimateOilLevel), latency_ms:Number(evalInfo.latency_ms) || (Date.now()-requestStarted),
-              finish_reason:evalInfo.finish_reason || 'unknown', retried:evalInfo.retried === true || review, image_meta:imageMeta});
+              finish_reason:evalInfo.finish_reason || 'unknown', retried:evalInfo.retried === true || review, image_meta:imageMeta, anchors_hit:anchorsHit});
           } catch {}
         }
         feedback(message, vision.rejected.length

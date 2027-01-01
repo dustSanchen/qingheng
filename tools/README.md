@@ -7,11 +7,13 @@
 | 入口 | 用途 |
 | --- | --- |
 | `tools/assemble-app.ps1` | 把 `app/src/fragments/*.fragment.js` 拼成 `assets/app.js`，并把 `app/src/styles/*.css` 按名拼成 `assets/styles.css`；两份生成物均禁止手改 |
-| `build.ps1`（仓库根） | 自带 JDK/Android build-tools 直接 `javac + d8 + aapt2 + apksigner` 打包 APK，版本默认 1.5.95 / 595 |
+| `build.ps1`（仓库根） | 自带 JDK/Android build-tools 直接 `javac + d8 + aapt2 + apksigner` 打包 APK（默认版本 1.5.97 / 597），结束自动同步 README 的版本与 APK 体积徽章 |
 | `tools/sync-version.mjs` | 唯一版本同步入口，对齐源码、`build.ps1` 与测试字面量；禁止手改版本号 |
 | `tools/dev-loop.ps1` | 同步版本 → 构建 → 测试 → 装机 → smoke 的开发循环 |
 | `tools/build-anchors.mjs` | 从估算锚点源生成 `app/src/main/assets/anchors.js` |
 | `tools/build-food-library.mjs` | 用 USDA catalogue + `tools/food-models.template.js` 生成 `assets/food-models.js`；需 USDA CSV 或 `USDA_CSV_DIR` |
+| `tools/import-cn-food-composition.mjs` | 从社区转录的《中国食物成分表》第6版 JSON 目录过滤生成 `tools/cn-food-catalogue.json`；需先下载到 `build/cn-food/`（见脚本头部），产物由 `build-food-library.mjs` 编译进 `food-models.js` |
+| `tools/cn-food-catalogue.json` | 已过滤的中国食物成分表条目（foodCode/名称/分类/每100g 四值），供 `build-food-library.mjs` 读取 |
 | `tools/food-models.template.js` | 食品库与 `calibrateDraft` 的唯一手改模板；不要直接改生成物 |
 | `tools/usda-catalogue.json` | 生成食材条目的来源目录（fdc_id、别名、基准、份量） |
 | `tools/usda-ingredients.resolved.json` | 生成器解析 USDA 后的中间清单 |
@@ -24,13 +26,15 @@
 | --- | --- |
 | `tools/test-all.mjs` | 架构体检 + 13 个测试套件（断言数以实际运行输出为准） |
 | `tools/check-architecture.mjs` | 片段分层编号、`*-domain` 零 DOM、app.js 与片段一致、无 DOM 下 `window.QH` 可执行 |
-| `tools/verify-all.ps1` | 测试 + 构建 + 打包校验（不碰设备） |
+| `tools/verify-all.ps1` | 测试 + 构建 + 打包校验 + 电脑版冒烟（不碰手机设备；`-SkipBuild` / `-SkipDesktopSmoke` 可跳过） |
 | `tools/verify-training-library.mjs` | 训练知识库 schema、引用、模板与目录校验 |
 | `tools/preflight.mjs` | 开工前形状/工具/adb/测试/版本体检 |
 | `tools/aesthetic-audit.mjs` | 审美静态审计：只报告不修改 |
 | `tools/entry-budget-audit.mjs` | 同动作入口预算与每页卡片预算：只报告，WARN 不阻断 |
 | `tools/ai-flavor-audit.mjs` | 「AI 味」静态审计：装饰渐变、阴影、大圆角、chip/tag、模糊、营销词；只报告 |
 | `tools/device.mjs` | adb 截图、坐标换算与 `smoke`（版本 + JS errors + 截图） |
+| `tools/desktop-smoke.mjs` | 电脑版冒烟：Node 起 `desktop-app.mjs`（`--no-open`），用本机 Chrome/Edge headless + CDP 自动走查食品查询弹窗、本地估算预览、来源摘要与「记住菜品」prefs 恢复，截图存 `build/desktop-smoke-*.png`；零依赖 |
+| `tools/eval-vision-log.mjs` | 离线统计 `vision-eval.jsonl`：按 config_tag 与 sample_type（dish/label/combo）分组输出热量/脂肪/克重偏差、有符号方向、锚点命中均值等；真机识图后在「我的 → 数据与关于」导出日志再运行 |
 | `tools/publish-pages.ps1` | 刷新 gh-pages 展示页；仅在明确发布时手动执行，不自动推送 master |
 
 ## 素材与内容辅助

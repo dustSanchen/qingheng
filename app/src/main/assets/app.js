@@ -71,6 +71,30 @@
   const MEAL_WINDOW_KEY = 'qingheng.mealWindow';
   /** 长期偏好：一句话一条，最多 20 条，注入估算/建议/训练的提示词。 */
   const PREFERENCES_KEY = 'qingheng.preferences';
+  /** 用户在预览里点「记住这道菜」沉淀的确认值：localStorage 即时缓存 + state.prefs 持久副本。 */
+  const FOOD_MARKS_KEY = 'qingheng.food-anchor-marks.v1';
+  const FOOD_MARKS_LIMIT = 30;
+  /** 用户确认菜品行的规范化：上限 30 条、同名保留较新一条、数值有限非负，名称或克重缺失即丢弃。 */
+  function normalizeFoodAnchorMarks(list) {
+    const byName = new Map();
+    for (const row of (Array.isArray(list) ? list : [])) {
+      if (!row || typeof row !== 'object') continue;
+      const name = String(row.name || '').trim().slice(0, 120);
+      const grams = number(row.grams);
+      if (!name || grams === null || !(grams > 0) || grams > 20000) continue;
+      const item = {name, grams: Math.round(grams * 10) / 10,
+        calories: Math.max(0, Math.round(number(row.calories) || 0)),
+        protein: Math.max(0, Math.round((number(row.protein) || 0) * 10) / 10),
+        fat: Math.max(0, Math.round((number(row.fat) || 0) * 10) / 10),
+        carbs: Math.max(0, Math.round((number(row.carbs) || 0) * 10) / 10),
+        method: String(row.method || '').slice(0, 8),
+        ts: typeof row.ts === 'string' ? row.ts : ''};
+      const prev = byName.get(name);
+      if (!prev || (item.ts && (!prev.ts || item.ts >= prev.ts))) byName.set(name, item);
+    }
+    const rows = [...byName.values()];
+    return rows.slice(Math.max(0, rows.length - FOOD_MARKS_LIMIT));
+  }
   /** Only read during migration; new storage is a self-contained object array. */
   const PREFERENCE_META_KEY = 'qingheng.preferenceMeta';
   /** A stable id for a preference that had no metadata yet. */
@@ -511,6 +535,12 @@
       localStorage.setItem(BODYWEIGHT_MARK_KEY, JSON.stringify(prefs.bodyweightMoves));
       if (typeof loadUserBodyweightMarks === 'function') loadUserBodyweightMarks();
     }
+      // 记住的菜品：换机/恢复备份时并回本地缓存（同名取较新 ts），随后由锚点同步带给建议与推送。
+      if (Array.isArray(prefs.foodAnchorMarks)) {
+        const incoming = normalizeFoodAnchorMarks(prefs.foodAnchorMarks);
+        const local = normalizeFoodAnchorMarks((() => { try { return JSON.parse(localStorage.getItem(FOOD_MARKS_KEY) || '[]'); } catch { return []; } })());
+        if (incoming.length || local.length) localStorage.setItem(FOOD_MARKS_KEY, JSON.stringify(normalizeFoodAnchorMarks([...local, ...incoming])));
+      }
       if (Array.isArray(prefs.preferences)) {
         const entries = normalizePreferenceEntries(prefs.preferences, prefs.preferenceMeta);
         const local = readPreferenceRows();
@@ -552,6 +582,8 @@
       dinnerFrom: clockPattern.test(prefs.mealWindow.dinnerFrom) ? prefs.mealWindow.dinnerFrom : DEFAULT_MEAL_WINDOW.dinnerFrom,
       snackFrom: clockPattern.test(prefs.mealWindow.snackFrom) ? prefs.mealWindow.snackFrom : DEFAULT_MEAL_WINDOW.snackFrom
     } : null},
+    // 预览里确认过的菜品（「记住这道菜」）：以前只在 localStorage，换机/备份恢复后丢失。
+    {id: 'foodAnchorMarks', read: () => { try { return normalizeFoodAnchorMarks(JSON.parse(localStorage.getItem(FOOD_MARKS_KEY) || '[]')); } catch { return []; } }, fromState: prefs => normalizeFoodAnchorMarks(prefs.foodAnchorMarks)},
   ];
   /** 启动时对齐一次：本地缓存是当前事实，state.prefs 是随备份走的那份；漂移时以本地为准回写。 */
   function verifyConfigSync() {
@@ -2281,7 +2313,6 @@ function applyTrainingVisibility() {
     if (typeof renderMealMemory === 'function') renderMealMemory();
     if (typeof renderCopyMeals === 'function') renderCopyMeals();
     $('#settings-status').textContent = state.settings.apiConfigured === true ? '已配置 · 密钥不回传' : settingsKnown ? '未配置联网估算' : '配置状态未知';
-    $('#estimate-mode').textContent = state.settings.apiConfigured === true ? '文字优先按本机食物库估算；拍照识别需先在设置中开启。结果请核对后再保存。' : settingsKnown ? '当前用本机食品库估算，记录不会离开这台设备；结果请核对后保存。' : '正在读取设置，请稍后再试。';
     renderChat();
     renderTrainingInsights();
     renderDailyCheck();
@@ -4587,6 +4618,32 @@ const values = points.length<=7 ? points.map((item,i) => {
     const oilGrams = mealOilTotal(rows, legacyOilGrams);
     return {items: rows, totals, oilGrams, oilIncluded: oilGrams > 0};
   }
+  /**
+   * 包装食品（Open Food Facts）按每 100g 数据 × 实际克重直接生成预览草稿：不走模型、不叠加用油。
+   * 每 100g 字段缺失或非有限数时按 0 入账，克重非法或名称缺失返回 null，由调用方提示。
+   */
+  function packagedDraft(result, grams) {
+    const name = String(result && result.name || '').trim().slice(0, 120);
+    const per100 = result && result.per100 && typeof result.per100 === 'object' ? result.per100 : null;
+    const g = number(grams);
+    if (!name || !per100 || g === null || !(g > 0) || g > 20000) return null;
+    const value = v => {const n = number(v); return n !== null && n >= 0 ? n : 0;};
+    const factor = g / 100;
+    const round1 = v => Math.round(v * 10) / 10;
+    const item = {name, grams: g, method: '',
+      calories: Math.round(value(per100.calories) * factor),
+      protein: round1(value(per100.protein) * factor),
+      fat: round1(value(per100.fat) * factor),
+      carbs: round1(value(per100.carbs) * factor),
+      oilGrams: 0, oilIncluded: true, packaged: true};
+    return {
+      draftId: 'packaged-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+      source: 'local', localFoodModel: false, origin: 'openfoodfacts',
+      confidence: 'medium', uncertaintyPercent: 8,
+      items: [item],
+      notes: ['包装食品营养按 Open Food Facts 每 100g 数据乘以实际克重换算；不同批次配方可能有差异，请核对包装标签。']
+    };
+  }
   /** 按份量比例复制一餐：从缩放后的明细重算合计，油量随之缩放，不继承原记录的 id/收藏/照片溯源。 */
   function buildPortionedMeal(source, factor, overrides = {}) {
     if (!source || !(Number(factor) >= 0.1) || !(Number(factor) <= 10)) return null;
@@ -5250,13 +5307,35 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     const notes = Array.isArray(data.notes)
       ? data.notes.filter(note => typeof note === 'string' && note.length > 0 && note.length <= ESTIMATE_LIMITS.note).slice(0, ESTIMATE_LIMITS.notes)
       : [];
+    const originText = previewOriginText({origin: data.origin, images: data.images, localFoodModel: data.localFoodModel === true, source: data.source}, data.items);
     const view = {id:data.draftId,date:form.elements.date.value,mealType:form.elements.mealType.value,source:data.source,
       localFoodModel:data.localFoodModel === true,
+      origin:typeof data.origin === 'string' ? data.origin.slice(0, 24) : '',
+      images:Math.max(0, Math.round(Number(data.images) || 0)),
+      originText:originText,
       confidence:data.confidence,notes:notes,items:data.items,name:'',
       oilGrams:number(data.oilGrams) ?? 0,uncertaintyPercent:number(data.uncertaintyPercent) ?? 15,
       ...photoMeta(form.photo), mealTime:suggested.mealTime, mealTimeSource:suggested.mealTimeSource};
     renderPreview(view, false);
     saveToDraftBox();
+  }
+  /** 预览来源摘要（P1-6）：只回答「这份结果从哪来」，不出现模型/置信度等内部术语。 */
+  function previewOriginText(view, items) {
+    if (!view || view.editingId) return '';
+    if (view.origin === 'openfoodfacts') return '包装食品 · Open Food Facts 每 100g';
+    const images = Math.max(0, Math.round(Number(view.images) || 0));
+    const hasLabel = (Array.isArray(items) ? items : []).some(item => item && item.fromLabel === true);
+    if (images > 0) return `${images} 张照片${hasLabel ? ' · 营养成分表换算' : ''}`;
+    if (view.localFoodModel === true) return '文字 · 本机食物库';
+    if (view.source === 'local') return '文字 · 本机数据';
+    if (view.source === 'api') return '文字估算';
+    return '';
+  }
+  /** 记住菜品冲突提示（P1-5）：与确认值偏差大时只提示不改数。 */
+  function memoryLine(item) {
+    const hit = typeof rememberedAnchorMismatch === 'function' ? rememberedAnchorMismatch(item) : null;
+    if (!hit) return '';
+    return `<p class="fine-print estimate-item-memory">与你记住的「${esc(hit.name)}」不同（记住值约 ${hit.kcalPer100} kcal/100g），可对照修改</p>`;
   }
   /** 从「约120-160g」这类取证文本里解析克重区间；解析不出就返回 null，预览不显示区间行。 */
   function parsePortionRange(text) {
@@ -5288,7 +5367,11 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     if (restored && Object.prototype.hasOwnProperty.call(OIL_LEVELS, view.oilLevel)) estimateOilLevel = view.oilLevel;
     const shownOilLevel = Object.prototype.hasOwnProperty.call(OIL_LEVELS, view.oilLevel) ? view.oilLevel : estimateOilLevel;
     draft={id:view.id,editingId:view.editingId || '',date:view.date,mealType:view.mealType,source:view.source,mealTime,mealTimeSource:source,...photoMeta(view),
-      confidence:view.confidence, localFoodModel:view.localFoodModel===true, notes:Array.isArray(view.notes)?view.notes:[], oilLevel:shownOilLevel};
+      confidence:view.confidence, localFoodModel:view.localFoodModel===true,
+      origin:typeof view.origin === 'string' ? view.origin : '',
+      originText:typeof view.originText === 'string' ? view.originText : '',
+      images:Math.max(0, Math.round(Number(view.images) || 0)),
+      notes:Array.isArray(view.notes)?view.notes:[], oilLevel:shownOilLevel};
     $('#estimate-date').value=draft.date; $('#estimate-meal-type').value=draft.mealType;
     $('#estimate-meal-time').value=mealTime;
     const fields=[['grams','克重 g'],['calories','热量 kcal'],['protein','蛋白 g'],['fat','脂肪 g'],['carbs','碳水 g']];
@@ -5318,6 +5401,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
         + `<div class="estimate-item-editor" id="estimate-item-edit-${index}" hidden>`
         + `<div class="estimate-item-head"><label class="estimate-item-name-field"><input data-item-field="name" value="${esc(item.name)}" maxlength="120" placeholder="菜名" aria-label="菜名" required></label><div class="estimate-item-actions"><button type="button" class="recalc-item" title="按克重和每 100g 数据重算" aria-label="按克重重算${esc(item.name)}"><span class="inline-icon" aria-hidden="true">${uiIcon('refresh')}</span></button><button type="button" class="remove-item" title="移除这项" aria-label="移除${esc(item.name)}">×</button></div></div>`
         + `${modelNote(item)}`
+        + `${memoryLine(item)}`
         + `${portionLine(item)}`
         + `<div class="estimate-item-method-row"><label class="estimate-item-method"><span>做法</span><select data-item-method aria-label="第 ${index+1} 项做法">${estimateMethodOptions(method)}</select></label><p class="fine-print estimate-item-oil"${oilLine?'':' hidden'}>${oilLine}</p></div>`
         + `<div class="form-grid">${fields.map(([key,label]) => `<label>${label}<input data-item-field="${key}" type="number" value="${Number(item[key])}" ${key === 'grams' ? '' : `data-base-value="${Number(item[key])}"`} min="0" max="20000" step="0.01" required></label>`).join('')}</div>`
@@ -5327,6 +5411,8 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     const uncertainty=number(view.uncertaintyPercent) ?? 15;
     draft.uncertaintyPercent=uncertainty; draft.oilGrams=number(view.oilGrams) ?? 0;
     $('#estimate-name').value=view.name || view.items.map(item=>item.name).join('、').slice(0,120);
+    const originNode=$('#preview-origin');
+    if(originNode){const originText=typeof view.originText === 'string' ? view.originText : '';originNode.textContent=originText;originNode.hidden=!originText;}
     $('#estimate-preview').classList.add('draft-surface','draft-surface--meal'); $('#estimate-preview').hidden=false; setEstimateReviewing(true);
     feedback($('#preview-feedback'), '');
     renderOilLevel();
@@ -5539,7 +5625,8 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     syncDraftMetaFromForm();
     const snap=previewSnapshot();
     return {id:draft.id,date:draft.date,mealType:draft.mealType,source:draft.source,confidence:draft.confidence,
-      localFoodModel:draft.localFoodModel===true, notes:Array.isArray(draft.notes)?draft.notes:[], items:snap.items,
+      localFoodModel:draft.localFoodModel===true, origin:draft.origin||'', originText:draft.originText||'', images:number(draft.images)||0,
+      notes:Array.isArray(draft.notes)?draft.notes:[], items:snap.items,
       name:draft.name||'',mealTime:draft.mealTime,mealTimeSource:draft.mealTimeSource,oilGrams:snap.oilGrams,
       uncertaintyPercent:number(draft.uncertaintyPercent),oilLevel:draft.oilLevel||estimateOilLevel,snapshotVersion:2,...photoMeta(draft)};
   }
@@ -5980,6 +6067,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     installDietEstimateForm();
     bindMealRowActions();
     installDietCalibrate();
+    installFoodLookup();
     installQuickRecordControls();
     installMealWindow();
     installPhotoEntry();
@@ -6169,6 +6257,8 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
   const VISION_EVAL_LIMIT = 300;
   const VISION_EVAL_CONFIG_TAG = 'ds-flash-v13_area1.6M_low_json';
   let visionEvalPending = null, mealEvalImage = null, mealEvalImage2 = null;
+  /** 上一次估算返回的菜品名：图片场景没有文字输入时，重试/复核用它检索相关锚点（P1-5）。 */
+  let lastEstimateItemNames = [];
   function visionEvalRows() {
     try { const rows = JSON.parse(localStorage.getItem(VISION_EVAL_KEY) || '[]'); return Array.isArray(rows) ? rows : []; }
     catch { return []; }
@@ -6198,7 +6288,8 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       items: items.map(item => ({
         name: String((item && item.name) || '').slice(0, 120),
         method: String((item && (item.method || item.oilMethod)) || '').slice(0, 24),
-        g: round1(item && item.grams)
+        g: round1(item && item.grams),
+        label: item && item.fromLabel === true
       }))
     };
   }
@@ -6236,11 +6327,24 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       added_or_removed: before.length !== after.length
     };
   }
+  /** 样本类型（P0-1）：label=纯标签换算；combo=双图或标签+菜品混合；dish=普通菜品照。 */
+  function visionSampleType(summary, imageCount) {
+    const items = Array.isArray(summary && summary.items) ? summary.items : [];
+    const labels = items.filter(item => item && item.label === true).length;
+    const count = Math.max(1, Math.round(Number(imageCount) || 1));
+    if (count >= 2) return 'combo';
+    if (labels > 0 && labels === items.length) return 'label';
+    if (labels > 0) return 'combo';
+    return 'dish';
+  }
   /** 预览生成时武装待记录上下文；draft 已在上游做纯数据摘要，之后不再引用任何表单节点。 */
   function visionEvalArm(info) {
     if (!info || !info.draft) { visionEvalPending = null; return false; }
+    const imageCount = Math.max(1, Math.round(Number(info.image_meta && info.image_meta.count) || 1));
     visionEvalPending = {
       draft: JSON.parse(JSON.stringify(info.draft)),
+      sample_type: visionSampleType(info.draft, imageCount),
+      anchors_hit: Math.max(0, Math.round(Number(info.anchors_hit) || 0)),
       latency_ms: Number.isFinite(Number(info.latency_ms)) ? Math.max(0, Math.round(Number(info.latency_ms))) : 0,
       finish_reason: String(info.finish_reason || 'unknown').slice(0, 32),
       retried: info.retried === true,
@@ -6248,7 +6352,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
         w: Math.max(0, Math.round(Number(info.image_meta && info.image_meta.w) || 0)),
         h: Math.max(0, Math.round(Number(info.image_meta && info.image_meta.h) || 0)),
         kb: Math.max(0, Math.round((Number(info.image_meta && info.image_meta.kb) || 0) * 10) / 10),
-        count: Math.max(1, Math.round(Number(info.image_meta && info.image_meta.count) || 1))
+        count: imageCount
       },
       abandoned: false
     };
@@ -6260,6 +6364,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     visionEvalPending = null;
     const final = JSON.parse(JSON.stringify(finalSummary));
     const entry = {ts: new Date().toISOString(), meal_id: String(mealId || ''), config_tag: VISION_EVAL_CONFIG_TAG,
+      sample_type: pending.sample_type, anchors_hit: pending.anchors_hit,
       latency_ms: pending.latency_ms, finish_reason: pending.finish_reason, retried: pending.retried,
       image_meta: pending.image_meta, draft: pending.draft, final, diff: visionEvalDiff(pending.draft, final),
       saved_photo_file: '', undone: false};
@@ -6388,6 +6493,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
         if (local) {
           try {
             previewDraft(local, submittedForm);
+            lastEstimateItemNames = (Array.isArray(local.items) ? local.items : []).map(item => String(item && item.name || '').trim()).filter(Boolean);
             feedback(message, '本地食品库已匹配；已按菜品/官方数据直算，请核对克重后确认。');
           } catch (error) { feedback(message, error.message, true); }
           return;
@@ -6398,7 +6504,9 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       // 上一次失败后的再次提交按「复核/重试」下发 review:true，原生层直接走高档思考 + 8192。
       const review=form.dataset.estimateReview==='1';
       delete form.dataset.estimateReview;
-      const payload={text,allowExternal:externalConsent() && navigator.onLine,anchors:anchorSummary(text),preferences:readPreferences(),...(imageData?{image:imageData,...(imageData2?{image2:imageData2}:{})}:{}),...(review?{review:true}:{})};
+      // P1-5：纯图片输入没有文字可检索锚点；重试/复核或替换预览时用上次识别的菜名补上相关锚点。
+      const anchorText = text || ((review || (draft && imageData)) && lastEstimateItemNames.length ? lastEstimateItemNames.join(' ') : '');
+      const payload={text,allowExternal:externalConsent() && navigator.onLine,anchors:anchorSummary(anchorText),preferences:readPreferences(),...(imageData?{image:imageData,...(imageData2?{image2:imageData2}:{})}:{}),...(review?{review:true}:{})};
       // Render the first useful frame before settings, transport, or model latency can delay it.
       const busy=$('#estimate-busy'),busyText=$('.inline-busy-text',busy);
       const retry=$('#estimate-retry');retry.hidden=true;
@@ -6454,17 +6562,20 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
         catch(streamError){data=await api('/api/estimate',{...payload,review:true});}
         const evalInfo=data && data.eval && typeof data.eval==='object' ? data.eval : null;
         if(data) delete data.eval;
+        if(data && imageData) data.images = imageData2 ? 2 : 1;
         // 视觉识读走同一份契约：只用来统计被丢弃的异常项，不改变“先确认再保存”的流程。
         const vision = normaliseVision(data, 'meal');
         previewDraft(data,submittedForm);
+        lastEstimateItemNames = (Array.isArray(data && data.items) ? data.items : []).map(item => String(item && item.name || '').trim()).filter(Boolean);
         // vision-eval：仅识图预览餐。此时 draft 已渲染成初始预览，立即深拷贝摘要并记住请求元信息；
         // 纯文字 / 本地演示 / 手动记录没有 eval 元信息，直接跳过，不产生任何日志。
         if (imageData && evalInfo && data && data.source === 'api') {
           try {
             const evalSnap=previewSnapshot();
             const imageMeta=await visionEvalImageMeta(imageData, mealEvalImage, imageData2 ? 2 : 1);
+            const anchorsHit = Math.max(0, Number(typeof anchorsHitCount === 'function' ? anchorsHitCount() : 0) || 0);
             visionEvalArm({draft:visionEvalSummary(evalSnap, estimateOilLevel), latency_ms:Number(evalInfo.latency_ms) || (Date.now()-requestStarted),
-              finish_reason:evalInfo.finish_reason || 'unknown', retried:evalInfo.retried === true || review, image_meta:imageMeta});
+              finish_reason:evalInfo.finish_reason || 'unknown', retried:evalInfo.retried === true || review, image_meta:imageMeta, anchors_hit:anchorsHit});
           } catch {}
         }
         feedback(message, vision.rejected.length
@@ -6705,6 +6816,124 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
         if (count) toggle.textContent = open ? `收起 ${count} 项明细` : `共 ${count} 项 · 查看每项热量`;
       });
     }
+  }
+/* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
+ * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
+
+  // 饮食录入「查食品营养」弹窗：本机食物库 + 手机版 Open Food Facts 包装食品（P0-2，2027-01-01 自 47-diet-controls 迁出）。
+
+  /**
+   * 「查食品营养」弹窗（P0-2）：先查本机食物库（离线可用）；手机版且已授权外发时再查 Open Food Facts 包装食品。
+   * 本机命中 → 追加「名称 克重g」到餐食描述走本地直算；包装食品命中 → 按每 100g × 克重直接生成预览草稿（不走模型）。
+   */
+  function installFoodLookup() {
+    const open = $('#food-lookup-open'), dialog = $('#food-lookup-dialog');
+    if (!open || !dialog) return;
+    const form = $('#food-lookup-form'), input = $('#food-lookup-query'), results = $('#food-lookup-results');
+    const message = $('#food-lookup-feedback'), closeButton = $('#food-lookup-cancel');
+    const SOURCE_LABELS = {'official-published':'官方数据','cn-food-composition':'中国食物成分表','usda-fdc-sr-legacy':'USDA','illustrative-mixed-dish':'示例菜品'};
+    let returnFocus = null;
+    const close = restore => {
+      dialog.hidden = true;
+      if (restore !== false && returnFocus && typeof returnFocus.focus === 'function') returnFocus.focus();
+    };
+    const note = text => {
+      const line = document.createElement('p'); line.className = 'fine-print lookup-note';
+      line.textContent = text; results.append(line); return line;
+    };
+    const appendRow = (title, meta, actionLabel, onPick) => {
+      const wrap = document.createElement('div'); wrap.className = 'lookup-row'; wrap.setAttribute('role', 'listitem');
+      const text = document.createElement('div'); text.className = 'lookup-text';
+      const strong = document.createElement('strong'); strong.textContent = title;
+      const small = document.createElement('small'); small.textContent = meta;
+      text.append(strong, small);
+      const controls = document.createElement('div'); controls.className = 'lookup-controls';
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'button subtle'; button.textContent = actionLabel;
+      button.addEventListener('click', () => onPick(controls));
+      controls.append(button); wrap.append(text, controls);
+      results.append(wrap);
+      return {controls, button};
+    };
+    const fillMealText = piece => {
+      const field = $('#meal-text'); if (!field) return;
+      const current = field.value.trim().replace(/[、，,;；]\s*$/, '');
+      field.value = current ? current + '、' + piece : piece;
+      try { field.dispatchEvent(new Event('input', {bubbles: true})); } catch {}
+      close(false);
+      feedback($('#estimate-feedback'), `已填入「${piece}」；可继续补充，再点「生成估算预览」。`);
+    };
+    const pickPackaged = async (result, grams) => {
+      const draftData = packagedDraft(result, grams);
+      if (!draftData) { message.textContent = '克重需在 0.01–20000 g 之间。'; return; }
+      const mealForm = $('#estimate-form');
+      const submittedForm = {elements: {date: {value: mealForm.elements.date.value}, mealType: {value: mealForm.elements.mealType.value}},
+        text: $('#meal-text')?.value.trim() || '', photo: photoMeta(imageData ? mealPhotoMeta : null)};
+      if (draft && !await askConfirm('按包装食品数据生成预览会替换当前未保存的预览，继续吗？', {title: '替换预览'})) return;
+      if (draft && typeof visionEvalRecordAbandoned === 'function') visionEvalRecordAbandoned();
+      try {
+        previewDraft(draftData, submittedForm);
+        close(false);
+        feedback($('#preview-feedback'), '已按包装食品每 100g 数据换算，请核对克重与包装标签后再保存。');
+      } catch (error) { message.textContent = error.message; }
+    };
+    const renderOff = data => {
+      const rows = Array.isArray(data && data.results) ? data.results : [];
+      if (!rows.length) { note('Open Food Facts 没有匹配的包装食品。'); return; }
+      note('包装食品 · 数据来源：Open Food Facts（ODbL）');
+      rows.forEach(result => {
+        const per100 = result && result.per100 || {};
+        const gramsInput = document.createElement('input');
+        gramsInput.type = 'number'; gramsInput.min = '0.01'; gramsInput.max = '20000'; gramsInput.step = '0.01';
+        gramsInput.value = '100'; gramsInput.className = 'lookup-grams'; gramsInput.setAttribute('aria-label', '实际克重');
+        const meta = `每 100g：${fmt(per100.calories, 0)} kcal / 蛋白 ${fmt(per100.protein, 1)} g / 脂肪 ${fmt(per100.fat, 1)} g / 碳水 ${fmt(per100.carbs, 1)} g${result.brand ? ' · ' + result.brand : ''}`;
+        const {controls, button} = appendRow(String(result.name || '包装食品'), meta, '按克重填入', () => pickPackaged(result, gramsInput.value));
+        controls.insertBefore(gramsInput, button);
+      });
+    };
+    open.addEventListener('click', () => {
+      returnFocus = document.activeElement;
+      dialog.hidden = false;
+      message.textContent = '';
+      if (!results.children.length) { try { input.value = String($('#meal-text')?.value || '').trim().slice(0, 80); } catch {} }
+      input.focus();
+    });
+    closeButton.addEventListener('click', () => close());
+    dialog.addEventListener('click', event => { if (event.target === dialog) close(); });
+    dialog.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); close(); } });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const query = input.value.trim();
+      message.textContent = ''; results.textContent = '';
+      if (!query) { message.textContent = '请先输入食物名称。'; return; }
+      const foods = window.QinghengFoods;
+      if (!foods || typeof foods.search !== 'function') {
+        feedback(message, '本地食物库尚未加载，请重新打开应用后再试。', true);
+      } else {
+        const hits = foods.search(query, 8) || [];
+        if (hits.length) {
+          note('本机食物库');
+          hits.forEach(entry => {
+            const per100 = entry.per100 || {};
+            const grams = Number(entry.portionGrams) > 0 ? Math.round(Number(entry.portionGrams)) : 100;
+            appendRow(entry.name, `每 100g：${fmt(per100.calories, 0)} kcal / 蛋白 ${fmt(per100.protein, 1)} g / 脂肪 ${fmt(per100.fat, 1)} g / 碳水 ${fmt(per100.carbs, 1)} g · ${SOURCE_LABELS[entry.sourceStatus] || '本机数据'}`, `填入 ${grams} g`, () => fillMealText(`${entry.name} ${grams}g`));
+          });
+        } else {
+          note('本机食物库没有匹配条目。');
+        }
+      }
+      const native = !!(window.QinghengNative && typeof window.QinghengNative.request === 'function');
+      if (!native) { const line = note('包装食品在线查询仅在手机版可用；电脑版使用本机食物库。'); line.classList.add('lookup-off-note'); return; }
+      if (typeof externalConsent === 'function' && !externalConsent()) { const line = note('未开启外发授权，本次只查本机食物库。'); line.classList.add('lookup-off-note'); return; }
+      if (!navigator.onLine) { const line = note('当前离线，本次只查本机食物库。'); line.classList.add('lookup-off-note'); return; }
+      const submit = form.querySelector('button[type=submit]'); if (submit) submit.disabled = true;
+      feedback(message, '正在查询 Open Food Facts 包装食品…');
+      try {
+        const data = await api('/api/food-search', {query, count: 8, allowExternal: true});
+        feedback(message, '');
+        renderOff(data);
+      } catch (error) { feedback(message, error.message, true); }
+      finally { if (submit) submit.disabled = false; }
+    });
   }
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */
@@ -9581,43 +9810,84 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     } finally {URL.revokeObjectURL(url);}
   }
   let itemRecalcReturnFocus = null;
+  let lastAnchorsHit = 0;
+  /** 本次估算锚点实际命中的条目/确认菜品数（供 vision-eval 记录，验证图片场景命中质量）。 */
+  function anchorsHitCount() { return lastAnchorsHit; }
   /** The user's own anchor table, sent along so the model reuses the same numbers (rules.md 第五节). */
   function anchorSummary(text) {
     try {
       const api = window.QinghengAnchors;
       if (!api) return '';
       // 估算请求带上下文文字时按相关性检索注入（Top 8 + 油档一行 + 用户确认记录）；
-      // 纯图片或聊天/建议仍用整表摘要，行为不变。
+      // 无文字（纯图/聊天/建议）用整表摘要 + 用户确认记录，行为保持不变。
       if (text && typeof api.search === 'function') return anchorsForMeal(api, text);
-      return api.summary?.() || '';
+      lastAnchorsHit = 0;
+      return anchorsStoredSummary();
     } catch {return '';}
   }
-  const FOOD_MARKS_KEY = 'qingheng.food-anchor-marks.v1';
-  const FOOD_MARKS_LIMIT = 30;
-  /** 用户在预览里点「记住这道菜」沉淀的确认值；本地 localStorage，不进 state.json。 */
+  /** 整表摘要 + 用户确认菜品（≤4000 字，与原生 /api/anchors 上限一致）：推送/建议/聊天上下文复用。 */
+  function anchorsStoredSummary() {
+    try {
+      const api = window.QinghengAnchors;
+      const base = api?.summary?.() || '';
+      const marks = foodAnchorMarksText();
+      const combined = marks ? (base ? base + '\n' + marks : marks) : base;
+      return combined.slice(0, 4000);
+    } catch {return '';}
+  }
+  /** 用户在预览里点「记住这道菜」沉淀的确认值：localStorage 即时缓存 + state.prefs 持久副本。 */
   function foodAnchorMarks() {
-    try {const rows = JSON.parse(localStorage.getItem(FOOD_MARKS_KEY) || '[]'); return Array.isArray(rows) ? rows : [];}
+    try {return normalizeFoodAnchorMarks(JSON.parse(localStorage.getItem(FOOD_MARKS_KEY) || '[]'));}
     catch {return [];}
   }
   function rememberFoodAnchor(item) {
     const name = String(item && item.name || '').trim().slice(0, 120);
     const grams = number(item && item.grams);
     if (!name || !(grams > 0)) return false;
-    const rows = foodAnchorMarks().filter(row => row && String(row.name || '').trim() !== name);
+    const rows = foodAnchorMarks().filter(row => row.name !== name);
     rows.push({name, grams: Math.round(grams * 10) / 10,
       calories: Math.round(number(item.calories) || 0), protein: Math.round((number(item.protein) || 0) * 10) / 10,
       fat: Math.round((number(item.fat) || 0) * 10) / 10, carbs: Math.round((number(item.carbs) || 0) * 10) / 10,
       method: String(item.method || '').slice(0, 8), ts: new Date().toISOString()});
+    const next = normalizeFoodAnchorMarks(rows);
     try {
-      localStorage.setItem(FOOD_MARKS_KEY, JSON.stringify(rows.slice(Math.max(0, rows.length - FOOD_MARKS_LIMIT))));
+      localStorage.setItem(FOOD_MARKS_KEY, JSON.stringify(next));
+      // 进 state.prefs + 备份，换机/恢复不丢；再防抖同步锚点摘要，让推送与建议读到新确认值。
+      if (typeof schedulePrefsSync === 'function') schedulePrefsSync({foodAnchorMarks: next});
+      syncAnchorsSoon();
       return true;
     } catch { return false; }
+  }
+  /** 记住菜品后防抖刷新原生锚点摘要；不阻塞点击反馈。 */
+  let anchorsSyncTimer = null;
+  function syncAnchorsSoon() {
+    if (anchorsSyncTimer) clearTimeout(anchorsSyncTimer);
+    anchorsSyncTimer = setTimeout(() => { anchorsSyncTimer = null; syncAnchors().catch(() => {}); }, 600);
   }
   function foodAnchorMarksText() {
     const rows = foodAnchorMarks();
     if (!rows.length) return '';
     return '【用户在预览里确认过的菜品（同名菜必须沿用这些数值）】' + rows.slice(-10).map(row =>
       `${row.name} ${row.grams}g≈${row.calories}kcal/蛋白${row.protein}g/脂肪${row.fat}g/碳水${row.carbs}g${row.method ? `/做法${row.method}` : ''}`).join('；');
+  }
+  /** 若菜品命中「记住的菜品」且每 100g 热量偏差超过 20%，返回记住值供预览提示；只提示不改数。 */
+  function rememberedAnchorMismatch(item) {
+    const name = String(item && item.name || '').trim();
+    const grams = number(item && item.grams), kcal = number(item && item.calories);
+    if (!name || grams === null || !(grams > 0) || kcal === null) return null;
+    const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
+    const key = norm(name);
+    if (key.length < 2) return null;
+    const mark = foodAnchorMarks().find(row => {
+      const rowKey = norm(row.name);
+      return rowKey === key || (rowKey.length >= 2 && (key.includes(rowKey) || rowKey.includes(key)));
+    });
+    if (!mark || !(mark.grams > 0) || !(mark.calories > 0)) return null;
+    const markPer100 = mark.calories / mark.grams * 100;
+    const itemPer100 = kcal / grams * 100;
+    if (!Number.isFinite(itemPer100)) return null;
+    if (Math.abs(itemPer100 - markPer100) <= markPer100 * 0.2) return null;
+    return {name: mark.name, kcalPer100: Math.round(markPer100)};
   }
   /** 估算锚点按相关性检索：只注入与本次输入匹配的条目（Top 8）+ 油档一行 + 用户确认记录；无命中回退整表摘要。 */
   function anchorsForMeal(api, text) {
@@ -9627,20 +9897,23 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     for (const q of queries) {
       for (const row of (api.search(q, 4) || [])) if (!seen.has(row.name)) seen.set(row.name, row);
     }
-    const lines = ['【用户既有估算锚点（必须沿用，不要另创数值）】'];
     const marks = foodAnchorMarksText();
+    const markRows = foodAnchorMarks();
+    const hitMarks = queries.length ? markRows.filter(row => queries.some(q => row.name.includes(q) || q.includes(row.name))).length : 0;
+    const lines = ['【用户既有估算锚点（必须沿用，不要另创数值）】'];
     if (marks) lines.push(marks);
     lines.push('按烹调方式估油：' + (api.data?.oilByMethod || []).map(row =>
       `${row.method} ${row.gramsMin}~${row.gramsMax}g(${row.kcalMin}~${row.kcalMax}kcal)`).join('；'));
     const rows = [...seen.values()].slice(0, 8);
     if (rows.length) lines.push('与本次输入相关的条目：' + rows.map(row =>
       `${row.name} ${row.portion}≈${row.calories}kcal/蛋白${row.protein}g/脂肪${row.fat}g`).join('；'));
-    else if (!marks) return api.summary ? String(api.summary()).slice(0, 1200) : '';
+    lastAnchorsHit = rows.length + hitMarks;
+    if (!rows.length && !marks) { lastAnchorsHit = 0; return api.summary ? String(api.summary()).slice(0, 1200) : ''; }
     return lines.join('\n');
   }
-  /** Stores the anchor block natively once per session so push/advice prompts can reuse it too. */
+  /** Stores the anchor block (+ user-confirmed dishes) natively so push/advice prompts can reuse them. */
   async function syncAnchors() {
-    const summary = anchorSummary();
+    const summary = anchorsStoredSummary();
     if (!summary) return;
     try {
       const current = await api('/api/anchors');
@@ -11757,7 +12030,7 @@ function metricIcon(label) {
 
 
   // ---- Hub entries and sub-page navigation -------------------------------------------------------
-  const APP_VERSION = '1.5.96';
+  const APP_VERSION = '1.5.97';
   document.addEventListener('click', event => {
     const entry = event.target.closest('[data-subpage-open]');
     if (entry) {openSubpage(entry.dataset.subpageOpen); return;}

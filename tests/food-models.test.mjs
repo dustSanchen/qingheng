@@ -21,7 +21,7 @@ const references = [
   ['土豆','170026',[77,2.05,.09,17.49]], ['豆腐','172476',[76,8.08,4.78,1.87]],
   ['橄榄油','171413',[884,0,100,0]], ['食用油','171410',[884,0,100,0]]
 ];
-const USDA = 'usda-fdc-sr-legacy', DISH = 'illustrative-mixed-dish';
+const USDA = 'usda-fdc-sr-legacy', DISH = 'illustrative-mixed-dish', OFFICIAL = 'official-published', CNF = 'cn-food-composition';
 
 test('standalone UTF-8 VM export works without DOM and also with window/CommonJS', () => {
   assert.ok(source.includes('米饭'));
@@ -47,17 +47,21 @@ test('the 12 anchor foods carry exact USDA values, fdcIds and preparation bases'
   assert.equal(foods.find('熟鸡胸肉').basis, 'cooked');
 });
 
-test('145-160 entries (USDA ingredients + illustrative dishes) have unique aliases and sensible values', () => {
-  assert.ok(foods.entries.length >= 145 && foods.entries.length <= 160, 'entries: ' + foods.entries.length);
+test('1500-1600 entries (USDA ingredients + illustrative dishes + official chain rows + CN composition) have unique aliases and sensible values', () => {
+  assert.ok(foods.entries.length >= 1500 && foods.entries.length <= 1600, 'entries: ' + foods.entries.length);
   const dishes = foods.entries.filter(entry => entry.category === 'mixed_dish');
-  assert.equal(dishes.length, 20);
-  assert.ok(foods.entries.length - dishes.length >= 125, 'at least 125 USDA ingredient rows');
+  const official = foods.entries.filter(entry => entry.category === 'chain_official');
+  const cn = foods.entries.filter(entry => entry.sourceStatus === CNF);
+  assert.equal(dishes.length, 70);
+  assert.ok(official.length >= 6, 'official chain rows: ' + official.length);
+  assert.ok(cn.length >= 1300, 'CN food composition rows: ' + cn.length);
+  assert.ok(foods.entries.length - dishes.length - official.length - cn.length >= 125, 'at least 125 USDA ingredient rows');
   const aliases = new Set();
   for (const entry of foods.entries) {
     assert.ok(entry.name && entry.category && entry.note);
     assert.ok(['raw','cooked','as_served'].includes(entry.basis));
     assert.ok(entry.portionGrams > 0 && entry.portionGrams <= 1000);
-    assert.equal(entry.sourceStatus, entry.category === 'mixed_dish' ? DISH : USDA);
+    assert.equal(entry.sourceStatus, entry.category === 'mixed_dish' ? DISH : entry.category === 'chain_official' ? OFFICIAL : entry.foodCode ? CNF : USDA);
     assert.ok(Object.isFrozen(entry.per100));
     for (const key of keys) {
       const value = entry.per100[key];
@@ -83,6 +87,26 @@ test('145-160 entries (USDA ingredients + illustrative dishes) have unique alias
       const [low, high] = entry.calorieRangePer100;
       assert.ok(low > 0 && low <= entry.per100.calories && high >= entry.per100.calories && high <= 900);
       assert.equal(entry.fdcId, undefined, entry.name + ': dishes never claim a USDA fdcId');
+    } else if (entry.category === 'chain_official') {
+      // 官方按份行：每份数值来自来源页，份重只是标注过的参考折算值；绝不冒充 USDA。
+      assert.equal(entry.includesOil, true);
+      assert.equal(entry.basis, 'as_served');
+      assert.equal(entry.fdcId, undefined, entry.name + ': official rows never claim a USDA fdcId');
+      assert.ok(entry.energyKj > 0 && entry.sourceDate === '2025-04');
+      assert.match(entry.sourceUrl, /^https:\/\/www\.mcdonalds\.com\.cn\/product\//);
+      assert.match(entry.note, /官方营养成分按每份标示/);
+      assert.match(entry.note, /来源：https:\/\//);
+      assert.match(entry.note, /每份克重按常见成品规格约 \d+ g 估算/);
+    } else if (entry.sourceStatus === CNF) {
+      // 中国食物成分表社区转录行：每100g可食部、保留原书编号，不是 USDA 也不是官方实时数据。
+      assert.equal(entry.fdcId, undefined, entry.name + ': CN rows never claim a USDA fdcId');
+      assert.equal(entry.includesOil, false);
+      assert.equal(entry.basis, 'as_served');
+      assert.match(entry.foodCode, /^\d{6}x?$/);
+      assert.match(entry.note, /中国食物成分表/);
+      assert.ok(entry.note.includes('foodCode ' + entry.foodCode));
+      assert.match(entry.note, /每100g可食部/);
+      assert.ok(entry.portionGrams > 0 && entry.portionGrams <= 1000);
     } else {
       assert.equal(entry.includesOil, false);
       assert.equal(entry.calorieRangePer100, undefined);
@@ -213,9 +237,15 @@ test('draft calibration resolves parenthetical preparation wording conservativel
   assert.equal(beef.items[0].name, '牛肉片（熟）');
   assert.equal(beef.totals.calories, 888);
   assert.equal(beef.items[0].protein, 77);
+  // 加入《中国食物成分表》后「酸菜」已被真实条目覆盖：不再保留未知值，按 10 kcal/100g 校准。
   const pickled = foods.calibrateDraft({items:[{name:'酸菜（雪菜/酸菜）',grams:50,calories:31}]});
-  assert.equal(pickled.model.matchedItems, 0);
-  assert.equal(pickled.totals.calories, 31);
+  assert.equal(pickled.model.matchedItems, 1);
+  assert.equal(pickled.items[0].name, '酸白菜［酸菜］');
+  assert.equal(pickled.totals.calories, 5);
+  // 库中确实没有的菜仍保持原样，绝不硬替。
+  const absent = foods.calibrateDraft({items:[{name:'佛跳墙',grams:200,calories:400}]});
+  assert.equal(absent.model.matchedItems, 0);
+  assert.equal(absent.totals.calories, 400);
 });
 
 test('calibrating an oil-including dish clears old managed oil markers; ingredient rows keep prior included oil in the totals', () => {
@@ -254,6 +284,53 @@ test('invalid or zero draft grams stay unchanged; incomplete nutrition totals re
   for (const value of [null,[],{}, {items:null}, {items:'bad'}]) assert.throws(() => foods.calibrateDraft(value), /items/);
 });
 
+test('official per-serving rows: kJ÷4.184 kcal, per-serving roundtrip exact, per100 derived, searchable', () => {
+  const rows = foods.entries.filter(entry => entry.category === 'chain_official');
+  assert.ok(rows.length >= 6);
+  for (const entry of rows) {
+    const expectedKcal = Math.round((entry.energyKj / 4.184) * 100) / 100;
+    const serving = foods.estimate(entry.name, entry.portionGrams);
+    // 按官方份重取回时，等于官方每份营养（允许 per100 两位小数带来的 ±0.02 舍入）。
+    assert.ok(Math.abs(serving.calories - expectedKcal) <= 0.5, entry.name + ' kcal ' + serving.calories + ' vs ' + expectedKcal);
+    assert.ok(Math.abs(serving.protein - Number(entry.note.match(/蛋白 ([\d.]+) g/)[1])) <= 0.6, entry.name + ' protein');
+    assert.ok(Math.abs(serving.fat - Number(entry.note.match(/脂肪 ([\d.]+) g/)[1])) <= 0.6, entry.name + ' fat');
+    assert.ok(Math.abs(serving.carbs - Number(entry.note.match(/碳水 ([\d.]+) g/)[1])) <= 0.6, entry.name + ' carbs');
+    // per100 由每份 ÷ 份重 折算，不脱离官方比例。
+    const derivedKcal = expectedKcal / entry.portionGrams * 100;
+    assert.ok(Math.abs(entry.per100.calories - derivedKcal) <= 0.05, entry.name + ' per100 kcal');
+  }
+  assert.ok(foods.find('巨无霸'));
+  assert.ok(foods.find('麦辣鸡腿汉堡'));
+  assert.ok(foods.find('麦乐鸡'));
+  assert.ok(foods.search('鸡腿堡').length >= 2);
+  // 未收录的连锁名不得被别的条目硬替（麦旋风已被奥利奥麦旋风真实收录，换一个未收录名验证）。
+  assert.equal(foods.find('香芋派'), null);
+  assert.equal(foods.find('麦旋风').name, '奥利奥麦旋风');
+});
+
+test('CN food composition rows: per-100g values kept, original foodCode, no shadowing of existing entries', () => {
+  const rows = foods.entries.filter(entry => entry.sourceStatus === CNF);
+  assert.ok(rows.length >= 1300);
+  // 常见中国口径主食：熟米饭 116 kcal/100g（USDA 旧条目单独保留，不被覆盖）。
+  const rice = foods.estimate('米饭（蒸，代表值）', 100);
+  assert.equal(rice.calories, 116);
+  assert.equal(rice.model.sourceStatus, CNF);
+  assert.equal(rice.model.foodCode, '012401x');
+  assert.equal(rice.model.includesOil, false);
+  assert.equal(foods.find('米饭').sourceStatus, USDA);
+  // 每个源条目只保留一个精确名称，不抢占已有库条目。
+  const aliases = new Set();
+  for (const entry of rows) {
+    assert.equal(entry.aliases.length, 1);
+    assert.equal(entry.aliases[0], entry.name);
+    const key = foods.normalize(entry.name);
+    assert.ok(!aliases.has(key), 'duplicate CN name ' + entry.name);
+    aliases.add(key);
+  }
+  // 找不到的中国食物仍返回 null，不靠近似名硬替。
+  assert.equal(foods.find('佛跳墙'), null);
+});
+
 test('source declaration: USDA SR Legacy ingredients, illustrative dishes, ostsc.cn as lookup only', () => {
   assert.match(source, /USDA FoodData Central SR Legacy release/);
   assert.match(source, /public domain/);
@@ -261,7 +338,7 @@ test('source declaration: USDA SR Legacy ingredients, illustrative dishes, ostsc
   assert.match(source, /Cited as a lookup service only; no data\s+\*?\s*was bulk copied or scraped from it/);
   assert.match(source, /No Boohee data has been scraped or licensed/);
   assert.doesNotMatch(source, /independently authored rough educational reference/);
-  assert.equal(foods.sourceStatus, 'usda-fdc-sr-legacy-with-illustrative-dishes');
+  assert.equal(foods.sourceStatus, 'usda-fdc-sr-legacy-with-illustrative-dishes-official-and-cn-food-composition');
   assert.equal(foods.dataRelease, 'USDA FoodData Central SR Legacy (2018-04)');
   assert.deepEqual(plain(foods.referenceUrls), ['https://fdc.nal.usda.gov/', 'https://ostsc.cn/']);
   for (const entry of foods.entries) {

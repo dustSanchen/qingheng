@@ -62,7 +62,7 @@ const chatNativeBody=(body,image)=>({
   webSearch:body?.webSearch===true,
   ...(image?{image}:{})
 });
-  const healthOnly=data=>({...(typeof data?.onboardingDone==='boolean'?{onboardingDone:data.onboardingDone}:{}),profile:data?.profile && typeof data.profile==='object'?copy(data.profile):{},measurements:Array.isArray(data?.measurements)?copy(data.measurements):[],meals:Array.isArray(data?.meals)?copy(data.meals):[],habits:Array.isArray(data?.habits)?copy(data.habits):[],chats:Array.isArray(data?.chats)?copy(data.chats):[],...(Array.isArray(data?.estimateDrafts)?{estimateDrafts:copy(data.estimateDrafts)}:{}),...(Array.isArray(data?.activities)?{activities:copy(data.activities)}:{}),...(Array.isArray(data?.healthConnectRecords)?{healthConnectRecords:copy(data.healthConnectRecords)}:{}),...(data?.healthConnect && typeof data.healthConnect==='object'?{healthConnect:copy(data.healthConnect)}:{}) ,...(data?.temporaryTargets && typeof data.temporaryTargets==='object'?{temporaryTargets:copy(data.temporaryTargets)}:{})});
+  const healthOnly=data=>({...(typeof data?.onboardingDone==='boolean'?{onboardingDone:data.onboardingDone}:{}),profile:data?.profile && typeof data.profile==='object'?copy(data.profile):{},measurements:Array.isArray(data?.measurements)?copy(data.measurements):[],meals:Array.isArray(data?.meals)?copy(data.meals):[],habits:Array.isArray(data?.habits)?copy(data.habits):[],chats:Array.isArray(data?.chats)?copy(data.chats):[],...(Array.isArray(data?.estimateDrafts)?{estimateDrafts:copy(data.estimateDrafts)}:{}),...(Array.isArray(data?.activities)?{activities:copy(data.activities)}:{}),...(Array.isArray(data?.healthConnectRecords)?{healthConnectRecords:copy(data.healthConnectRecords)}:{}),...(data?.healthConnect && typeof data.healthConnect==='object'?{healthConnect:copy(data.healthConnect)}:{}) ,...(data?.temporaryTargets && typeof data.temporaryTargets==='object'?{temporaryTargets:copy(data.temporaryTargets)}:{}),...(data?.prefs && typeof data.prefs==='object' && !Array.isArray(data.prefs)?{prefs:copy(data.prefs)}:{}),...(data?.foodAnchors && typeof data.foodAnchors==='object'?{foodAnchors:copy(data.foodAnchors)}:{})});
   function mergePush(data) {
     const enabled=data?.enabled===true;
     pushSettings={enabled,morningTime:HHMM.test(data?.morningTime||'')?data.morningTime:pushSettings.morningTime,eveningTime:HHMM.test(data?.eveningTime||'')?data.eveningTime:pushSettings.eveningTime,analysisEnabled:enabled && data?.analysisEnabled===true,canScheduleExact:data?.canScheduleExact===true,notificationsGranted:data?.notificationsGranted===true};
@@ -117,6 +117,30 @@ const chatNativeBody=(body,image)=>({
     }
     if(path==='/api/notification-test') throw new Error('测试通知需要已安装的 APK。');
     if(path==='/api/key-info') return {configured:false};
+    if(path==='/api/prefs') {
+      // 与原生 /api/prefs 同语义：GET 返回全量；POST 按 key 浅合并，null 删除。
+      if(method!=='POST') return copy(state.prefs && typeof state.prefs==='object' && !Array.isArray(state.prefs)?state.prefs:{});
+      const prefs=copy(state.prefs && typeof state.prefs==='object' && !Array.isArray(state.prefs)?state.prefs:{});
+      const patch=body&&typeof body.prefs==='object'&&body.prefs!==null?body.prefs:{};
+      for(const [key,value] of Object.entries(patch)) {
+        if(value===null||value===undefined) delete prefs[key];
+        else prefs[key]=copy(value);
+      }
+      state.prefs=prefs;save();return copy(prefs);
+    }
+    if(path==='/api/anchors') {
+      // 与原生一致：只存一条摘要字符串（≤4000 字），供建议/推送复用。
+      if(method==='POST') {
+        const summary=typeof body?.summary==='string'?body.summary.trim():'';
+        if(!summary) throw new Error('锚点内容不能为空。');
+        if(summary.length>4000) throw new Error('锚点文本过长（上限 4000 字符）。');
+        state.foodAnchors={summary,updatedAt:Date.now()};save();
+        return {saved:true,length:summary.length};
+      }
+      const saved=state.foodAnchors&&typeof state.foodAnchors==='object'?state.foodAnchors:null;
+      const summary=saved&&typeof saved.summary==='string'?saved.summary:'';
+      return {summary,present:!!summary,updatedAt:saved&&Number.isFinite(saved.updatedAt)?saved.updatedAt:0};
+    }
     if(path==='/api/health-connect/status') return {supported:false,available:false,permissionsGranted:false,databaseRecords:0};
     if(path==='/api/health-connect/sync') throw new Error('Health Connect 同步需要已安装的 APK。');
     if(path==='/api/state')return {...copy(state),settings:copy(settings)};
@@ -145,6 +169,9 @@ const chatNativeBody=(body,image)=>({
     }
     if(path==='/api/import' && method!=='GET') {
       const input=healthOnly(body); state.profile={...state.profile,...input.profile};
+      if(input.prefs) state.prefs={...(state.prefs&&typeof state.prefs==='object'&&!Array.isArray(state.prefs)?state.prefs:{}),...copy(input.prefs)};
+      if(input.foodAnchors) state.foodAnchors=copy(input.foodAnchors);
+      if(input.temporaryTargets) state.temporaryTargets=copy(input.temporaryTargets);
       for(const key of ['measurements','habits','meals'])for(const row of input[key]) {
         const identity=key==='meals'?(row.id || row.estimateId || JSON.stringify(row)):row.date;
         const index=state[key].findIndex(old=>(key==='meals'?(old.id || old.estimateId || JSON.stringify(old)):old.date)===identity);

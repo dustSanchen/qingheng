@@ -121,6 +121,14 @@ const logsAfterGated=(await request(native,'/api/chatlog')).data;assert.equal(lo
 result=await request(native,'/api/chat',{question:'蛋白质够吗？',allowExternal:true,date:'2026-12-15',preferences:['偏好一','偏好二不能丢']});assert(result.ok);assert(native.calls.some(x=>x.path==='/api/chat'&&x.body.question==='蛋白质够吗？'&&x.body.allowExternal===true&&Array.isArray(x.body.history)&&Array.isArray(x.body.preferences)&&x.body.preferences[0]==='偏好一'&&x.body.preferences[1]==='偏好二不能丢'),'chat forwards long-term preferences to the native layer');
 const persisted=(await request(native,'/api/chatlog')).data;assert.equal(persisted.length,1,'chat reply is persisted locally');assert.equal(persisted[0].question,'蛋白质够吗？');assert.equal(persisted[0].date,'2026-12-15','chat log is dated by the viewed request day, not always today');const chatId=persisted[0].id;result=await request(native,`/api/chatlog/${encodeURIComponent(chatId)}`,undefined,'DELETE');assert(result.ok,'targeted chat delete succeeds');assert.equal((await request(native,'/api/chatlog')).data.length,0);
 result=await request(demoPush,'/api/chat',{question:'x',allowExternal:true});assert(!result.ok);
+// Desktop/demo parity (P0–P1): prefs + anchors round-trip and survive a fresh context (same localStorage).
+result=await request(demoPush,'/api/prefs');assert(result.ok&&typeof result.data==='object');
+result=await request(demoPush,'/api/prefs',{prefs:{foodAnchorMarks:[{name:'米饭',grams:150,calories:174}]}});assert(result.ok&&Array.isArray(result.data.foodAnchorMarks)&&result.data.foodAnchorMarks[0].name==='米饭');
+result=await request(demoPush,'/api/anchors',{summary:'锚点摘要'});assert(result.ok&&result.data.saved===true);
+result=await request(demoPush,'/api/anchors');assert(result.ok&&result.data.summary==='锚点摘要');
+const demoAgain=environment({});result=await request(demoAgain,'/api/prefs');assert(result.ok&&Array.isArray(result.data.foodAnchorMarks)&&result.data.foodAnchorMarks[0].name==='米饭','demo prefs persist across contexts');
+result=await request(demoAgain,'/api/anchors');assert(result.ok&&result.data.summary==='锚点摘要','demo anchors persist across contexts');
+result=await request(demoPush,'/api/food-search',{query:'x',allowExternal:true});assert(!result.ok,'the browser demo never reaches Open Food Facts');
 // Chat with a photo: refused without an enabled vision model, forwarded with one, and a photo alone is enough.
 await request(native,'/api/settings',{provider:'deepseek',visionEnabled:false});
 result=await request(native,'/api/chat',{question:'这餐怎么样？',image:'data:image/jpeg;base64,YQ==',allowExternal:true});assert(!result.ok,'chat photo refused while vision is disabled');
@@ -1337,6 +1345,8 @@ check('index.html enforces local script-src CSP without unsafe-inline/eval', csp
 
 const desktopApp = fs.readFileSync('tools/desktop-app.mjs', 'utf8');
 check('desktop-app serves external flag script compatible with strict CSP', desktopApp.includes("const DESKTOP_FLAG_PATH = '/__qingheng_desktop.js'") && desktopApp.includes('<script src="${DESKTOP_FLAG_PATH}"></script>') && !desktopApp.includes('<script>window.__QINGHENG_DESKTOP__=true;</script>'));
+const desktopSmoke = fs.readFileSync('tools/desktop-smoke.mjs', 'utf8');
+check('desktop-smoke drives the desktop build through CDP and asserts the P0-P1 flows', desktopSmoke.includes("tools', 'desktop-app.mjs") && desktopSmoke.includes('--headless=new') && desktopSmoke.includes('--remote-debugging-port=') && desktopSmoke.includes('WebSocket') && desktopSmoke.includes('food-lookup-open') && desktopSmoke.includes('preview-origin') && desktopSmoke.includes('remember-item') && desktopSmoke.includes('qingheng.food-anchor-marks.v1') && desktopSmoke.includes('Page.captureScreenshot'));
 
 const manifest = fs.readFileSync('app/src/main/AndroidManifest.xml', 'utf8');
 const mainJava = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8');

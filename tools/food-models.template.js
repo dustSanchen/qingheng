@@ -20,6 +20,18 @@
  * so those rows are illustrative estimates authored for this app, carry a modelled
  * amount of cooking oil, and are marked sourceStatus 'illustrative-mixed-dish'.
  *
+ * Chain / packaged rows marked sourceStatus 'official-published' transcribe a brand's
+ * published per-serving nutrition panel (energy kJ ÷ 4.184 → kcal, protein/fat/carbs in g)
+ * together with the source URL and the date the page was read. The serving weight in grams
+ * is an explicit, labelled reference (printed on the row) used only to convert to per-100g
+ * and to show grams; the per-serving numbers themselves are the published values.
+ *
+ * Rows marked sourceStatus 'cn-food-composition' come from the community transcription of
+ * 《中国食物成分表标准版（第6版）》 (https://github.com/Sanotsu/china-food-composition-data,
+ * per-100g edible portion, foodCode kept for cross-checking against the printed book). It is
+ * an unofficial transcription and may contain transcription errors; the copyright of the
+ * original table stays with its authors, and these rows are included for personal reference.
+ *
  * Units: kcal and grams per 100 g edible portion. 'basis' records raw / cooked /
  * as-served so raw and cooked weights are never mixed. portionGrams is a suggestion,
  * not a measurement. APIs do not perform network, storage or AI requests.
@@ -36,7 +48,9 @@
   const MAX_GRAMS = 20000;
   const USDA_STATUS = 'usda-fdc-sr-legacy';
   const DISH_STATUS = 'illustrative-mixed-dish';
-  const SOURCE_STATUS = 'usda-fdc-sr-legacy-with-illustrative-dishes';
+  const OFFICIAL_STATUS = 'official-published';
+  const CN_STATUS = 'cn-food-composition';
+  const SOURCE_STATUS = 'usda-fdc-sr-legacy-with-illustrative-dishes-official-and-cn-food-composition';
   const DATA_RELEASE = 'USDA FoodData Central SR Legacy (2018-04)';
   const REFERENCE_URLS = ['https://fdc.nal.usda.gov/', 'https://ostsc.cn/'];
   const entries = [];
@@ -52,12 +66,44 @@
     Object.assign(entries[entries.length - 1], {sourceStatus: DISH_STATUS, includesOil: true,
       calorieRangePer100: range, illustrativeRecipe: recipe});
   }
+  /**
+   * 官方公布「每份」营养的产品行：energyKj（千焦）÷ 4.184 得 kcal，三大营养素按每份克数原样抄录；
+   * servingGrams 是标注过的参考份重（仅用于折算每100g与显示克重），每份营养以官方原文为准。
+   */
+  function official(name, aliases, energyKj, serving, servingGrams, sourceUrl, sourceDate) {
+    const kcal = Math.round((energyKj / 4.184) * 100) / 100;
+    const f = 100 / servingGrams;
+    const r2 = v => Math.round(v * f * 100) / 100;
+    add(name, aliases, 'chain_official', 'as_served',
+      [r2(kcal), r2(serving.protein), r2(serving.fat), r2(serving.carbs)], servingGrams,
+      '官方营养成分按每份标示：能量 ' + energyKj + ' kJ（÷4.184≈' + Math.round(kcal) + ' kcal）/蛋白 '
+      + serving.protein + ' g/脂肪 ' + serving.fat + ' g/碳水 ' + serving.carbs + ' g。'
+      + '来源：' + sourceUrl + '（页面标注更新 ' + sourceDate + '）。'
+      + '每份克重按常见成品规格约 ' + servingGrams + ' g 估算，仅用于折算每100g与显示克重；每份营养以官方原文为准，实际门店出品可有差异。');
+    Object.assign(entries[entries.length - 1], {sourceStatus: OFFICIAL_STATUS, includesOil: true,
+      energyKj, sourceUrl, sourceDate});
+  }
+  /**
+   * 《中国食物成分表标准版（第6版）》条目（社区转录，非官方发布）：每 100g 可食部，不另加油。
+   * foodCode 保留原书编号，便于对照纸质书核验；数值未做二次修饰。
+   */
+  function cnFood(code, name, category, values) {
+    add(name, [], category, 'as_served', values, 100,
+      '数据：《中国食物成分表》标准版第6版（foodCode ' + code + '，社区转录，非官方发布）；每100g可食部均值，不另加油，品种产地会使数值波动。');
+    Object.assign(entries[entries.length - 1], {sourceStatus: CN_STATUS, includesOil: false, foodCode: code});
+  }
 
   // ---- Ingredient rows: USDA FoodData Central, SR Legacy (2018-04) ----
 /*@@INGREDIENTS@@*/
 
   // ---- Mixed dishes: illustrative app-authored estimates, NOT USDA data ----
 /*@@DISHES@@*/
+
+  // ---- Official published chain panels: per-serving energy kJ + macros, with source URL & date ----
+/*@@OFFICIAL@@*/
+
+  // ---- Chinese food composition table (6th ed.) community transcription: per 100g edible portion ----
+/*@@CNFOOD@@*/
 
   function normalize(name) {
     return typeof name === 'string' ? name.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, '') : '';
@@ -95,6 +141,9 @@
       ...(entry.calorieRangePer100 ? {calorieRangePer100: [...entry.calorieRangePer100]} : {}),
       ...(entry.fdcId ? {fdcId: entry.fdcId} : {}),
       portionGrams: entry.portionGrams, note: entry.note, sourceStatus: entry.sourceStatus,
+      ...(entry.energyKj ? {energyKj: entry.energyKj} : {}),
+      ...(entry.sourceUrl ? {sourceUrl: entry.sourceUrl, sourceDate: entry.sourceDate} : {}),
+      ...(entry.foodCode ? {foodCode: entry.foodCode} : {}),
       referenceUrls: [...REFERENCE_URLS], confidence: 'low'};
   }
   function estimate(name, grams) {
@@ -161,7 +210,7 @@
       throw new TypeError('草稿必须为包含items数组的对象。');
     }
     const out = clone(draft);
-    let matched = 0, unknown = 0, invalid = 0, hasDish = false, hasIngredient = false, hasOil = false;
+    let matched = 0, unknown = 0, invalid = 0, hasDish = false, hasIngredient = false, hasOil = false, hasOfficial = false, hasCn = false;
     out.items = out.items.map(item => {
       if (!item || typeof item !== 'object' || Array.isArray(item)) { unknown++; return item; }
       const entry = calibrationEntry(item.name, item.method);
@@ -170,6 +219,8 @@
       if (!validGrams(grams)) { invalid++; return item; }
       matched++;
       hasDish = hasDish || entry.includesOil;
+      hasOfficial = hasOfficial || entry.sourceStatus === OFFICIAL_STATUS;
+      hasCn = hasCn || entry.sourceStatus === CN_STATUS;
       hasIngredient = hasIngredient || !entry.includesOil;
       hasOil = hasOil || entry.category === 'oil';
       const next = {...item, ...estimate(entry.name, grams)};
@@ -193,6 +244,8 @@
     notes.push('份量/克重为AI估计，不是称重或实测；校准仅替换已匹配食物的营养参考，仍需人工确认。');
     notes.push('食材取自USDA FoodData Central参考值，菜品为示例估算，均非检测结果；配方、品牌、含水量及烹调油存在不确定性。');
     if (hasDish) notes.push('混合菜示例基准已包含烹调油；本次没有自动追加油，勿对同一份菜重复计油。');
+    if (hasOfficial) notes.push('连锁官方条目按公开官方每份营养标示抄录（来源与日期见该条说明）；份重为常见规格估算，仅用于折算每100g与显示克重。');
+    if (hasCn) notes.push('部分条目取自《中国食物成分表》标准版第6版（社区转录，非官方发布）；每100g可食部均值，不另加油，品种产地有差异。');
     if (hasIngredient) notes.push('单独食材基准未包含额外烹调油/酱料；仅对食材菜肴补记确实使用的油，混合菜已含示例用油。');
     if (hasDish && hasOil) notes.push('同时列有混合菜与独立油条目：保留明确列出的油，须人工确认是否是额外油或重复计入，未擅自删项。');
     if (unknown) notes.push('未匹配食物保留原项及原营养值，不猜测替换；请核对未知项。');

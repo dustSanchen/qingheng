@@ -131,13 +131,35 @@
     const notes = Array.isArray(data.notes)
       ? data.notes.filter(note => typeof note === 'string' && note.length > 0 && note.length <= ESTIMATE_LIMITS.note).slice(0, ESTIMATE_LIMITS.notes)
       : [];
+    const originText = previewOriginText({origin: data.origin, images: data.images, localFoodModel: data.localFoodModel === true, source: data.source}, data.items);
     const view = {id:data.draftId,date:form.elements.date.value,mealType:form.elements.mealType.value,source:data.source,
       localFoodModel:data.localFoodModel === true,
+      origin:typeof data.origin === 'string' ? data.origin.slice(0, 24) : '',
+      images:Math.max(0, Math.round(Number(data.images) || 0)),
+      originText:originText,
       confidence:data.confidence,notes:notes,items:data.items,name:'',
       oilGrams:number(data.oilGrams) ?? 0,uncertaintyPercent:number(data.uncertaintyPercent) ?? 15,
       ...photoMeta(form.photo), mealTime:suggested.mealTime, mealTimeSource:suggested.mealTimeSource};
     renderPreview(view, false);
     saveToDraftBox();
+  }
+  /** 预览来源摘要（P1-6）：只回答「这份结果从哪来」，不出现模型/置信度等内部术语。 */
+  function previewOriginText(view, items) {
+    if (!view || view.editingId) return '';
+    if (view.origin === 'openfoodfacts') return '包装食品 · Open Food Facts 每 100g';
+    const images = Math.max(0, Math.round(Number(view.images) || 0));
+    const hasLabel = (Array.isArray(items) ? items : []).some(item => item && item.fromLabel === true);
+    if (images > 0) return `${images} 张照片${hasLabel ? ' · 营养成分表换算' : ''}`;
+    if (view.localFoodModel === true) return '文字 · 本机食物库';
+    if (view.source === 'local') return '文字 · 本机数据';
+    if (view.source === 'api') return '文字估算';
+    return '';
+  }
+  /** 记住菜品冲突提示（P1-5）：与确认值偏差大时只提示不改数。 */
+  function memoryLine(item) {
+    const hit = typeof rememberedAnchorMismatch === 'function' ? rememberedAnchorMismatch(item) : null;
+    if (!hit) return '';
+    return `<p class="fine-print estimate-item-memory">与你记住的「${esc(hit.name)}」不同（记住值约 ${hit.kcalPer100} kcal/100g），可对照修改</p>`;
   }
   /** 从「约120-160g」这类取证文本里解析克重区间；解析不出就返回 null，预览不显示区间行。 */
   function parsePortionRange(text) {
@@ -169,7 +191,11 @@
     if (restored && Object.prototype.hasOwnProperty.call(OIL_LEVELS, view.oilLevel)) estimateOilLevel = view.oilLevel;
     const shownOilLevel = Object.prototype.hasOwnProperty.call(OIL_LEVELS, view.oilLevel) ? view.oilLevel : estimateOilLevel;
     draft={id:view.id,editingId:view.editingId || '',date:view.date,mealType:view.mealType,source:view.source,mealTime,mealTimeSource:source,...photoMeta(view),
-      confidence:view.confidence, localFoodModel:view.localFoodModel===true, notes:Array.isArray(view.notes)?view.notes:[], oilLevel:shownOilLevel};
+      confidence:view.confidence, localFoodModel:view.localFoodModel===true,
+      origin:typeof view.origin === 'string' ? view.origin : '',
+      originText:typeof view.originText === 'string' ? view.originText : '',
+      images:Math.max(0, Math.round(Number(view.images) || 0)),
+      notes:Array.isArray(view.notes)?view.notes:[], oilLevel:shownOilLevel};
     $('#estimate-date').value=draft.date; $('#estimate-meal-type').value=draft.mealType;
     $('#estimate-meal-time').value=mealTime;
     const fields=[['grams','克重 g'],['calories','热量 kcal'],['protein','蛋白 g'],['fat','脂肪 g'],['carbs','碳水 g']];
@@ -199,6 +225,7 @@
         + `<div class="estimate-item-editor" id="estimate-item-edit-${index}" hidden>`
         + `<div class="estimate-item-head"><label class="estimate-item-name-field"><input data-item-field="name" value="${esc(item.name)}" maxlength="120" placeholder="菜名" aria-label="菜名" required></label><div class="estimate-item-actions"><button type="button" class="recalc-item" title="按克重和每 100g 数据重算" aria-label="按克重重算${esc(item.name)}"><span class="inline-icon" aria-hidden="true">${uiIcon('refresh')}</span></button><button type="button" class="remove-item" title="移除这项" aria-label="移除${esc(item.name)}">×</button></div></div>`
         + `${modelNote(item)}`
+        + `${memoryLine(item)}`
         + `${portionLine(item)}`
         + `<div class="estimate-item-method-row"><label class="estimate-item-method"><span>做法</span><select data-item-method aria-label="第 ${index+1} 项做法">${estimateMethodOptions(method)}</select></label><p class="fine-print estimate-item-oil"${oilLine?'':' hidden'}>${oilLine}</p></div>`
         + `<div class="form-grid">${fields.map(([key,label]) => `<label>${label}<input data-item-field="${key}" type="number" value="${Number(item[key])}" ${key === 'grams' ? '' : `data-base-value="${Number(item[key])}"`} min="0" max="20000" step="0.01" required></label>`).join('')}</div>`
@@ -208,6 +235,8 @@
     const uncertainty=number(view.uncertaintyPercent) ?? 15;
     draft.uncertaintyPercent=uncertainty; draft.oilGrams=number(view.oilGrams) ?? 0;
     $('#estimate-name').value=view.name || view.items.map(item=>item.name).join('、').slice(0,120);
+    const originNode=$('#preview-origin');
+    if(originNode){const originText=typeof view.originText === 'string' ? view.originText : '';originNode.textContent=originText;originNode.hidden=!originText;}
     $('#estimate-preview').classList.add('draft-surface','draft-surface--meal'); $('#estimate-preview').hidden=false; setEstimateReviewing(true);
     feedback($('#preview-feedback'), '');
     renderOilLevel();
@@ -420,7 +449,8 @@
     syncDraftMetaFromForm();
     const snap=previewSnapshot();
     return {id:draft.id,date:draft.date,mealType:draft.mealType,source:draft.source,confidence:draft.confidence,
-      localFoodModel:draft.localFoodModel===true, notes:Array.isArray(draft.notes)?draft.notes:[], items:snap.items,
+      localFoodModel:draft.localFoodModel===true, origin:draft.origin||'', originText:draft.originText||'', images:number(draft.images)||0,
+      notes:Array.isArray(draft.notes)?draft.notes:[], items:snap.items,
       name:draft.name||'',mealTime:draft.mealTime,mealTimeSource:draft.mealTimeSource,oilGrams:snap.oilGrams,
       uncertaintyPercent:number(draft.uncertaintyPercent),oilLevel:draft.oilLevel||estimateOilLevel,snapshotVersion:2,...photoMeta(draft)};
   }
@@ -861,6 +891,7 @@
     installDietEstimateForm();
     bindMealRowActions();
     installDietCalibrate();
+    installFoodLookup();
     installQuickRecordControls();
     installMealWindow();
     installPhotoEntry();

@@ -5,12 +5,13 @@
  *   1. every tests/*.test.mjs
  *   2. the build (build.ps1, which owns the version number)
  *   3. byte-level APK checks (tests/verify-web-apk.mjs)
+ *   4. desktop smoke (tools/desktop-smoke.mjs: headless Chrome/Edge + CDP; skip with -SkipDesktopSmoke)
  *   4. prints the APK path, SHA-256 and the version that was built
  *
  * Usage: powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\verify-all.ps1
  *        [-SkipBuild] [-Version 1.0.17 -VersionCode 18]
 #>
-param([switch]$SkipBuild, [string]$Version = '', [int]$VersionCode = 0)
+param([switch]$SkipBuild, [switch]$SkipDesktopSmoke, [string]$Version = '', [int]$VersionCode = 0)
 
 # Native tools can write to stderr while still succeeding, and a failing suite writes a stack trace
 # there. Exit codes are the source of truth here, so stderr must not abort the run.
@@ -55,6 +56,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'verify-web-apk failed' }
     Write-Host 'ok    verify-web-apk'
     # 图标规格（icon-style）已并入 tests/suite-infra.test.mjs，上面的 tests 段已经跑过，这里不再单独执行。
+
+    if (-not $SkipDesktopSmoke) {
+        Write-Host '== desktop smoke' -ForegroundColor Cyan
+        & $node (Join-Path $root 'tools\desktop-smoke.mjs')
+        if ($LASTEXITCODE -ne 0) { throw 'desktop smoke failed' }
+        Write-Host 'ok    desktop-smoke'
+    }
 
     $apk = Get-ChildItem dist -Filter *.apk | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if (-not $apk) { throw 'no APK in dist/' }

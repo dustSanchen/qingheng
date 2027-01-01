@@ -154,6 +154,32 @@
     const oilGrams = mealOilTotal(rows, legacyOilGrams);
     return {items: rows, totals, oilGrams, oilIncluded: oilGrams > 0};
   }
+  /**
+   * 包装食品（Open Food Facts）按每 100g 数据 × 实际克重直接生成预览草稿：不走模型、不叠加用油。
+   * 每 100g 字段缺失或非有限数时按 0 入账，克重非法或名称缺失返回 null，由调用方提示。
+   */
+  function packagedDraft(result, grams) {
+    const name = String(result && result.name || '').trim().slice(0, 120);
+    const per100 = result && result.per100 && typeof result.per100 === 'object' ? result.per100 : null;
+    const g = number(grams);
+    if (!name || !per100 || g === null || !(g > 0) || g > 20000) return null;
+    const value = v => {const n = number(v); return n !== null && n >= 0 ? n : 0;};
+    const factor = g / 100;
+    const round1 = v => Math.round(v * 10) / 10;
+    const item = {name, grams: g, method: '',
+      calories: Math.round(value(per100.calories) * factor),
+      protein: round1(value(per100.protein) * factor),
+      fat: round1(value(per100.fat) * factor),
+      carbs: round1(value(per100.carbs) * factor),
+      oilGrams: 0, oilIncluded: true, packaged: true};
+    return {
+      draftId: 'packaged-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+      source: 'local', localFoodModel: false, origin: 'openfoodfacts',
+      confidence: 'medium', uncertaintyPercent: 8,
+      items: [item],
+      notes: ['包装食品营养按 Open Food Facts 每 100g 数据乘以实际克重换算；不同批次配方可能有差异，请核对包装标签。']
+    };
+  }
   /** 按份量比例复制一餐：从缩放后的明细重算合计，油量随之缩放，不继承原记录的 id/收藏/照片溯源。 */
   function buildPortionedMeal(source, factor, overrides = {}) {
     if (!source || !(Number(factor) >= 0.1) || !(Number(factor) <= 10)) return null;

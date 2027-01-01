@@ -313,7 +313,7 @@ check('the prompt keeps hidden high-fat add-ons explicit and asks about key vari
 // P2：锚点按相关性检索注入 + 一键沉淀。估算带文字时走 anchorsForMeal（Top 8 + 油档 + 用户确认记录），
 // 用户确认值存独立 localStorage 键，同名去重更新；聊天/建议仍用整表摘要。
 check('estimate anchors are retrieved by relevance, not truncated wholesale',
-  read('app/src/main/assets/app.js').includes('function anchorsForMeal(api, text)') && read('app/src/main/assets/app.js').includes('anchors:anchorSummary(text)')
+  read('app/src/main/assets/app.js').includes('function anchorsForMeal(api, text)') && read('app/src/main/assets/app.js').includes('anchors:anchorSummary(anchorText)')
   && read('app/src/main/assets/app.js').includes('anchors:anchorSummary(name)')
   && read('app/src/main/assets/app.js').includes("if (text && typeof api.search === 'function') return anchorsForMeal(api, text);"));
 check('a confirmed dish can be remembered from the preview and rides into the next estimate',
@@ -659,7 +659,7 @@ const sandbox = {
   JSON, Date, Math, Number, String, Array, Object, Promise, Image: undefined
 };
 vm.createContext(sandbox);
-vm.runInContext(controlsSrc.slice(start, end) + '\nthis.evalApi={visionEvalRows,visionEvalPush,visionEvalSummary,visionEvalDiff,visionEvalArm,visionEvalRecordSaved,visionEvalRecordAbandoned,visionEvalMarkUndone,visionEvalExportText,VISION_EVAL_KEY,VISION_EVAL_LIMIT,VISION_EVAL_CONFIG_TAG};', sandbox);
+vm.runInContext(controlsSrc.slice(start, end) + '\nthis.evalApi={visionEvalRows,visionEvalPush,visionEvalSummary,visionEvalDiff,visionEvalArm,visionEvalRecordSaved,visionEvalRecordAbandoned,visionEvalMarkUndone,visionEvalExportText,visionSampleType,VISION_EVAL_KEY,VISION_EVAL_LIMIT,VISION_EVAL_CONFIG_TAG};', sandbox);
 const ev = sandbox.evalApi;
 check('vision-eval uses its own localStorage key, 300 ring and one config_tag constant',
   ev.VISION_EVAL_KEY === 'qingheng.vision-eval.v1' && ev.VISION_EVAL_LIMIT === 300 && ev.VISION_EVAL_CONFIG_TAG === 'ds-flash-v13_area1.6M_low_json'
@@ -708,6 +708,16 @@ check('only fresh API image previews arm the eval; eval metadata is stripped bef
   && controls.includes('previewSnapshot()') && controls.includes('visionEvalArm('));
 check('discard/confirm/undo hooks exist with slice-safe guards', read('app/src/fragments/45-diet-ui.fragment.js').includes('visionEvalRecordAbandoned();') && read('app/src/fragments/45-diet-ui.fragment.js').includes('visionEvalRecordSaved((savedRow && savedRow.id)') && read('app/src/fragments/45-diet-ui.fragment.js').includes("typeof visionEvalMarkUndone === 'function'"));
 check('export entry exists in data page only (no record-page UI noise)', read('app/src/main/assets/index.html').includes('id="export-vision-eval"') && !diet.includes('export-vision-eval'));
+const labelDraft = ev.visionEvalSummary({ items: [{ name: '某饼干', fromLabel: true, grams: 35 }], totals: { calories: 158 } }, 'normal');
+const plainDraft = ev.visionEvalSummary({ items: [{ name: '米饭', grams: 150 }], totals: { calories: 200 } }, 'normal');
+const mixedDraft = ev.visionEvalSummary({ items: [{ name: '某饼干', fromLabel: true, grams: 35 }, { name: '米饭', grams: 150 }], totals: { calories: 400 } }, 'normal');
+check('P0-1 sample types distinguish label / combo / dish',
+  ev.visionSampleType(labelDraft, 1) === 'label' && ev.visionSampleType(plainDraft, 1) === 'dish'
+  && ev.visionSampleType(plainDraft, 2) === 'combo' && ev.visionSampleType(mixedDraft, 1) === 'combo');
+ev.visionEvalArm({ draft: labelDraft, image_meta: { w: 1, h: 1, kb: 1, count: 1 }, anchors_hit: 3, latency_ms: 10, finish_reason: 'stop', retried: false });
+const labeledEntry = ev.visionEvalRecordSaved('meal-p01', labelDraft);
+check('P0-1 saved row carries sample_type and anchors_hit',
+  labeledEntry && labeledEntry.sample_type === 'label' && labeledEntry.anchors_hit === 3, JSON.stringify(labeledEntry && { t: labeledEntry.sample_type, a: labeledEntry.anchors_hit }));
 
 // --- 2. eval-vision-log.mjs against synthetic JSONL -------------------------------------------
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'qingheng-eval-'));
@@ -718,11 +728,11 @@ try {
   check('eval script handles an empty file without throwing', emptyOut.includes('有效记录 0 条'));
   const logFile = path.join(work, 'vision-eval.jsonl');
   const rows = [
-    { ts: '2026-12-26T10:00:00.000Z', meal_id: 'm1', config_tag: 'tagA', latency_ms: 1000, finish_reason: 'stop', retried: false, undone: true, diff: { kcal_pct: 10, kcal_signed_pct: 10, fat_pct: 20, fat_signed_pct: 20, grams_pct: 5, has_label: true, method_changed: true, oil_level_changed: false, renamed_or_swapped: false, added_or_removed: false } },
-    { ts: '2026-12-26T10:01:00.000Z', meal_id: 'm2', config_tag: 'tagA', latency_ms: 2000, finish_reason: 'stop', retried: false, undone: false, diff: { kcal_pct: 0, kcal_signed_pct: 0, fat_pct: 0, fat_signed_pct: 0, grams_pct: 0, has_label: false, method_changed: false, oil_level_changed: false, renamed_or_swapped: false, added_or_removed: false } },
+    { ts: '2026-12-26T10:00:00.000Z', meal_id: 'm1', config_tag: 'tagA', latency_ms: 1000, finish_reason: 'stop', retried: false, undone: true, sample_type: 'dish', anchors_hit: 2, diff: { kcal_pct: 10, kcal_signed_pct: 10, fat_pct: 20, fat_signed_pct: 20, grams_pct: 5, has_label: true, method_changed: true, oil_level_changed: false, renamed_or_swapped: false, added_or_removed: false } },
+    { ts: '2026-12-26T10:01:00.000Z', meal_id: 'm2', config_tag: 'tagA', latency_ms: 2000, finish_reason: 'stop', retried: false, undone: false, sample_type: 'dish', anchors_hit: 0, diff: { kcal_pct: 0, kcal_signed_pct: 0, fat_pct: 0, fat_signed_pct: 0, grams_pct: 0, has_label: false, method_changed: false, oil_level_changed: false, renamed_or_swapped: false, added_or_removed: false } },
     { ts: '2026-12-26T10:02:00.000Z', config_tag: 'tagA', latency_ms: 3000, finish_reason: 'length', retried: true, abandoned: true },
     { ts: '2026-12-26T10:03:00.000Z', meal_id: 'm3', config_tag: 'tagA', latency_ms: 1500, finish_reason: 'stop', retried: true, undone: false, diff: { kcal_pct: null, method_changed: false, oil_level_changed: true, renamed_or_swapped: false, added_or_removed: false } },
-    { ts: '2026-12-26T10:04:00.000Z', meal_id: 'm4', config_tag: 'tagB', latency_ms: 500, finish_reason: 'stop', retried: false, undone: false, diff: { kcal_pct: 5, kcal_signed_pct: -5, method_changed: false, oil_level_changed: false, renamed_or_swapped: true, added_or_removed: false } }
+    { ts: '2026-12-26T10:04:00.000Z', meal_id: 'm4', config_tag: 'tagB', latency_ms: 500, finish_reason: 'stop', retried: false, undone: false, sample_type: 'label', anchors_hit: 1, diff: { kcal_pct: 5, kcal_signed_pct: -5, method_changed: false, oil_level_changed: false, renamed_or_swapped: true, added_or_removed: false } }
   ];
   fs.writeFileSync(logFile, rows.map(r => JSON.stringify(r)).join('\n') + '\nbad-line\n', 'utf8');
   const jsonOut = JSON.parse(execFileSync(process.execPath, ['tools/eval-vision-log.mjs', logFile, '--json'], { encoding: 'utf8' }));
@@ -733,6 +743,10 @@ try {
   check('eval script excludes null kcal_pct and handles final.kcal<=0', a.kcalSamples === 2 && a.kcalExcluded === 1 && Math.abs(a.kcalMape - 5) < 1e-9 && Math.abs(a.kcalMedian - 5) < 1e-9 && Math.abs(a.kcalSignedMean - 5) < 1e-9 && Math.abs(a.fatMape - 10) < 1e-9 && a.labelSamples === 1, JSON.stringify(a));
   check('eval script computes rewrite/truncation/retry rates', a.methodChangedRate === 1 / 3 && a.oilLevelChangedRate === 1 / 3 && a.truncatedRate === 0.25 && a.retriedRate === 0.5 && b.renamedRate === 1, JSON.stringify(a));
   check('eval script computes nearest-rank latency P50/P95', a.latencyP50 === 1500 && a.latencyP95 === 3000 && b.latencyP50 === 500, JSON.stringify(a));
+  check('eval script reports per-sample-type stats and anchor hits, legacy rows fall to unknown',
+    a.byType.dish && a.byType.dish.samples === 2 && Math.abs(a.byType.dish.kcalMape - 5) < 1e-9 && a.byType.unknown && a.byType.unknown.samples === 1
+    && b.byType.label && b.byType.label.samples === 1 && b.byType.label.anchorsHitMean === 1
+    && a.anchorsHitSamples === 2 && a.anchorsHitMean === 1, JSON.stringify(a.byType));
 } finally { fs.rmSync(work, { recursive: true, force: true }); }
 
 // --- 3. prompts json word, timeout alignment, usage recording and oil aliases ----------------
@@ -768,7 +782,33 @@ const common = { 清蒸: '蒸', 水煮: '煮', 清炖: '炖', 卤: '炖', 少油
 check('high-frequency Chinese method variants no longer fall into unknown 其他', Object.entries(common).every(([from, to]) => oilBox.key(from) === to && Object.prototype.hasOwnProperty.call(oilBox.f, to)), JSON.stringify(Object.fromEntries(Object.keys(common).map(k => [k, oilBox.key(k)]))));
 check('common English enum aliases map to the same Chinese factor keys', ['steamed', 'boiled', 'stir_fried', 'pan_fried', 'deep_fried', 'grilled', 'braised', 'blanched', 'cold_dressed', 'air_fried'].every(k => Object.prototype.hasOwnProperty.call(oilBox.f, oilBox.key(k))));
 check('oil amounts follow the mapped method (清炖 2, 空气炸 6, 水煮 1.8/180g, 白灼 0)', oilBox.rule('清炖', 100) === 2 && oilBox.rule('空气炸', 100) === 6 && oilBox.rule('水煮', 180) === 1.8 && oilBox.rule('白灼', 200) === 0);
-check('app.js carries no banned tech copy on user surfaces and keeps the new hint', !read('app/src/main/assets/app.js').includes('视觉模型') && !read('app/src/main/assets/app.js').includes('模型估算') && read('app/src/main/assets/app.js').includes('文字优先按本机食物库估算；拍照识别需先在设置中开启。结果请核对后再保存。'));
+check('app.js carries no banned tech copy on user surfaces and the estimate form stays hint-free', !read('app/src/main/assets/app.js').includes('视觉模型') && !read('app/src/main/assets/app.js').includes('模型估算') && !read('app/src/main/assets/app.js').includes('文字优先按本机食物库估算') && !read('app/src/main/assets/index.html').includes('id="estimate-mode"'));
+// --- P1-4/P1-5/P1-6/P0-2 new contracts ---------------------------------------------------------
+const headSrc = read('app/src/fragments/00-head.fragment.js');
+const weekSrc = read('app/src/fragments/61-training-week-render.fragment.js');
+const lookupSrc = read('app/src/fragments/48-diet-lookup.fragment.js');
+const htmlSrc = read('app/src/main/assets/index.html');
+check('P1-4 remembered dishes live in prefs/backup and refresh the stored anchor block',
+  headSrc.includes("const FOOD_MARKS_KEY = 'qingheng.food-anchor-marks.v1'") && headSrc.includes('function normalizeFoodAnchorMarks(list)')
+  && headSrc.includes("{id: 'foodAnchorMarks'") && headSrc.includes('if (Array.isArray(prefs.foodAnchorMarks))')
+  && weekSrc.includes('schedulePrefsSync({foodAnchorMarks: next})') && weekSrc.includes('function syncAnchorsSoon()')
+  && weekSrc.includes('function anchorsStoredSummary()') && weekSrc.includes('return anchorsStoredSummary();'));
+check('P1-5 photo retries reuse recognized dish names for anchors and warn on remembered mismatches',
+  controlsSrc.includes('let lastEstimateItemNames = [];')
+  && controlsSrc.includes("const anchorText = text || ((review || (draft && imageData)) && lastEstimateItemNames.length ? lastEstimateItemNames.join(' ') : '')")
+  && controlsSrc.includes('lastEstimateItemNames = (Array.isArray(data && data.items) ? data.items : [])')
+  && weekSrc.includes('function rememberedAnchorMismatch(item)') && weekSrc.includes('lastAnchorsHit = rows.length + hitMarks')
+  && diet.includes('function memoryLine(item)') && diet.includes('与你记住的「'));
+check('P1-6 preview origin line is derived without model/confidence jargon',
+  htmlSrc.includes('id="preview-origin"') && diet.includes('function previewOriginText(view, items)')
+  && diet.includes("return '包装食品 · Open Food Facts 每 100g'")
+  && diet.includes("if (view.localFoodModel === true) return '文字 · 本机食物库'")
+  && controlsSrc.includes('if(data && imageData) data.images = imageData2 ? 2 : 1;')
+  && diet.includes('originText:typeof view.originText'));
+check('P0-2 food lookup lives in the diet layer fragment with consent gate and desktop fallback',
+  lookupSrc.includes('function installFoodLookup()') && lookupSrc.includes("api('/api/food-search', {query, count: 8, allowExternal: true})")
+  && lookupSrc.includes('包装食品在线查询仅在手机版可用；电脑版使用本机食物库。') && lookupSrc.includes('Open Food Facts（ODbL）')
+  && htmlSrc.includes('id="food-lookup-dialog"') && htmlSrc.includes('id="food-lookup-open"'));
 console.log('FAIL total: ' + fail);
 ;return typeof fail === 'number' ? fail : 0;
 });

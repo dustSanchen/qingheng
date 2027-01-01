@@ -1,4 +1,4 @@
-﻿param([switch]$Clean,[string]$Version='1.5.96',[int]$VersionCode=596)
+﻿param([switch]$Clean,[string]$Version='1.5.97',[int]$VersionCode=597)
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
 $jdk=Get-ChildItem "$root\toolchain\jdk" -Directory | Select-Object -First 1
@@ -66,3 +66,17 @@ try { Get-FileHash "$dist\$apkName" -Algorithm SHA256 | Format-List } catch {
   Write-Host ("SHA256 {0}" -f (($bytes | ForEach-Object { $_.ToString('x2') }) -join ''))
 }
 Write-Host "APK ready: dist/$apkName (versionName $Version, versionCode $VersionCode). Keep .signing private for future compatible updates."
+
+# README 徽章自动同步：APK 体积与版本号随构建结果对齐，避免每次手动改 README。
+try {
+  $readmePath = Join-Path $root 'README.md'
+  if (Test-Path $readmePath) {
+    $kb = [math]::Round((Get-Item "$dist\$apkName").Length / 1024)
+    $text = [System.IO.File]::ReadAllText($readmePath)
+    $next = [regex]::Replace($text, 'badge/APK-\d+%20KB-lightgrey', ('badge/APK-' + $kb + '%20KB-lightgrey'))
+    $next = [regex]::Replace($next, 'badge/version-[^)]+-informational', ('badge/version-' + $Version + '-informational'))
+    $next = [regex]::Replace($next, '当前 \d+\.\d+\.\d+（versionCode \d+）', ('当前 ' + $Version + '（versionCode ' + $VersionCode + '）'))
+    if ($next -ne $text) { [System.IO.File]::WriteAllText($readmePath, $next, (New-Object System.Text.UTF8Encoding($false))); Write-Host "README badges synced: version $Version, APK $kb KB" }
+  }
+} catch { Write-Host ("README badge sync skipped: " + $_.Exception.Message) }
+

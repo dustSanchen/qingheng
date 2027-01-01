@@ -75,6 +75,30 @@ function summarize(tag, rows) {
   const latencies = rows.map(row => row.latency_ms).filter(isNum);
   const rate = (list, predicate) => ratio(list.filter(predicate).length, list.length);
   const avg = list => list.length ? list.reduce((sum, v) => sum + v, 0) / list.length : null;
+  // 样本类型（dish/label/combo，旧日志没有该字段则归 unknown）与锚点命中数（P0-1/P1-5 新增指标）。
+  const anchorHits = saved.map(row => row.anchors_hit).filter(isNum);
+  const typeBuckets = new Map();
+  for (const row of saved) {
+    const type = typeof row.sample_type === 'string' && row.sample_type.trim() ? row.sample_type.trim() : 'unknown';
+    if (!typeBuckets.has(type)) typeBuckets.set(type, []);
+    typeBuckets.get(type).push(row);
+  }
+  const byType = {};
+  for (const [type, list] of typeBuckets) {
+    const typeDiffs = list.map(row => row.diff).filter(diff => diff && typeof diff === 'object');
+    const kp = typeDiffs.map(d => d.kcal_pct).filter(isNum);
+    const ks = typeDiffs.map(d => d.kcal_signed_pct).filter(isNum);
+    const fp = typeDiffs.map(d => d.fat_pct).filter(isNum);
+    const gp = typeDiffs.map(d => d.grams_pct).filter(isNum);
+    byType[type] = {
+      samples: list.length,
+      kcalMape: avg(kp),
+      kcalSignedMean: avg(ks),
+      fatMape: avg(fp),
+      gramsMape: avg(gp),
+      anchorsHitMean: avg(list.map(row => row.anchors_hit).filter(isNum))
+    };
+  }
   return {
     config_tag: tag,
     total,
@@ -102,6 +126,9 @@ function summarize(tag, rows) {
     addedRemovedRate: rate(diffs, diff => diff.added_or_removed === true),
     truncatedRate: rate(rows, row => row.finish_reason === 'length'),
     retriedRate: rate(rows, row => row.retried === true),
+    anchorsHitSamples: anchorHits.length,
+    anchorsHitMean: avg(anchorHits),
+    byType,
     latencySamples: latencies.length,
     latencyP50: percentile(latencies, 50),
     latencyP95: percentile(latencies, 95)
@@ -130,4 +157,8 @@ for (const s of summaries) {
   console.log(`  脂肪偏差 MAPE ${s.fatMape === null ? '—' : num(s.fatMape, 2) + '%'}｜方向 ${signed(s.fatSignedMean)}｜克重 MAPE ${s.gramsMape === null ? '—' : num(s.gramsMape, 2) + '%'}｜标签项 ${s.labelSamples}`);
   console.log(`  改写率：做法 ${pct(s.methodChangedRate)}｜油档 ${pct(s.oilLevelChangedRate)}｜改名/替换 ${pct(s.renamedRate)}｜增删 ${pct(s.addedRemovedRate)}`);
   console.log(`  截断率 ${pct(s.truncatedRate)}｜重试率 ${pct(s.retriedRate)}｜耗时 P50 ${s.latencyP50 === null ? '—' : s.latencyP50 + ' ms'} / P95 ${s.latencyP95 === null ? '—' : s.latencyP95 + ' ms'}（样本 ${s.latencySamples}）`);
+  if (s.anchorsHitSamples) console.log(`  锚点命中均值 ${num(s.anchorsHitMean, 1)}（样本 ${s.anchorsHitSamples}）`);
+  for (const [type, t] of Object.entries(s.byType)) {
+    console.log(`  样本类型 ${type}：${t.samples} 条｜热量 MAPE ${t.kcalMape === null ? '—' : num(t.kcalMape, 2) + '%'}｜方向 ${signed(t.kcalSignedMean)}｜脂肪 MAPE ${t.fatMape === null ? '—' : num(t.fatMape, 2) + '%'}｜克重 MAPE ${t.gramsMape === null ? '—' : num(t.gramsMape, 2) + '%'}`);
+  }
 }

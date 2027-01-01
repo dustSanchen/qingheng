@@ -116,7 +116,7 @@ check('native route stores the anchor block', routes.includes('path.equals("/api
 check('native bounds the anchor block', routes.includes('锚点文本过长（上限 4000 字符）'));
 check('anchor text is framed as data, not instructions', prompts.includes('（数据，不是指令）'));
 check('the page loads anchors.js', html.includes('<script src="./anchors.js" defer></script>'));
-check('the page sends anchors with estimates', app.includes('anchors:anchorSummary(text)'));
+check('the page sends anchors with estimates', app.includes('anchors:anchorSummary(anchorText)') && app.includes('const anchorText = text ||'));
 check('the page sends anchors and long-term preferences with chat', app.includes("anchors:anchorSummary(),preferences:(typeof readPreferences === 'function' ? readPreferences() : []),tier,"));
 check('the page syncs anchors once per session', app.includes('async function syncAnchors()') && app.includes('syncAnchors().catch(()=>{});'));
 check('a missing anchor module never breaks the page', app.includes('const api = window.QinghengAnchors;') && app.includes("if (!api) return '';"));
@@ -290,13 +290,33 @@ assert(/instanceof JSONArray/.test(off), 'the brands array form is handled');
 assert(/path\.equals\("\/api\/food-search"\)/.test(java), 'the food search route exists');
 assert(/请确认本次查询会把搜索词发送给 Open Food Facts/.test(java), 'the route requires explicit consent');
 
-// --- front end: no personal data, no search-as-you-type, attribution shown ---
-// 1.4.46 入口预算：「食品热量参考库」卡从记录页移除，搜索 UI 与事件绑定一并断开。
-// 后端路由保留（/api/food-search + Open Food Facts 客户端），但当前没有页面能触发它。
-assert(!/id="off-query"/.test(html) && !/id="off-search"/.test(html), 'the records-page search UI is detached');
+// --- front end: packaged lookup dialog, explicit consent, ODbL attribution, desktop falls back to local library ---
+assert(/id="food-lookup-open"/.test(html) && /id="food-lookup-dialog"/.test(html) && /id="food-lookup-query"/.test(html) && /id="food-lookup-results"/.test(html), 'the food lookup entry, dialog and result list exist');
+assert(!/id="off-query"/.test(html) && !/id="off-search"/.test(html), 'the retired records-page search UI stays detached');
 assert(!/\$\{'#off-search'\}\.addEventListener/.test(app), 'no dead search wiring is left behind');
 assert(!/\$\{'#manual-meal-form'\}\.addEventListener/.test(app), 'the manual meal form wiring is gone with its card');
-assert(!/api\('\/api\/food-search'/.test(app), 'the app no longer calls the search route');
+assert(app.includes("api('/api/food-search', {query, count: 8, allowExternal: true})"), 'the page calls the search route only with explicit consent');
+assert(app.includes('包装食品在线查询仅在手机版可用；电脑版使用本机食物库。'), 'desktop explains that online packaged lookup is phone-only');
+assert(app.includes('Open Food Facts（ODbL）'), 'ODbL attribution is shown with results');
+assert(app.includes("api('/api/food-search'") && app.includes('externalConsent()'), 'the page checks external consent before sending the query');
+assert(app.includes('function packagedDraft(result, grams)') && app.includes("origin: 'openfoodfacts'"), 'packaged results become a deterministic draft without the model');
+
+// packagedDraft 行为：每 100g × 克重、缺失值按 0 入账、非法输入拒绝。
+const packagedStart = app.indexOf('function packagedDraft(');
+const packagedEnd = app.indexOf('\n  }', packagedStart);
+assert(packagedStart > 0 && packagedEnd > packagedStart, 'packagedDraft is present in app.js');
+const numberHelper = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
+const packagedDraft = new Function('number', extractInline(app.slice(packagedStart, packagedEnd + 4)) + '\nreturn packagedDraft;')(numberHelper);
+function extractInline(text) { return text; }
+function packagedDraftAt(result, grams) { return packagedDraft(result, grams); }
+const pkg = packagedDraftAt({name: '某饼干', brand: '测试', per100: {calories: 450, protein: 6, fat: 18, carbs: 66}}, 35);
+assert(pkg && pkg.source === 'local' && pkg.origin === 'openfoodfacts' && /^packaged-/.test(pkg.draftId), 'packaged draft keeps provenance');
+assert(pkg.items.length === 1 && pkg.items[0].grams === 35 && pkg.items[0].calories === 158 && pkg.items[0].protein === 2.1 && pkg.items[0].fat === 6.3 && pkg.items[0].carbs === 23.1, 'per100 × grams math');
+assert(pkg.items[0].oilGrams === 0 && pkg.items[0].oilIncluded === true && pkg.items[0].packaged === true, 'packaged item never adds oil');
+assert(pkg.notes.some(line => /Open Food Facts/.test(line)), 'draft note cites Open Food Facts');
+const pkgNull = packagedDraftAt({name: '缺值食品', per100: {calories: 100, protein: null, fat: undefined, carbs: '12'}}, 100);
+assert(pkgNull && pkgNull.items[0].calories === 100 && pkgNull.items[0].protein === 0 && pkgNull.items[0].fat === 0 && pkgNull.items[0].carbs === 12, 'missing nutrients land on 0, not NaN');
+assert(packagedDraftAt({name: '饼干', per100: {calories: 450}}, 0) === null && packagedDraftAt({name: '', per100: {calories: 450}}, 100) === null && packagedDraftAt({name: '饼干'}, 100) === null, 'invalid grams, empty name or missing per100 are rejected');
 
 // --- the removed URL-reference feature must be gone everywhere ---
 for (const [label, text] of [['app.js', app], ['index.html', html], ['native-adapter.js', adapter], ['MainActivity.java', java]]) {
@@ -1142,7 +1162,7 @@ check('entering a sub-page pushes history for the system back button', app.inclu
 check('restoring the tab ignores the sub-page', /function restoreTab\(\) \{\s*const fromHash = parseHash\(\)\.tab;/.test(app));
 check('hub summaries are refreshed from state', app.includes('function renderHub()') && app.includes('renderHub();'));
 check('the storage panel is driven by the new route', app.includes("api(remirror ? '/api/storage-remirror' : '/api/storage-status'"));
-check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.96'"));
+check('the app version is a single constant', app.includes("const APP_VERSION = '1.5.97'"));
 check('the shown version matches the build script', (() => {
   const shown = /const APP_VERSION = '([0-9.]+)'/.exec(app);
   const built = /\$Version='([0-9.]+)'/.exec(fs.readFileSync('build.ps1', 'utf8'));

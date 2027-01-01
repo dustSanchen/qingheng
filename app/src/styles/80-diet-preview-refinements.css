@@ -437,3 +437,18 @@
 .estimate-item-portion .fine-print{margin:0}
 .estimate-item-portion .portion-chips{display:flex;gap:6px;flex-wrap:wrap}
 .estimate-item-portion .portion-chips .chip-toggle{min-height:36px;padding:3px 10px}
+
+/* 「查食品营养」弹窗（P0-2）：本机库结果在前，包装食品结果带克重输入。 */
+.lookup-results{max-height:min(46vh,360px);overflow:auto;margin-top:8px;display:flex;flex-direction:column;gap:8px}
+.lookup-note{margin:2px 0}
+.lookup-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.lookup-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.lookup-text strong{font-size:var(--text-sm);font-weight:var(--fw-semibold);overflow-wrap:anywhere}
+.lookup-text small{font-size:var(--text-xs);color:var(--muted);overflow-wrap:anywhere}
+.lookup-controls{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.lookup-controls .button{min-height:40px;padding:6px 10px;font-size:var(--text-xs)}
+.lookup-grams{width:64px;font-size:var(--text-sm);padding:6px 8px;text-align:right}
+
+/* 预览来源摘要（P1-6）：hero 下方一行说明结果从哪来，保持收据式安静排版。 */
+#estimate-preview .preview-origin{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--muted);text-align:center}
+.estimate-item-memory{margin:6px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}

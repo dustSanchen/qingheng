@@ -447,43 +447,84 @@
     } finally {URL.revokeObjectURL(url);}
   }
   let itemRecalcReturnFocus = null;
+  let lastAnchorsHit = 0;
+  /** 本次估算锚点实际命中的条目/确认菜品数（供 vision-eval 记录，验证图片场景命中质量）。 */
+  function anchorsHitCount() { return lastAnchorsHit; }
   /** The user's own anchor table, sent along so the model reuses the same numbers (rules.md 第五节). */
   function anchorSummary(text) {
     try {
       const api = window.QinghengAnchors;
       if (!api) return '';
       // 估算请求带上下文文字时按相关性检索注入（Top 8 + 油档一行 + 用户确认记录）；
-      // 纯图片或聊天/建议仍用整表摘要，行为不变。
+      // 无文字（纯图/聊天/建议）用整表摘要 + 用户确认记录，行为保持不变。
       if (text && typeof api.search === 'function') return anchorsForMeal(api, text);
-      return api.summary?.() || '';
+      lastAnchorsHit = 0;
+      return anchorsStoredSummary();
     } catch {return '';}
   }
-  const FOOD_MARKS_KEY = 'qingheng.food-anchor-marks.v1';
-  const FOOD_MARKS_LIMIT = 30;
-  /** 用户在预览里点「记住这道菜」沉淀的确认值；本地 localStorage，不进 state.json。 */
+  /** 整表摘要 + 用户确认菜品（≤4000 字，与原生 /api/anchors 上限一致）：推送/建议/聊天上下文复用。 */
+  function anchorsStoredSummary() {
+    try {
+      const api = window.QinghengAnchors;
+      const base = api?.summary?.() || '';
+      const marks = foodAnchorMarksText();
+      const combined = marks ? (base ? base + '\n' + marks : marks) : base;
+      return combined.slice(0, 4000);
+    } catch {return '';}
+  }
+  /** 用户在预览里点「记住这道菜」沉淀的确认值：localStorage 即时缓存 + state.prefs 持久副本。 */
   function foodAnchorMarks() {
-    try {const rows = JSON.parse(localStorage.getItem(FOOD_MARKS_KEY) || '[]'); return Array.isArray(rows) ? rows : [];}
+    try {return normalizeFoodAnchorMarks(JSON.parse(localStorage.getItem(FOOD_MARKS_KEY) || '[]'));}
     catch {return [];}
   }
   function rememberFoodAnchor(item) {
     const name = String(item && item.name || '').trim().slice(0, 120);
     const grams = number(item && item.grams);
     if (!name || !(grams > 0)) return false;
-    const rows = foodAnchorMarks().filter(row => row && String(row.name || '').trim() !== name);
+    const rows = foodAnchorMarks().filter(row => row.name !== name);
     rows.push({name, grams: Math.round(grams * 10) / 10,
       calories: Math.round(number(item.calories) || 0), protein: Math.round((number(item.protein) || 0) * 10) / 10,
       fat: Math.round((number(item.fat) || 0) * 10) / 10, carbs: Math.round((number(item.carbs) || 0) * 10) / 10,
       method: String(item.method || '').slice(0, 8), ts: new Date().toISOString()});
+    const next = normalizeFoodAnchorMarks(rows);
     try {
-      localStorage.setItem(FOOD_MARKS_KEY, JSON.stringify(rows.slice(Math.max(0, rows.length - FOOD_MARKS_LIMIT))));
+      localStorage.setItem(FOOD_MARKS_KEY, JSON.stringify(next));
+      // 进 state.prefs + 备份，换机/恢复不丢；再防抖同步锚点摘要，让推送与建议读到新确认值。
+      if (typeof schedulePrefsSync === 'function') schedulePrefsSync({foodAnchorMarks: next});
+      syncAnchorsSoon();
       return true;
     } catch { return false; }
+  }
+  /** 记住菜品后防抖刷新原生锚点摘要；不阻塞点击反馈。 */
+  let anchorsSyncTimer = null;
+  function syncAnchorsSoon() {
+    if (anchorsSyncTimer) clearTimeout(anchorsSyncTimer);
+    anchorsSyncTimer = setTimeout(() => { anchorsSyncTimer = null; syncAnchors().catch(() => {}); }, 600);
   }
   function foodAnchorMarksText() {
     const rows = foodAnchorMarks();
     if (!rows.length) return '';
     return '【用户在预览里确认过的菜品（同名菜必须沿用这些数值）】' + rows.slice(-10).map(row =>
       `${row.name} ${row.grams}g≈${row.calories}kcal/蛋白${row.protein}g/脂肪${row.fat}g/碳水${row.carbs}g${row.method ? `/做法${row.method}` : ''}`).join('；');
+  }
+  /** 若菜品命中「记住的菜品」且每 100g 热量偏差超过 20%，返回记住值供预览提示；只提示不改数。 */
+  function rememberedAnchorMismatch(item) {
+    const name = String(item && item.name || '').trim();
+    const grams = number(item && item.grams), kcal = number(item && item.calories);
+    if (!name || grams === null || !(grams > 0) || kcal === null) return null;
+    const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
+    const key = norm(name);
+    if (key.length < 2) return null;
+    const mark = foodAnchorMarks().find(row => {
+      const rowKey = norm(row.name);
+      return rowKey === key || (rowKey.length >= 2 && (key.includes(rowKey) || rowKey.includes(key)));
+    });
+    if (!mark || !(mark.grams > 0) || !(mark.calories > 0)) return null;
+    const markPer100 = mark.calories / mark.grams * 100;
+    const itemPer100 = kcal / grams * 100;
+    if (!Number.isFinite(itemPer100)) return null;
+    if (Math.abs(itemPer100 - markPer100) <= markPer100 * 0.2) return null;
+    return {name: mark.name, kcalPer100: Math.round(markPer100)};
   }
   /** 估算锚点按相关性检索：只注入与本次输入匹配的条目（Top 8）+ 油档一行 + 用户确认记录；无命中回退整表摘要。 */
   function anchorsForMeal(api, text) {
@@ -493,20 +534,23 @@
     for (const q of queries) {
       for (const row of (api.search(q, 4) || [])) if (!seen.has(row.name)) seen.set(row.name, row);
     }
-    const lines = ['【用户既有估算锚点（必须沿用，不要另创数值）】'];
     const marks = foodAnchorMarksText();
+    const markRows = foodAnchorMarks();
+    const hitMarks = queries.length ? markRows.filter(row => queries.some(q => row.name.includes(q) || q.includes(row.name))).length : 0;
+    const lines = ['【用户既有估算锚点（必须沿用，不要另创数值）】'];
     if (marks) lines.push(marks);
     lines.push('按烹调方式估油：' + (api.data?.oilByMethod || []).map(row =>
       `${row.method} ${row.gramsMin}~${row.gramsMax}g(${row.kcalMin}~${row.kcalMax}kcal)`).join('；'));
     const rows = [...seen.values()].slice(0, 8);
     if (rows.length) lines.push('与本次输入相关的条目：' + rows.map(row =>
       `${row.name} ${row.portion}≈${row.calories}kcal/蛋白${row.protein}g/脂肪${row.fat}g`).join('；'));
-    else if (!marks) return api.summary ? String(api.summary()).slice(0, 1200) : '';
+    lastAnchorsHit = rows.length + hitMarks;
+    if (!rows.length && !marks) { lastAnchorsHit = 0; return api.summary ? String(api.summary()).slice(0, 1200) : ''; }
     return lines.join('\n');
   }
-  /** Stores the anchor block natively once per session so push/advice prompts can reuse it too. */
+  /** Stores the anchor block (+ user-confirmed dishes) natively so push/advice prompts can reuse them. */
   async function syncAnchors() {
-    const summary = anchorSummary();
+    const summary = anchorsStoredSummary();
     if (!summary) return;
     try {
       const current = await api('/api/anchors');

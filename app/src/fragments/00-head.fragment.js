@@ -71,6 +71,30 @@
   const MEAL_WINDOW_KEY = 'qingheng.mealWindow';
   /** 长期偏好：一句话一条，最多 20 条，注入估算/建议/训练的提示词。 */
   const PREFERENCES_KEY = 'qingheng.preferences';
+  /** 用户在预览里点「记住这道菜」沉淀的确认值：localStorage 即时缓存 + state.prefs 持久副本。 */
+  const FOOD_MARKS_KEY = 'qingheng.food-anchor-marks.v1';
+  const FOOD_MARKS_LIMIT = 30;
+  /** 用户确认菜品行的规范化：上限 30 条、同名保留较新一条、数值有限非负，名称或克重缺失即丢弃。 */
+  function normalizeFoodAnchorMarks(list) {
+    const byName = new Map();
+    for (const row of (Array.isArray(list) ? list : [])) {
+      if (!row || typeof row !== 'object') continue;
+      const name = String(row.name || '').trim().slice(0, 120);
+      const grams = number(row.grams);
+      if (!name || grams === null || !(grams > 0) || grams > 20000) continue;
+      const item = {name, grams: Math.round(grams * 10) / 10,
+        calories: Math.max(0, Math.round(number(row.calories) || 0)),
+        protein: Math.max(0, Math.round((number(row.protein) || 0) * 10) / 10),
+        fat: Math.max(0, Math.round((number(row.fat) || 0) * 10) / 10),
+        carbs: Math.max(0, Math.round((number(row.carbs) || 0) * 10) / 10),
+        method: String(row.method || '').slice(0, 8),
+        ts: typeof row.ts === 'string' ? row.ts : ''};
+      const prev = byName.get(name);
+      if (!prev || (item.ts && (!prev.ts || item.ts >= prev.ts))) byName.set(name, item);
+    }
+    const rows = [...byName.values()];
+    return rows.slice(Math.max(0, rows.length - FOOD_MARKS_LIMIT));
+  }
   /** Only read during migration; new storage is a self-contained object array. */
   const PREFERENCE_META_KEY = 'qingheng.preferenceMeta';
   /** A stable id for a preference that had no metadata yet. */
@@ -511,6 +535,12 @@
       localStorage.setItem(BODYWEIGHT_MARK_KEY, JSON.stringify(prefs.bodyweightMoves));
       if (typeof loadUserBodyweightMarks === 'function') loadUserBodyweightMarks();
     }
+      // 记住的菜品：换机/恢复备份时并回本地缓存（同名取较新 ts），随后由锚点同步带给建议与推送。
+      if (Array.isArray(prefs.foodAnchorMarks)) {
+        const incoming = normalizeFoodAnchorMarks(prefs.foodAnchorMarks);
+        const local = normalizeFoodAnchorMarks((() => { try { return JSON.parse(localStorage.getItem(FOOD_MARKS_KEY) || '[]'); } catch { return []; } })());
+        if (incoming.length || local.length) localStorage.setItem(FOOD_MARKS_KEY, JSON.stringify(normalizeFoodAnchorMarks([...local, ...incoming])));
+      }
       if (Array.isArray(prefs.preferences)) {
         const entries = normalizePreferenceEntries(prefs.preferences, prefs.preferenceMeta);
         const local = readPreferenceRows();
@@ -552,6 +582,8 @@
       dinnerFrom: clockPattern.test(prefs.mealWindow.dinnerFrom) ? prefs.mealWindow.dinnerFrom : DEFAULT_MEAL_WINDOW.dinnerFrom,
       snackFrom: clockPattern.test(prefs.mealWindow.snackFrom) ? prefs.mealWindow.snackFrom : DEFAULT_MEAL_WINDOW.snackFrom
     } : null},
+    // 预览里确认过的菜品（「记住这道菜」）：以前只在 localStorage，换机/备份恢复后丢失。
+    {id: 'foodAnchorMarks', read: () => { try { return normalizeFoodAnchorMarks(JSON.parse(localStorage.getItem(FOOD_MARKS_KEY) || '[]')); } catch { return []; } }, fromState: prefs => normalizeFoodAnchorMarks(prefs.foodAnchorMarks)},
   ];
   /** 启动时对齐一次：本地缓存是当前事实，state.prefs 是随备份走的那份；漂移时以本地为准回写。 */
   function verifyConfigSync() {
