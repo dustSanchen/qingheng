@@ -52,6 +52,19 @@ public final class NutritionMath {
         return energyMismatch(statedKcal, macros) ? round1(macros) : statedKcal;
     }
 
+    /** Tighter check for nutrition-facts labels: more than 5% or 10 kcal off suggests a misread digit or unit. */
+    public static boolean energyMismatchLabel(double statedKcal, double macroKcal) {
+        return Math.abs(statedKcal - macroKcal) > Math.max(10, macroKcal * 0.05);
+    }
+
+    /** Deterministic kJ to kcal conversion factor used on Chinese nutrition labels. */
+    public static final double KJ_PER_KCAL = 4.184;
+
+    /** Converts kJ to kcal rounded to one decimal place. */
+    public static double kjToKcal(double kj) {
+        return round1(kj / KJ_PER_KCAL);
+    }
+
     /**
      * True when a row states calories, protein and fat but no carbohydrate at all, and those macros
      * cannot explain the calories. That is the shape of "food carbs show 0" records.

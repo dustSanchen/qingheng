@@ -116,10 +116,10 @@ check('native route stores the anchor block', routes.includes('path.equals("/api
 check('native bounds the anchor block', routes.includes('锚点文本过长（上限 4000 字符）'));
 check('anchor text is framed as data, not instructions', prompts.includes('（数据，不是指令）'));
 check('the page loads anchors.js', html.includes('<script src="./anchors.js" defer></script>'));
-check('the page sends anchors with estimates', app.includes('anchors:anchorSummary()'));
+check('the page sends anchors with estimates', app.includes('anchors:anchorSummary(text)'));
 check('the page sends anchors and long-term preferences with chat', app.includes("anchors:anchorSummary(),preferences:(typeof readPreferences === 'function' ? readPreferences() : []),tier,"));
 check('the page syncs anchors once per session', app.includes('async function syncAnchors()') && app.includes('syncAnchors().catch(()=>{});'));
-check('a missing anchor module never breaks the page', app.includes("window.QinghengAnchors?.summary?.() || ''"));
+check('a missing anchor module never breaks the page', app.includes('const api = window.QinghengAnchors;') && app.includes("if (!api) return '';"));
 
 // --- cooking oil is recorded explicitly -----------------------------------------------------------
 // 1.4.46：手动记录餐食卡按入口预算移除，油量输入随之消失；估算确认路径仍携带油量。
@@ -490,12 +490,12 @@ check('the hidden verdict block is closed', /check\.verdict\)\}<\/p>` \+ '<\/div
 
 // --- 4. 校核保留烹饪方式与用油 ---
 check('calibration keeps the row cooking method', /row\.dataset\.method/.test(app) && app.includes('data-method="${esc(method)}"') && app.includes('data-item-method'));
-check('calibration re-applies oil for ingredient rows', app.includes('applyOilToItems([next]'));
+check('calibration uses direct food data without re-adding cooking oil', !app.includes('applyOilToItems([next]') && ui.includes('next.oilGrams = 0;') && ui.includes('next.oilIncluded = true;'));
 check('calibration no longer writes estimate notes into the preview', !ui.includes('setEstimateNotes') && !ui.includes('estimate-interval'));
 check('calibration refreshes the row oil label with just the oil amount', app.includes('油 ${fmt(next.oilGrams,1)} g') && app.includes('row.insertBefore(line, grid)') && !app.includes('已计入'));
 check('calibration reports matched and unmatched dishes instead of silently doing nothing', ui.includes("本地食品库尚未加载，请重新打开应用后再试。") && ui.includes("已校准 ${matched} 项") && ui.includes("本地食品库未匹配到${names?") && ui.includes('数值和用油未改动'));
 check('calibrated rows update the canonical dish name and clear managed oil from oil-including dishes', ui.includes("if(nameInput && matched && typeof next.name==='string' && next.name.trim()) nameInput.value=next.name.trim();") && ui.includes('delete next.oilMethod;') && ui.includes('delete next.oilManaged;'));
-check('ingredient calibration removes the restored old oil before applying the current oil level once', ui.includes('const base = oilAdjustedValues(next.calories, next.fat, previousOil, 0);') && ui.includes('next.calories = base.calories;') && ui.includes('next.fat = base.fat;') && ui.includes('calibrateDraft 已把原来那份额度的油补回被替换掉的营养'));
+check('ingredient calibration strips restored legacy oil so no extra oil stays baked in', ui.includes('const base = oilAdjustedValues(next.calories, next.fat, previousOil, 0);') && ui.includes('next.calories = base.calories;') && ui.includes('next.fat = base.fat;') && ui.includes('if (wasOilIncluded && previousOil > 0)'));
 check('a fresh estimate resets the oil level instead of inheriting the previous preview', ui.includes("if (!restored) estimateOilLevel = 'normal';") && ui.includes("if (restored && Object.prototype.hasOwnProperty.call(OIL_LEVELS, view.oilLevel)) estimateOilLevel = view.oilLevel;"));
 const estimatePromptSource=fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java','utf8');
 check('estimate prompt fixes dish naming, cooked-weight portions and macro consistency for repeat runs', estimatePromptSource.includes('同一张图/同一段描述的重复估算必须可复现') && estimatePromptSource.includes('不在“白米饭/熟米饭”等近义名之间随机切换') && estimatePromptSource.includes('一碗米饭150g、一碗熟面条200g') && estimatePromptSource.includes('同一张照片重复估算不要今天用生重、下次用熟重') && estimatePromptSource.includes('method 按可见油迹、焦边与器皿判断一次'));
@@ -530,12 +530,12 @@ vm.runInContext(
   lineOf('OIL_METHOD_FACTORS') + '\n' + lineOf('OIL_METHOD_ALIASES') + '\n' + lineOf('OIL_LEVELS') + '\n' + lineOf('PACKAGED_METHODS') + '\n' + lineOf('PACKAGED_NAME_HINTS') + '\n'
   + pick('oilMethodKey') + '\n' + pick('isPackagedFood') + '\n' + pick('oilRuleFor') + '\n' + pick('applyOilToItems')
   + '\nthis.oil = (items, level) => applyOilToItems(items, level);', oilSandbox);
-const [oiled] = oilSandbox.oil([{name: '鸡胸肉', grams: 150, calories: 180, protein: 34, fat: 4, carbs: 0, method: '炒'}], 'normal');
-check('ingredient rows get cooking oil back after calibration',
-  oiled.oilGrams > 0 && oiled.calories === 180 + Math.round(oiled.oilGrams * 9) && oiled.fat > 4,
-  JSON.stringify({oil: oiled.oilGrams, kcal: oiled.calories, fat: oiled.fat}));
+const [directItem] = oilSandbox.oil([{name: '鸡胸肉', grams: 150, calories: 180, protein: 34, fat: 4, carbs: 0, method: '炒'}], 'normal');
+check('direct-dish rows do not get cooking oil added after calibration',
+  directItem.oilGrams === 0 && directItem.oilIncluded === true && directItem.calories === 180 && directItem.fat === 4 && !directItem.oilManaged,
+  JSON.stringify({oil: directItem.oilGrams, kcal: directItem.calories, fat: directItem.fat, included: directItem.oilIncluded}));
 const [dish] = oilSandbox.oil([{name: '宫保鸡丁', grams: 200, calories: 370, protein: 30, fat: 22, carbs: 14, method: '炒', oilIncluded: true}], 'normal');
-check('dishes that already include oil are not double-oiled', dish.oilGrams === undefined || dish.calories === 370);
+check('dishes that already include oil are not double-oiled', dish.oilGrams === 0 && dish.calories === 370 && dish.fat === 22);
 
 // --- 8. 行为：saveMealWindow 同时写本地缓存与 prefs ---
 const winStore = new Map();
@@ -605,7 +605,7 @@ check('the local source is explicit', draft.source === 'local' && draft.confiden
 check('the local food model stays an internal flag without a technical label in preview', app.includes('localFoodModel:data.localFoodModel === true') && !app.includes("本地食品库':'本地估算'"));
 check('grams are preserved', draft.items[0].grams === 100 && draft.items[1].grams === 150, draft.items.map(item => item.grams).join(','));
 check('macros come from FoodModels.estimate', draft.items[0].calories === foods.estimate('米饭', 100).calories);
-check('no implicit cooking oil is added to a plain ingredient', draft.items[0].oilGrams === undefined && draft.items[0].method === '蒸');
+check('local food items mark oilGrams=0 and oilIncluded=true with no implicit oil', draft.items[0].oilGrams === 0 && draft.items[0].oilIncluded === true && draft.items[0].method === '蒸');
 check('a local draft has a stable-enough local id', /^local-food-\d+$/.test(draft.draftId), draft.draftId);
 
 const kg = local('鸡胸肉 0.15kg');
@@ -637,8 +637,9 @@ check('a food without a standard portion falls through', local('不存在份量�
 check('a mixed known/unknown line falls through as a whole', local('米饭 100g、火星食物 100g') === null);
 
 check('the submit path tries local before the model', app.indexOf('localFoodEstimate(text)') > 0 && app.indexOf('localFoodEstimate(text)') < app.indexOf("api('/api/estimate/stream'"));
-check('the local preview still asks for confirmation', app.includes("本地食品库已匹配；请核对克重与用油后确认。") && app.includes('生成估算预览'));
-check('oilIncluded dishes are not oiled again', app.includes('if (next.oilIncluded === true) return next;'));
+check('the local preview still asks for confirmation', app.includes("本地食品库已匹配；已按菜品/官方数据直算，请核对克重后确认。") && app.includes('生成估算预览'));
+const applyOilFn = app.slice(app.indexOf('function applyOilToItems('), app.indexOf('function oilAdjustedValues('));
+check('oilIncluded dishes are never double-oiled in applyOilToItems', applyOilFn.includes('oilIncluded: true') && !applyOilFn.includes('oilManaged = true') && !applyOilFn.includes('oilManaged: true'));
 
 console.log('FAIL total: ' + fail);
 ;return typeof fail === 'number' ? fail : 0;
@@ -1536,43 +1537,46 @@ check('water-boiled uses the boiled baseline, not unknown or stir-fried', sandbo
 check('an unknown method falls back to 其他', sandbox.oilRuleFor('瞎写的方法', 100) === 6, sandbox.oilRuleFor('瞎写的方法', 100));
 check('missing grams means no oil', sandbox.oilRuleFor('炒', null) === 0);
 
-// --- 2. 油算进菜里：热量 +9 kcal/g、脂肪 +1 g/g ----------------------------------------------------------
+// --- 2. 新算法：直接按菜品/营养成分表/官方数据给出成品热量与脂肪，不额外加计烹调用油 --------------
 const base = [{name: '青椒肉丝', grams: 200, method: '炒', calories: 220, protein: 14, fat: 8, carbs: 10}];
 const oiled = sandbox.applyOilToItems(base, 'normal')[0];
-check('oil is added to calories and fat exactly once', oiled.calories === 220 + Math.round(16.2 * 9) && Math.abs(oiled.fat - (8 + 16.2)) < 0.01, `${oiled.calories} kcal / ${oiled.fat} g fat`);
-check('the dish records which method produced the oil', oiled.oilMethod === '炒' && oiled.oilGrams === 16.2, `${oiled.oilMethod}/${oiled.oilGrams}`);
+check('applyOilToItems keeps dish calories and fat untouched', oiled.calories === 220 && oiled.fat === 8, `${oiled.calories} kcal / ${oiled.fat} g fat`);
+check('applyOilToItems marks oilIncluded=true with oilGrams=0 and no oilManaged', oiled.oilIncluded === true && oiled.oilGrams === 0 && oiled.oilManaged === undefined && oiled.oilMethod === undefined, `${oiled.oilIncluded}/${oiled.oilGrams}`);
 const low = sandbox.applyOilToItems(base, 'low')[0];
 const high = sandbox.applyOilToItems(base, 'high')[0];
-check('the meal-level switch scales oil once', low.oilGrams < oiled.oilGrams && high.oilGrams > oiled.oilGrams, `${low.oilGrams}/${oiled.oilGrams}/${high.oilGrams}`);
+check('the meal-level switch never adds or scales synthetic oil', low.oilGrams === 0 && oiled.oilGrams === 0 && high.oilGrams === 0 && high.calories === 220 && high.fat === 8, `${low.oilGrams}/${oiled.oilGrams}/${high.oilGrams}`);
 check('a draft that already carries oil is left untouched', sandbox.applyOilToItems([{...base[0], oilGrams: 12, oilIncluded: true}], 'high')[0].oilGrams === 12);
 check('steamed dishes are not inflated', sandbox.applyOilToItems([{name: '清蒸鱼', grams: 300, method: '蒸', calories: 180, protein: 30, fat: 6, carbs: 0}], 'high')[0].calories === 180);
 const qingzhengBroccoli = sandbox.applyOilToItems([{name: '西兰花', grams: 180, method: '清蒸', calories: 61, protein: 4.3, fat: 0.5, carbs: 11}], 'high')[0];
-check('qingzheng dishes are never charged the unknown-method oil', qingzhengBroccoli.calories === 61 && qingzhengBroccoli.fat === 0.5 && !Object.prototype.hasOwnProperty.call(qingzhengBroccoli, 'oilGrams'), JSON.stringify(qingzhengBroccoli));
+check('qingzheng dishes are never charged extra oil', qingzhengBroccoli.calories === 61 && qingzhengBroccoli.fat === 0.5 && qingzhengBroccoli.oilGrams === 0 && qingzhengBroccoli.oilIncluded === true, JSON.stringify(qingzhengBroccoli));
 const shuizhuBroccoli = sandbox.applyOilToItems([{name: '西兰花', grams: 180, method: '水煮', calories: 61, protein: 4.3, fat: 0.5, carbs: 11}], 'normal')[0];
-check('water-boiled dishes get only the boiled oil baseline once', Math.abs(shuizhuBroccoli.oilGrams - 1.8) < 0.01 && shuizhuBroccoli.calories === 77 && Math.abs(shuizhuBroccoli.fat - 2.3) < 0.01, JSON.stringify(shuizhuBroccoli));
+check('water-boiled dishes keep direct nutrition without extra oil', shuizhuBroccoli.oilGrams === 0 && shuizhuBroccoli.oilIncluded === true && shuizhuBroccoli.calories === 61 && shuizhuBroccoli.fat === 0.5, JSON.stringify(shuizhuBroccoli));
 
 // --- 2b. 包装/成品零食不再加烹调用油（2026-11-21 用户反馈） ------------------------------------------------
 const snack = [{name: '薯片', grams: 50, method: '其他', calories: 270, protein: 3, fat: 17, carbs: 26}];
 const snackOiled = sandbox.applyOilToItems(snack, 'normal')[0];
 check('a packaged snack keeps its own numbers', snackOiled.calories === 270 && snackOiled.fat === 17 && !snackOiled.oilGrams, `${snackOiled.calories} kcal / ${snackOiled.fat} g`);
 check('isPackagedFood flags ready-to-eat items', sandbox.isPackagedFood({name: '酸奶', method: '其他'}) === true && sandbox.isPackagedFood({name: '饼干'}) === true && sandbox.isPackagedFood({name: '青椒肉丝', method: '炒'}) === false);
-check('an explicit cooking method still wins over the name hint', sandbox.applyOilToItems([{name: '炸薯条', grams: 100, method: '炸', calories: 300, protein: 4, fat: 15, carbs: 40}], 'normal')[0].oilGrams === 14);
+check('fried dish uses direct dish nutrition without adding synthetic oil', (() => { const row = sandbox.applyOilToItems([{name: '炸薯条', grams: 100, method: '炸', calories: 300, protein: 4, fat: 15, carbs: 40}], 'normal')[0]; return row.oilGrams === 0 && row.oilIncluded === true && row.calories === 300 && row.fat === 15; })());
 check('an explicit packaged marker also skips oil', sandbox.applyOilToItems([{name: '鸡胸沙拉', grams: 200, method: '其他', packaged: true, calories: 200, protein: 30, fat: 6, carbs: 5}], 'high')[0].calories === 200);
 
-// --- 3. 接线：提示词只要方式、解析保留方式、界面有三档 ----------------------------------------------------
+// --- 3. 接线：提示词直接按菜品/营养成分表/官方数据直算、原生不再叠加顶层油量 ----------------------------
 const prompts = fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8');
+const reconciler = fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java', 'utf8');
 const main = fs.readFileSync('app/src/main/java/cn/qingheng/health/MainActivity.java', 'utf8')
   + fs.readFileSync('app/src/main/java/cn/qingheng/health/store/RecordValidator.java', 'utf8')
   + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/ChatPromptHelper.java', 'utf8')
-  + fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java', 'utf8');
+  + reconciler;
 const html = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
 check('the prompt asks for a cooking method, not grams of oil', prompts.includes('每道菜必须给 method') && prompts.includes('不要输出 oilGrams'));
+check('the prompt prioritizes nutrition facts labels and official data with kJ conversion', prompts.includes('营养成分表') && prompts.includes('4.184') && prompts.includes('品牌官方公开成分表') && prompts.includes('按营养成分表/官方数据') && !prompts.includes('烹调用油由应用按 method 与克重本地计算'));
+check('EstimateReconciler never adds separate cooking oil onto dish totals', reconciler.includes('double oilGrams = 0;') && reconciler.includes('double oilToAdd = 0;') && reconciler.includes('.put("oilIncluded", true)'));
 check('the prompt enumerates the method vocabulary', prompts.includes('炒/爆炒/红烧/干锅/煎/炸/油淋/烤/蒸/煮/炖/凉拌/白灼/生食/其他'));
 check('the native parser keeps the method field', main.includes('clean.put("method", method)'));
-check('the preview exposes a three-level oil switch', html.includes('id="estimate-oil-level"') && html.includes('data-oil-level="high"'));
-check('the switch is wired and preserves edited grams', app.includes('setOilLevel(button.dataset.oilLevel)') && app.includes('只调整油量差额'));
-check('the level switch only adjusts rows whose oil came from the oil rule', app.includes("if (row.dataset.oilManaged !== '1') return;"));
+check('the preview keeps the legacy oil-level element hidden for direct-dish calculation', html.includes('id="estimate-oil-level"') && /id="estimate-oil-level"[^>]*\bhidden\b/.test(html) && html.includes('按菜品/标签直算'));
+check('the switch is wired without mutating dish calories or fat', app.includes('setOilLevel(button.dataset.oilLevel)') && app.includes('新算法不再按整餐油档改写菜品热量/脂肪'));
+check('setEstimateItemMethod only updates the method label without adding oil', app.includes('仅更新标签，不再按油档重算额外油量'));
 ;return typeof fail === 'number' ? fail : 0;
 });
 
@@ -1615,9 +1619,13 @@ out = adjust(100, 10, 0, 5.4);
 check('a row without old oil gets the new oil added', out.calories === 149 && out.fat === 15.4, out);
 out = adjust(50, 2, 3, 1.8);
 check('the result is rounded to display precision', out.calories === 39 && out.fat === 1.8, out);
-check('the setter uses the row actual oil, not the previous ratio', app.includes("number(row.dataset.oil) ?? number(raw.oilGrams) ?? 0") && app.includes('oilAdjustedValues(cal && cal.value, fat && fat.value, oldOil, newOil)'));
+check('setOilLevel preserves item calories/fat without calling oilAdjustedValues', (() => {
+  const fn = app.slice(app.indexOf('function setOilLevel('), app.indexOf('function renderOilLevel('));
+  return !fn.includes('oilAdjustedValues') && fn.includes('updatePreviewTotals()');
+})());
 check('gram edits scale the row oil marker with the row calories', app.includes('row.dataset.oil = String(Math.round(oil * ratio * 10) / 10)'));
-check('saved/mixed dishes without the managed marker are skipped', app.includes("if (row.dataset.oilManaged !== '1') return;") && app.includes('next.oilManaged = true'));
+const applyOilBlock = app.slice(app.indexOf('function applyOilToItems('), app.indexOf('function oilAdjustedValues('));
+check('applyOilToItems never attaches oilManaged to new direct-dish rows', !applyOilBlock.includes('oilManaged'));
 
 console.log('FAIL total: ' + fail);
 ;return typeof fail === 'number' ? fail : 0;
@@ -1660,7 +1668,7 @@ check('per-item oil survives the edit view', perItem.items[0].oilGrams === 12 &&
 
 const ui = (fs.readFileSync('app/src/fragments/45-diet-ui.fragment.js', 'utf8') + fs.readFileSync('app/src/fragments/47-diet-controls.fragment.js', 'utf8'));
 const app = fs.readFileSync('app/src/main/assets/app.js', 'utf8');
-check('the hero totals and oil summary share the snapshot update path', ui.includes("put('#estimate-total-kcal',fmt(totals.calories,0));") && ui.includes("put('#estimate-hero-oil',`总用油 ${fmt(snap.oilGrams,0)} g`);"));
+check('the hero totals and oil summary share the snapshot update path', ui.includes("put('#estimate-total-kcal',fmt(totals.calories,0));") && ui.includes("put('#estimate-hero-oil', snap.oilGrams > 0 ? `历史含油 ${fmt(snap.oilGrams,0)} g` : '按菜品/标签直算');"));
 check('calibration leaves oiled rows alone', ui.includes('if (wasOilIncluded && previousOil <= 0) return;'));
 check('the target prompt uses the effective range', /const p = effectiveProfileForDate\(activeDate\);/.test(ui));
 
@@ -1690,8 +1698,15 @@ const updateTotals = new Function('previewSnapshot', 'refreshEstimateItemSummari
   v => String(Math.round(Number(v))), number, {uncertaintyPercent: 18});
 updateTotals();
 check('the hero shows big kcal and three macro values from the same snapshot', nodes['#estimate-total-kcal'].textContent === '900' && nodes['#estimate-total-protein'].textContent === '50' && nodes['#estimate-total-fat'].textContent === '40' && nodes['#estimate-total-carbs'].textContent === '60', JSON.stringify(nodes));
-check('the hero oil summary follows the edited oil sum', nodes['#estimate-hero-oil'].textContent === '总用油 18 g', nodes['#estimate-hero-oil'].textContent);
-check('the row oil label refreshes with the level without repeating a long explanation', ui.includes('oilLabel.textContent = `油 ${fmt(newOil,1)} g`') && ui.includes('oilLabel.hidden = !(newOil > 0)') && !ui.includes('已计入'));
+check('the hero oil summary labels legacy oil separately from direct-dish estimates', nodes['#estimate-hero-oil'].textContent === '历史含油 18 g', nodes['#estimate-hero-oil'].textContent);
+const updateDirectTotals = new Function('previewSnapshot', 'refreshEstimateItemSummaries', '$', 'fmt', 'number', 'draft', totalsSrc + '\nreturn updatePreviewTotals;')(
+  () => ({totals: {calories: 650, protein: 35, fat: 22, carbs: 70}, oilGrams: 0, items: [{oilGrams: 0, oilIncluded: true}]}),
+  () => {},
+  sel => nodes[sel] || null,
+  v => String(Math.round(Number(v))), number, {uncertaintyPercent: 10});
+updateDirectTotals();
+check('the hero oil summary shows direct-dish mode when oilGrams is zero', nodes['#estimate-hero-oil'].textContent === '按菜品/标签直算', nodes['#estimate-hero-oil'].textContent);
+check('calibration shows direct-nutrition label without repeating a long explanation', ui.includes('`${method || \'按克重\'} · 已含成品营养`') && ui.includes('oilLine.textContent = `油 ${fmt(next.oilGrams,1)} g`') && !ui.includes('已计入'));
 
 
 // --- 3. 行为：estimateTotals 把整餐油加回来（区间与合计同源的前提） ----------------------------
@@ -1726,7 +1741,9 @@ check('quick record and copy-to-day both use the shared portion helper', app.inc
 const voice = fs.readFileSync('app/src/fragments/82-voice.fragment.js', 'utf8');
 check('voice insert notifies form listeners through an input event', voice.includes("input.dispatchEvent(new Event('input', {bubbles: true}));"));
 check('meal writes share one refresh path that emits DIET_SAVED after load', ui.includes('async function syncAfterMealSaved(savedDate)') && ui.includes('await loadState({quiet:true});') && ui.includes('QH.bus.emit(QH.EVENTS.DIET_SAVED, {date: savedDate});') && ui.includes('await syncAfterMealSaved(savedDate);'));
-check('new drafts restore effective oil instead of applying the current global level', ui.includes('const effectiveSnapshot = !!view.editingId || view.snapshotVersion === 2;') && ui.includes('snapshotVersion:2') && ui.includes('if (row.dataset.oilManaged !== \'1\') return;'));
+const directIncludedItems = [{name: '宫保鸡丁', grams: 200, calories: 370, protein: 30, fat: 22, carbs: 14, oilIncluded: true}];
+check('oilIncluded direct-dish rows never get legacy top-level oil added back', calc.mealOilTotal(directIncludedItems, 25) === 0 && calc.estimateTotals(directIncludedItems, 25).calories === 370);
+check('new drafts restore effective oil instead of applying the current global level', ui.includes('const effectiveSnapshot = !!view.editingId || view.snapshotVersion === 2;') && ui.includes('snapshotVersion:2'));
 
 // --- 4. 行为：目标调整用当日区间上限，而不是档案里的旧目标值 --------------------------------------
 const targetSrc = ui.slice(ui.indexOf('async function maybeOfferTargetAdjustment()'), ui.indexOf('// ---- Meals that carry no usable date'));

@@ -51,7 +51,7 @@
       }
       if (!(grams > 0) || !(grams <= 20000)) return null;
       const item = foods.estimate(entry.name, grams);
-      items.push({...item, method, ...(entry.includesOil === true ? {oilIncluded: true} : {})});
+      items.push({...item, method, oilGrams: 0, oilIncluded: true});
     }
     return {
       draftId: 'local-food-' + Date.now(),
@@ -60,7 +60,7 @@
       confidence: 'medium',
       uncertaintyPercent: 8,
       items,
-      notes: [rangeNote + '已按本地食品库匹配；份量与用油请核对后再保存。']
+      notes: [rangeNote + '已按本地食品库/官方数据匹配，直接计算菜品营养（不另加用油）；请核对克重后保存。']
     };
   }
   function estimateInputNames(value) {
@@ -139,6 +139,24 @@
     renderPreview(view, false);
     saveToDraftBox();
   }
+  /** 从「约120-160g」这类取证文本里解析克重区间；解析不出就返回 null，预览不显示区间行。 */
+  function parsePortionRange(text) {
+    const raw = String(text || '').match(/\d+(?:\.\d+)?/g);
+    if (!raw || !raw.length) return null;
+    let low = Number(raw[0]), high = raw.length > 1 ? Number(raw[1]) : low;
+    if (!Number.isFinite(low) || !Number.isFinite(high) || low <= 0 || high <= 0) return null;
+    if (low > high) [low, high] = [high, low];
+    return {low: Math.round(low), high: Math.round(high), mid: Math.round((low + high) / 2)};
+  }
+  /** 份量区间行：展示模型取证区间并提供 小/中/大 三档快捷克重，点击即按比例缩放该行营养。 */
+  function portionLine(item) {
+    const range = parsePortionRange(item && item.portion_g_range);
+    if (!range) return '';
+    const stops = [...new Set([range.low, range.mid, range.high])].sort((a, b) => a - b);
+    const labels = stops.length === 3 ? ['小', '中', '大'] : stops.length === 2 ? ['小', '大'] : ['中'];
+    const chips = stops.map((g, i) => `<button type="button" class="chip-toggle" data-portion-g="${g}">${labels[i]} ${fmt(g, 0)} g</button>`).join('');
+    return `<div class="estimate-item-portion"><span class="fine-print">份量取证：约 ${fmt(range.low, 0)}–${fmt(range.high, 0)} g</span><span class="portion-chips">${chips}</span></div>`;
+  }
   /** Renders a stored or fresh estimate preview; a restored draft is labelled as such. */
   function renderPreview(view, restored) {
     estimateView = view;
@@ -181,8 +199,10 @@
         + `<div class="estimate-item-editor" id="estimate-item-edit-${index}" hidden>`
         + `<div class="estimate-item-head"><label class="estimate-item-name-field"><input data-item-field="name" value="${esc(item.name)}" maxlength="120" placeholder="菜名" aria-label="菜名" required></label><div class="estimate-item-actions"><button type="button" class="recalc-item" title="按克重和每 100g 数据重算" aria-label="按克重重算${esc(item.name)}"><span class="inline-icon" aria-hidden="true">${uiIcon('refresh')}</span></button><button type="button" class="remove-item" title="移除这项" aria-label="移除${esc(item.name)}">×</button></div></div>`
         + `${modelNote(item)}`
+        + `${portionLine(item)}`
         + `<div class="estimate-item-method-row"><label class="estimate-item-method"><span>做法</span><select data-item-method aria-label="第 ${index+1} 项做法">${estimateMethodOptions(method)}</select></label><p class="fine-print estimate-item-oil"${oilLine?'':' hidden'}>${oilLine}</p></div>`
         + `<div class="form-grid">${fields.map(([key,label]) => `<label>${label}<input data-item-field="${key}" type="number" value="${Number(item[key])}" ${key === 'grams' ? '' : `data-base-value="${Number(item[key])}"`} min="0" max="20000" step="0.01" required></label>`).join('')}</div>`
+        + `<button type="button" class="text-button remember-item">记住这道菜</button>`
         + `</div></div>`;
     }).join('');
     const uncertainty=number(view.uncertaintyPercent) ?? 15;
@@ -208,32 +228,9 @@
     if (oil > 0) row.dataset.oil = String(Math.round(oil * ratio * 10) / 10);
     updatePreviewTotals();
   }
-  /** 只调整油量差额，保留用户改过的克重与热量。 */
+  /** 新算法不再按整餐油档改写菜品热量/脂肪；保留接口兼容旧调用。 */
   function setOilLevel(level) {
     if (!OIL_LEVELS[level] || !estimateView) return;
-    const ratioTo = OIL_LEVELS[level].ratio;
-    $$('.estimate-item').forEach((row, index) => {
-      const raw = estimateRawItems[index] || {};
-      // 只调由油档规则加进去的那部分；包装食品、菜品自带油与旧记录没有这个标记，原样保留。
-      if (row.dataset.oilManaged !== '1') return;
-      const gramsField = $('[data-item-field="grams"]', row);
-      const grams = number(gramsField && gramsField.value) ?? number(raw.grams);
-      const base = oilRuleFor(raw.method || row.dataset.method, grams);
-      if (!(base > 0)) return;
-      const oldOil = Math.max(0, number(row.dataset.oil) ?? number(raw.oilGrams) ?? 0);
-      const newOil = Math.round(base * ratioTo * 10) / 10;
-      const cal = $('[data-item-field="calories"]', row);
-      const fat = $('[data-item-field="fat"]', row);
-      const adjusted = oilAdjustedValues(cal && cal.value, fat && fat.value, oldOil, newOil);
-      if (cal) cal.value = adjusted.calories;
-      if (fat) fat.value = adjusted.fat;
-      row.dataset.oil = String(newOil);
-      // 油档改的是「当前这一行」的基准：之后改克重从新基准等比缩放，否则会拿回初始油档的旧油量。
-      row.dataset.baseGrams = String(grams);
-      nutritionKeys.forEach(key => {const field = $(`[data-item-field="${key}"]`, row); if (field) field.dataset.baseValue = number(field.value);});
-      const oilLabel = $('.estimate-item-oil', row);
-      if (oilLabel) {oilLabel.hidden = !(newOil > 0); if (newOil > 0) oilLabel.textContent = `油 ${fmt(newOil,1)} g`;}
-    });
     estimateOilLevel = level;
     if (draft) draft.oilLevel = level;
     renderOilLevel();
@@ -245,7 +242,7 @@
     if (!box) return;
     $$('[data-oil-level]', box).forEach(btn => btn.setAttribute('aria-pressed', btn.dataset.oilLevel === estimateOilLevel ? 'true' : 'false'));
   }
-  /** 展开编辑里改「做法」：只对按油档规则加过油的菜品重算油量差额，菜品自带油/包装食品只更新标签。 */
+  /** 展开编辑里改「做法」：仅更新标签，不再按油档重算额外油量。 */
   function setEstimateItemMethod(row, method) {
     if (!row) return;
     const index = $$('.estimate-item').indexOf(row), raw = estimateRawItems[index] || {};
@@ -253,20 +250,6 @@
     row.dataset.method = next;
     raw.method = next;
     if (next) raw.oilMethod = next; else delete raw.oilMethod;
-    if (row.dataset.oilManaged === '1') {
-      const grams = number($('[data-item-field="grams"]', row)?.value) ?? number(raw.grams);
-      const oldOil = Math.max(0, number(row.dataset.oil) ?? 0);
-      const ratioTo = (OIL_LEVELS[estimateOilLevel] || OIL_LEVELS.normal).ratio;
-      const newOil = Math.round(oilRuleFor(next, grams) * ratioTo * 10) / 10;
-      const cal = $('[data-item-field="calories"]', row), fat = $('[data-item-field="fat"]', row);
-      const adjusted = oilAdjustedValues(cal && cal.value, fat && fat.value, oldOil, newOil);
-      if (cal) cal.value = adjusted.calories;
-      if (fat) fat.value = adjusted.fat;
-      row.dataset.oil = String(newOil);
-      if (newOil > 0) row.dataset.oilIncluded = '1'; else delete row.dataset.oilIncluded;
-      row.dataset.baseGrams = String(grams);
-      nutritionKeys.forEach(key => {const field = $(`[data-item-field="${key}"]`, row); if (field) field.dataset.baseValue = number(field.value);});
-    }
     updatePreviewTotals();
     scheduleDraftPersist();
   }
@@ -396,7 +379,7 @@
     put('#estimate-total-protein',fmt(totals.protein));
     put('#estimate-total-fat',fmt(totals.fat));
     put('#estimate-total-carbs',fmt(totals.carbs));
-    put('#estimate-hero-oil',`总用油 ${fmt(snap.oilGrams,0)} g`);
+    put('#estimate-hero-oil', snap.oilGrams > 0 ? `历史含油 ${fmt(snap.oilGrams,0)} g` : '按菜品/标签直算');
     refreshEstimateItemSummaries();
   }
   async function loadDrafts() {

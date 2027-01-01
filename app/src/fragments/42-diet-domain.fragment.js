@@ -127,10 +127,9 @@
     // for a 261 kcal bowl of rice. The saved record applies the same rule server-side.
     const patched = (items || []).map(item => ({...item, carbs: carbOfItem(item)}));
     const totals = totalsFor(patched);
-    // 用油按菜归属后，油已经算在各菜的 calories/fat 里；只有旧草稿（菜里没有 oilGrams）才把整餐油再加一次。
+    // 新算法不再单独加计烹调用油：若明细已按成品直算（oilIncluded=true）或油档新口径记账，一律不叠加顶层旧油量。
     const itemsOil = (patched || []).reduce((sum, item) => sum + (number(item.oilGrams) || 0), 0);
-    // oilManaged 表示这一行已按新油档规则记账：做法改成零油时也属于新格式，不能再被顶层旧油兜底加回来。
-    const perItemModel = patched.some(item => item && item.oilManaged === true);
+    const perItemModel = patched.some(item => item && (item.oilManaged === true || item.oilIncluded === true));
     const oil = itemsOil > 0 || perItemModel ? 0 : Math.max(0, number(legacyOilGrams) ?? 0);
     if (oil > 0) {
       totals.calories = (totals.calories ?? 0) + oil * 9;
@@ -141,7 +140,7 @@
   /** 整餐油量：新格式按各项之和；只有旧记录（各菜都没有油量）才使用顶层兜底值。 */
   function mealOilTotal(items, legacyOilGrams = 0) {
     const perItem = (Array.isArray(items) ? items : []).reduce((sum, item) => sum + Math.max(0, number(item && item.oilGrams) || 0), 0);
-    const perItemModel = (Array.isArray(items) ? items : []).some(item => item && item.oilManaged === true);
+    const perItemModel = (Array.isArray(items) ? items : []).some(item => item && (item.oilManaged === true || item.oilIncluded === true));
     const oil = perItem > 0 || perItemModel ? perItem : Math.max(0, number(legacyOilGrams) ?? 0);
     return Math.round(oil * 10) / 10;
   }
@@ -280,24 +279,13 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     if (!(g > 0)) return 0;
     return Math.round((g / 100 * factor) * 10) / 10;
   }
-  function applyOilToItems(items, level = 'normal') {
-    const ratio = (OIL_LEVELS[level] || OIL_LEVELS.normal).ratio;
-    return (Array.isArray(items) ? items : []).map(item => {
-      const next = {...item};
-      // A dish that already includes its cooking oil must stay untouched even when its oilGrams is 0.
-      if (next.oilIncluded === true) return next;
-      if (isPackagedFood(next)) return next;
-      const oil = Math.round(oilRuleFor(next.method, next.grams) * ratio * 10) / 10;
-      if (!(oil > 0)) return next;
-      next.oilGrams = oil;
-      next.oilMethod = String(next.method || '其他');
-      next.calories = (number(next.calories) || 0) + Math.round(oil * 9);
-      next.fat = Math.round(((number(next.fat) || 0) + oil) * 10) / 10;
-      next.oilIncluded = true;
-      // 标出这勺油是本应用的油档规则加进去的；之后调「少/一般/多」只调它，不碰菜品自带油。
-      next.oilManaged = true;
-      return next;
-    });
+  /** 新算法：不再按烹饪方式另加烹调用油；保留同名接口以兼容历史调用，直接按菜品/官方数据返回。 */
+  function applyOilToItems(items, _level = 'normal') {
+    return (Array.isArray(items) ? items : []).map(item => ({
+      ...(item || {}),
+      oilGrams: number(item && item.oilGrams) > 0 ? number(item.oilGrams) : 0,
+      oilIncluded: true
+    }));
   }
   /** Remove the oil already present in a row, then add the newly selected oil. Never return negative nutrition. */
   function oilAdjustedValues(calories, fat, oldOil, newOil) {
@@ -546,6 +534,8 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     const name = typeof item.name === 'string' ? item.name.trim() : '';
     if (!name || name.length > ESTIMATE_LIMITS.name) return false;
     if (item.method != null && (typeof item.method !== 'string' || item.method.length > 20)) return false;
+    // portion_g_range 只作预览参考文本（模型对克重的取证区间），非字符串或超长直接判坏行。
+    if (item.portion_g_range != null && (typeof item.portion_g_range !== 'string' || item.portion_g_range.length > 40)) return false;
     const numeric = [
       ['grams', ESTIMATE_LIMITS.grams],
       ['calories', ESTIMATE_LIMITS.calories],

@@ -424,30 +424,85 @@
     }
     finally {clearInterval(adviceTicker); button.disabled=false;}
   }
-  function clearImage() {lastCaptureId='';mealPhotoMeta=photoMeta(null);mealEvalImage=null;imageVersion++;imageData=null;imageBusy=false;$('#meal-image').value='';$('#meal-gallery').value='';$('#image-preview').hidden=true;$('#meal-image-preview').removeAttribute('src');}
-  async function compressImage(file) {
+  function clearImage() {lastCaptureId='';mealPhotoMeta=photoMeta(null);mealEvalImage=null;mealEvalImage2=null;imageData2=null;imageVersion++;imageBusy=false;imageData=null;$('#meal-image').value='';$('#meal-gallery').value='';for(const id of ['#meal-image2','#meal-gallery2']){const node=$(id);if(node)node.value='';}$('#image-preview').hidden=true;$('#meal-image-preview').removeAttribute('src');const box=$('#image-preview2');if(box)box.hidden=true;const view=$('#meal-image2-preview');if(view)view.removeAttribute('src');if(typeof syncPhotoAddLabel==='function')syncPhotoAddLabel();}
+  async function compressImage(file, opts) {
     if (/\.hei[cf]$/i.test(file.name) || /hei[cf]/i.test(file.type)) throw new Error('暂不支持 HEIC / HEIF。请先在相册导出为 JPEG，再上传。');
     if (!['image/jpeg','image/png','image/webp'].includes(file.type)) throw new Error('请选择 JPEG、PNG 或 WebP 图片；暂不支持此格式。');
     if (file.size>20*1024*1024) throw new Error('图片过大，请选择小于 20MB 的图片。');
+    // 分场景清晰度（P2）：营养成分表/菜单小字需要更高的面积与质量上限，菜品照沿用原档控制 token。
+    const MAX_PIXELS=Number(opts&&opts.maxPixels)>0?Math.min(Math.round(Number(opts.maxPixels)),3200000):1600000;
+    const QUALITY=Math.min(Math.max(Number(opts&&opts.quality)||.85,.5),1);
     const url=URL.createObjectURL(file);
     try {
       const image=await new Promise((resolve,reject) => {const node=new Image();node.onload=()=>resolve(node);node.onerror=()=>reject(new Error('无法解码这张图片，请换一张 JPEG / PNG 图片。'));node.src=url;});
       if (!image.naturalWidth || !image.naturalHeight) throw new Error('图片尺寸无效。');
-      // 总像素面积上限 1,600,000 px：按面积缩放能保住竖屏/长图的短边像素，只限长边会把它压得太小。
-      // 同时限制单边不超过 8192 px（模型侧上限），min 里的 1 保证绝不放大。
-      const MAX_PIXELS=1600000,MAX_SIDE=8192;
+      // 总像素面积上限按场景给定；同时限制单边不超过 8192 px（模型侧上限），min 里的 1 保证绝不放大。
+      const MAX_SIDE=8192;
       const scale=Math.min(1,Math.sqrt(MAX_PIXELS/(image.naturalWidth*image.naturalHeight)),MAX_SIDE/Math.max(image.naturalWidth,image.naturalHeight));
       const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.floor(image.naturalWidth*scale));canvas.height=Math.max(1,Math.floor(image.naturalHeight*scale));
       const context=canvas.getContext('2d');if(!context) throw new Error('此浏览器不支持图片压缩，请使用餐食文字描述。');
       context.fillStyle='#ffffff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0,canvas.width,canvas.height);
       compressImage.lastMeta={w:canvas.width,h:canvas.height};
-      return canvas.toDataURL('image/jpeg',.85);
+      return canvas.toDataURL('image/jpeg',QUALITY);
     } finally {URL.revokeObjectURL(url);}
   }
   let itemRecalcReturnFocus = null;
   /** The user's own anchor table, sent along so the model reuses the same numbers (rules.md 第五节). */
-  function anchorSummary() {
-    try {return window.QinghengAnchors?.summary?.() || '';} catch {return '';}
+  function anchorSummary(text) {
+    try {
+      const api = window.QinghengAnchors;
+      if (!api) return '';
+      // 估算请求带上下文文字时按相关性检索注入（Top 8 + 油档一行 + 用户确认记录）；
+      // 纯图片或聊天/建议仍用整表摘要，行为不变。
+      if (text && typeof api.search === 'function') return anchorsForMeal(api, text);
+      return api.summary?.() || '';
+    } catch {return '';}
+  }
+  const FOOD_MARKS_KEY = 'qingheng.food-anchor-marks.v1';
+  const FOOD_MARKS_LIMIT = 30;
+  /** 用户在预览里点「记住这道菜」沉淀的确认值；本地 localStorage，不进 state.json。 */
+  function foodAnchorMarks() {
+    try {const rows = JSON.parse(localStorage.getItem(FOOD_MARKS_KEY) || '[]'); return Array.isArray(rows) ? rows : [];}
+    catch {return [];}
+  }
+  function rememberFoodAnchor(item) {
+    const name = String(item && item.name || '').trim().slice(0, 120);
+    const grams = number(item && item.grams);
+    if (!name || !(grams > 0)) return false;
+    const rows = foodAnchorMarks().filter(row => row && String(row.name || '').trim() !== name);
+    rows.push({name, grams: Math.round(grams * 10) / 10,
+      calories: Math.round(number(item.calories) || 0), protein: Math.round((number(item.protein) || 0) * 10) / 10,
+      fat: Math.round((number(item.fat) || 0) * 10) / 10, carbs: Math.round((number(item.carbs) || 0) * 10) / 10,
+      method: String(item.method || '').slice(0, 8), ts: new Date().toISOString()});
+    try {
+      localStorage.setItem(FOOD_MARKS_KEY, JSON.stringify(rows.slice(Math.max(0, rows.length - FOOD_MARKS_LIMIT))));
+      return true;
+    } catch { return false; }
+  }
+  function foodAnchorMarksText() {
+    const rows = foodAnchorMarks();
+    if (!rows.length) return '';
+    return '【用户在预览里确认过的菜品（同名菜必须沿用这些数值）】' + rows.slice(-10).map(row =>
+      `${row.name} ${row.grams}g≈${row.calories}kcal/蛋白${row.protein}g/脂肪${row.fat}g/碳水${row.carbs}g${row.method ? `/做法${row.method}` : ''}`).join('；');
+  }
+  /** 估算锚点按相关性检索：只注入与本次输入匹配的条目（Top 8）+ 油档一行 + 用户确认记录；无命中回退整表摘要。 */
+  function anchorsForMeal(api, text) {
+    const queries = String(text || '').split(/[、，,。；;！!？?\s]+/).map(s =>
+      s.replace(/\d+(?:\.\d+)?\s*(?:g|克|kg|毫升|ml|份|个|碗|杯|只|条|块)?/gi, '').trim()).filter(s => s.length >= 2).slice(0, 12);
+    const seen = new Map();
+    for (const q of queries) {
+      for (const row of (api.search(q, 4) || [])) if (!seen.has(row.name)) seen.set(row.name, row);
+    }
+    const lines = ['【用户既有估算锚点（必须沿用，不要另创数值）】'];
+    const marks = foodAnchorMarksText();
+    if (marks) lines.push(marks);
+    lines.push('按烹调方式估油：' + (api.data?.oilByMethod || []).map(row =>
+      `${row.method} ${row.gramsMin}~${row.gramsMax}g(${row.kcalMin}~${row.kcalMax}kcal)`).join('；'));
+    const rows = [...seen.values()].slice(0, 8);
+    if (rows.length) lines.push('与本次输入相关的条目：' + rows.map(row =>
+      `${row.name} ${row.portion}≈${row.calories}kcal/蛋白${row.protein}g/脂肪${row.fat}g`).join('；'));
+    else if (!marks) return api.summary ? String(api.summary()).slice(0, 1200) : '';
+    return lines.join('\n');
   }
   /** Stores the anchor block natively once per session so push/advice prompts can reuse it too. */
   async function syncAnchors() {

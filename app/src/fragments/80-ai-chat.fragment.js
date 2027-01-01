@@ -573,13 +573,15 @@
   // Tell the native layer which field opened the camera, so a recovered capture lands in the right place.
   const declareImageTarget = target => {try {const bridge = window.QinghengNative; if (bridge && typeof bridge.imageTarget === 'function') bridge.imageTarget(target);} catch {}};
   ['#meal-image','#meal-gallery'].forEach(id=>$(id).addEventListener('click',()=>declareImageTarget('meal')));
+  // 第二槽位（营养成分表/侧面/碗深）：原生相机按 meal2 交付并用更高的文字清晰度编码。
+  ['#meal-image2','#meal-gallery2'].forEach(id=>$(id).addEventListener('click',()=>declareImageTarget('meal2')));
   ['#chat-image','#chat-gallery'].forEach(id=>$(id).addEventListener('click',()=>declareImageTarget('chat')));
   ['#advice-image','#advice-gallery'].forEach(id=>$(id)?.addEventListener('click',()=>declareImageTarget('advice')));
   // The Android layer hands a capture back here when the page had to reload while the camera was open.
   window.__qinghengPendingImage = payload => {
     let parsed;
     try {parsed = typeof payload === 'string' ? JSON.parse(payload) : payload;} catch {return false;}
-    if (!parsed || !['chat','meal','advice'].includes(parsed.target) || typeof parsed.data !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(parsed.data)) return false;
+    if (!parsed || !['chat','meal','meal2','advice'].includes(parsed.target) || typeof parsed.data !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(parsed.data)) return false;
     if (parsed.id && parsed.id === lastCaptureId) return true;
     if (parsed.target === 'chat') {
       chatImageVersion++; chatImageBusy = false; chatImage = parsed.data; chatPhotoMeta=photoMeta(parsed); showPhotoTime('chat',chatPhotoMeta);
@@ -595,8 +597,15 @@
       feedback($('#training-advice-feedback'),'照片已就绪，已压缩并移除元数据。');
       $('#advice-image-preview').scrollIntoView({block:'nearest',behavior:'auto'});
     } else {
-      syncCalendarDay(); imageVersion++; imageBusy = false; imageData = parsed.data; mealEvalImage=null; mealPhotoMeta=photoMeta(parsed); showPhotoTime('meal',mealPhotoMeta);
-      $('#meal-image-preview').src = parsed.data; $('#image-preview').hidden = false;
+      syncCalendarDay();
+      // 主图已在时同一张捕获落入第二槽位（营养成分表/侧面/碗深）；meal2 目标（第二槽位发起的拍摄）
+      // 即使主图还空着也先按主图收，避免出现只有辅图的估算。是否多图由用户是否再拍决定。
+      const toSecond = typeof setMealSecondImage === 'function' && (imageData || parsed.target === 'meal2') && imageData;
+      if (toSecond) setMealSecondImage(parsed.data);
+      else {
+        imageVersion++; imageBusy = false; imageData = parsed.data; mealEvalImage=null; mealPhotoMeta=photoMeta(parsed); showPhotoTime('meal',mealPhotoMeta);
+        $('#meal-image-preview').src = parsed.data; $('#image-preview').hidden = false;
+      }
       switchTab('records');
       feedback($('#estimate-feedback'),'照片已就绪，已压缩并移除元数据。确认同意后可生成估算预览。');
       $('#image-preview').scrollIntoView({block:'nearest',behavior:'auto'});

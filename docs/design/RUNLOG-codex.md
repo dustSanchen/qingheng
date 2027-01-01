@@ -2969,3 +2969,70 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 
 - **门禁与真机（全部 exit code 与关键数字）**：assemble（39 片段，app.js 899,705 B）exit0；node --check app.js exit0；check-architecture 62 checks / 1 存量 WARN exit0；test-all 13 run / 0 failed exit0；aesthetic-audit OK（accent 11、字号9档、token 外 hex 0）exit0；entry-budget 9 PASS / 0 WARN exit0；ai-flavor exit0（4 项存量 WARN，大间距离格 110 ≤110）；check-docs exit1 仅「README APK 徽章 811 KB vs 实际 823 KB（842,973 B）」——按边界不改 README；git -c core.whitespace=cr-at-eol diff --check exit0；build.ps1 exit0；verify-web-apk PACKAGED CHECK PASSED exit0。最终 APK dist/qingheng-1.5.96.apk 842,973 B，SHA-256 00AEE994097B530E57335303CEEF68EB06B8E2A74A11E98D6687B02BF8ACEEC6。真机 3cba2bdc 覆盖安装成功（18:05 后，保留数据/Key），device.mjs smoke exit0、JS errors none、截图非全黑；真机记录页新提示可见且无「视觉模型」，标题为今日 2 条测试餐食；只读滚动核对：2 条测试记录渲染正常、g 单位空格、来源显示「联网估算」、用油/做法显示合理、无横向溢出或截断；未点击删除/编辑、未写入或改写测试记录，报告不记录其饮食明细。本轮未发起真实 DeepSeek 在线识图请求，识图精度/真实延迟未实测。未提交、未 push。
 - **收尾同步（2026-12-26 18:14）**：README APK 徽章由并行会话遗留的 811 KB 同步为实际 823 KB（dist/qingheng-1.5.96.apk 842,973 B），check-docs 13/13 通过；随后提交并推送 localmirror/source/public 三远端。
+
+### 2027-01-01 17:00 · 1.5.96 算法优化：取消单独叠加烹调用油，改为菜品/营养成分表/官方数据直算
+
+- **根因**：此前 `Prompts.java` 要求模型只输出食材本身营养并禁止输出 `oilGrams`，再由本地 `applyOilToItems` 按 `method × 克重` 额外加上烹调用油（炸 14 g/100g ≈ +126 kcal/100g），`EstimateReconciler.java` 与校核路径 `installDietCalibrate()` 也会二次叠加/补回油量，导致外卖、成品菜及包装食品频繁多算热量与脂肪。
+- **改动**：
+  - `app/src/main/java/cn/qingheng/health/ai/Prompts.java`：`PROMPT_VERSION` 11→12；`chat()` 与 `mealEstimate()` 均改为优先「用户锚点 > 拍摄/文字营养成分表与包装标签（`kJ ÷ 4.184` 换算 kcal）> 品牌官方公开成分表 / 中国食物成分表 > 常见成品中位值直算 > 通用西式数据」，菜品 `calories`/`fat` 直接写成品实际营养，禁止额外叠加烹调用油；精确标签换算可给 `uncertaintyPercent = 5` 并注明来源依据。
+  - `app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java`：强制 `oilGrams = 0`、`oilToAdd = 0`，返回草稿标记 `oilIncluded: true`（保留 `topOil > 500` 异常值拦截）。
+  - `app/src/fragments/42-diet-domain.fragment.js`：`estimateTotals`/`mealOilTotal` 将 `oilIncluded === true` 纳入逐项记账口径，不再叠加旧顶层油量；`applyOilToItems` 改为无副作用直算透传（保留已有 `>0` 的历史油量，不加 `9 kcal/g`、不置 `oilManaged: true`，统一标 `oilIncluded: true`）。
+  - `app/src/fragments/45-diet-ui.fragment.js`：`localFoodEstimate` 写 `oilGrams: 0, oilIncluded: true` 并更新提示文案；`setOilLevel`/`setEstimateItemMethod` 保留兼容接口但不再改写菜品热量/脂肪；`updatePreviewTotals` 的 `#estimate-hero-oil` 对新记录显示「按菜品/标签直算」，历史含油记录显示「历史含油 X g」。
+  - `app/src/fragments/47-diet-controls.fragment.js`：本轮补齐 `installDietCalibrate()` 在命中非 `includesOil` 食材行时的旧油剥离（`if (wasOilIncluded && previousOil > 0)` 先调 `oilAdjustedValues(..., previousOil, 0)` 抵消 `food-models.js` `calibrateDraft` 为保持单测兼容而补回的旧油），随后统一落 `oilGrams = 0; oilIncluded = true`，避免校核把旧油烘焙进热量/脂肪；文案同步为「已含成品营养」。
+  - `app/src/main/assets/index.html`：`#estimate-hero-oil` 初始文本改为「按菜品/标签直算」，旧 `#estimate-oil-level` 保留 DOM id 并加 `hidden`。
+  - 测试同步：`tests/suite-chat.test.mjs`、`tests/suite-food.test.mjs`、`tests/suite-infra.test.mjs`、`tests/suite-records.test.mjs`、`tests/suite-training.test.mjs`、`tests/suite-visual-refresh.test.mjs` 对齐新直算契约与 `PROMPT_VERSION = 12`，新增 `kJ ÷ 4.184`、营养成分表/官方数据优先级、`EstimateReconciler` 零加计、校核剥离旧油、`oilIncluded` 防叠加顶层旧油、hero 文案区分断言。
+- **验证**：`tools\assemble-app.ps1` exit 0（39 片段，`app.js` 896,310 B）；`node --check app/src/main/assets/app.js` exit 0；`node tools/test-all.mjs` exit 0（13 run / 0 failed / 15.6s，架构 62 checks / 1 存量 WARN）；`build.ps1` exit 0，`dist/qingheng-1.5.96.apk` 842,973 B（823 KB），SHA-256 `449937AE64C7EE70D880B80A67FFAF5AD3D467E431ABF302BFED9F58D2417AAA`；`node tools/check-docs.mjs` 13/13 PASS。未提交、未覆盖安装新版 APK 到真机。
+
+### 2027-01-01 17:04 · 1.5.96 拍照估算第 1 步（P0）：营养成分表本地算术 + 物理异常提示 + vision-eval 方向性误差
+
+- **改动**：
+  - `app/src/main/java/cn/qingheng/health/ai/Prompts.java`：`PROMPT_VERSION` 12→13；新增「营养成分表原文直传」可选 `label` 结构（`basis` / `serving_g` / `energy_value` / `energy_unit` / `protein` / `carbs` / `fat` / `fiber` / `consumed_g` / `servings`），让视觉模型只抄原文数字、应用本地完成换算。
+  - `app/src/main/java/cn/qingheng/health/MainActivity.java`：`parseEstimateDraft()` 白名单透传 `label` 字段（限定类型、长度与 0–50000 数值范围）。
+  - `app/src/main/java/cn/qingheng/health/store/NutritionMath.java`：新增 `KJ_PER_KCAL = 4.184`、`kjToKcal(kj)` 与更严格的 `energyMismatchLabel`（`max(10 kcal, 5%)`）；保留旧 `energyMismatch` 兼容。
+  - `app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java`：新增 `applyLabelMath(item)` 在本地确定性执行 `kJ÷4.184` 与按 `consumed_g`/`servings` 缩放，标 `fromLabel: true`、`labelUnit`、`oilIncluded: true` 并移除冗余 `label`；标签项跳过 `carbsInferred` 与粗粒度重算，改用 `energyMismatchLabel` 提示 5% 以上偏差；新增只提示不篡改数值的 `physicalSanityWarning(item)`（`>920 kcal/100g` 及明显矛盾的烹饪方式/脂肪密度提醒）。
+  - `app/src/fragments/47-diet-controls.fragment.js`：`VISION_EVAL_CONFIG_TAG` 同步至 `ds-flash-v13_area1.6M_low_json`；`visionEvalSummary` 增加 `protein`/`fat`/`carbs`/`grams`/`has_label`；`visionEvalDiff` 增加有符号偏差 `kcal_signed_pct`/`fat_signed_pct` 及 `fat_pct`/`protein_pct`/`carbs_pct`/`grams_pct`/`has_label`。
+  - `tools/eval-vision-log.mjs`：兼容旧 v11 日志，新增热量有符号均值/中位数、脂肪 MAPE/方向、克重 MAPE 与标签样本计数输出。
+  - 测试：`tests/suite-infra.test.mjs`、`tests/suite-training.test.mjs`、`tests/suite-records.test.mjs` 同步 `PROMPT_VERSION = 13` 与 `v13` eval tag，新增 `label` 端到端接线、有符号偏差与 `eval-vision-log.mjs` 聚合断言；另用仓库自带 JDK 17 对 `NutritionMath` 跑 8 项纯 JVM 断言全过。
+- **验证**：`tools\assemble-app.ps1` exit 0（39 片段，`app.js` 897,026 B）；`node --check app/src/main/assets/app.js` exit 0；`node tools/test-all.mjs` exit 0（13 run / 0 failed / 15.4s）；`build.ps1` exit 0，`dist/qingheng-1.5.96.apk` 842,973 B（823 KB），SHA-256 `CEB414320A7C9379D506426C9BA1E06BE4B656EF9B4315DC84728A7F65BBEB51`；`node tools/check-docs.mjs` 13/13 PASS。未提交、未覆盖安装真机。
+
+### 2027-01-01 · 1.5.96 拍照估算第 2 步（P1）：可选双图输入（菜品 + 营养成分表/侧面碗深），是否多图由用户上传决定
+
+- **改动**：
+  - `app/src/main/assets/index.html`：估算表单新增第二张可选图槽位——`#meal-image2`（capture=environment）/`#meal-gallery2` 两个 sr-only 文件输入，`#image-preview2` 第二缩略图（`#meal-image2-preview` + 用途说明 + `#remove-image2`）。
+  - `app/src/fragments/00-head.fragment.js`：新增 `imageData2` 状态；`47-diet-controls.fragment.js`：`mealEvalImage2`；`visionEvalImageMeta(..., count)` 与 `visionEvalArm` 的 `image_meta.count` 反映实际发送张数（1 或 2）。
+  - `app/src/fragments/47-diet-controls.fragment.js`：`installPhotoEntry()` 新增 `syncPhotoAddLabel()`——主图已就绪时，同一「添加照片」入口与弹层自动切换为「添加第 2 张照片（营养成分表 / 侧面 / 碗深）」，弹层两个选项的 `for` 动态指向 `meal-image2`/`meal-gallery2`；估算 payload 在 `imageData2` 存在时附带 `image2`。
+  - `app/src/fragments/70-rest.fragment.js`：新增共享助手 `setMealSecondImage()` / `clearMealSecondImage()` 与浏览器模式 `#meal-image2`/`#meal-gallery2` change 处理（压缩前校验主图已存在，同一 imageVersion 修订号防竞态）；`61-training-week-render` 的 `clearImage()` 同时清两槽并复位按钮文案。
+  - `app/src/fragments/80-ai-chat.fragment.js`：APK 相机/相册捕获回传 `__qinghengPendingImage` 时，主图已在则同一张捕获落入第二槽位（目标路由不变，仍走 meal）。
+  - `app/src/styles/00-tokens-foundation.css`：`#image-preview2` / `#meal-image2-preview` 样式（第二图上限 160px 高）。
+  - `app/src/main/java/cn/qingheng/health/MainActivity.java`：`estimate()` 白名单读取 `image2`，与主图相同则忽略；非空时先 `validateImage(image2)`，再在 content 数组追加第二个 `image_url`，并在文本部分附一句第二图用途说明（营养成分表按 label 字段原文直传；不是标签就用于核对厚度与份量；两图冲突以营养成分表为准）。未传第二图时请求形状与旧版完全一致。
+  - `app/src/main/java/cn/qingheng/health/ai/Prompts.java`：`PROMPT_VERSION` 13→14；`mealEstimate()` 增加两张照片的分工口径（第一张餐食本体、第二张补充视角，冲突以营养成分表为准，无关则忽略）。
+  - 测试：`tests/suite-infra.test.mjs`、`tests/suite-records.test.mjs`、`tests/suite-training.test.mjs` 的 `PROMPT_VERSION` 断言同步为 14；`suite-records` 新增两条断言（原生 image2 白名单 + validateImage、前端第二槽位/共享助手/payload/index.html 标记）。
+- **验证**：`tools\assemble-app.ps1` exit 0（39 片段，app.js 900,435 B；styles.css 9 源）；`node --check app/src/main/assets/app.js` exit 0；`node tools/test-all.mjs` exit 0（13 run / 0 failed / 16.8s，架构 62 checks / 1 存量 WARN）；`node tools/check-docs.mjs` 13/13 PASS。
+- **补充（同轮收尾）**：`build.ps1` exit 0，`dist/qingheng-1.5.96.apk` 847,069 B（827 KB），SHA-256 `76C85792D41B2BE2BB0177F1E2C88711F1AA3BCCC5FC0B8BFD028AFDED8C5C5B`；README APK 徽章同步为 827 KB 后 check-docs 13/13 PASS。未提交、未覆盖安装真机。
+
+### 2027-01-01 · 1.5.96 拍照估算第 3 步（P1 收尾）：portion_g_range 透传预览区间微调 + 隐藏高脂项单列 + 拍摄引导
+
+- **改动**：
+  - `app/src/main/java/cn/qingheng/health/MainActivity.java`：`parseEstimateDraft()` 白名单透传可选 `portion_g_range` 字符串（trim、≤40 字符），随 items 进入草稿与预览；纯展示字段，不参与任何数值计算。
+  - `app/src/main/java/cn/qingheng/health/ai/Prompts.java`：`PROMPT_VERSION` 14→15；新增「隐藏高脂/高糖项单列」口径——浇头酱汁/沙拉酱/花生酱/芝士/坚果碎/糖浆/饮料糖度/汤面浮油尽量单列成一项并写克数，拿不准的关键变量（是否喝汤、去皮、几分糖、酱汁多少）在 notes 提示用户确认，不默默并入主食。
+  - `app/src/fragments/42-diet-domain.fragment.js`：`validEstimateItem` 校验 `portion_g_range` 必须为 ≤40 字符字符串，否则判坏行。
+  - `app/src/fragments/45-diet-ui.fragment.js`：新增 `parsePortionRange()`（从「约120-160g」取证文本解析 low/high/mid，非法返回 null）与 `portionLine()`——编辑区展开后显示「份量取证：约 X–Y g」加 小/中/大 三档快捷克重按钮（去重后 1–3 档），恢复草稿同样可用。
+  - `app/src/fragments/47-diet-controls.fragment.js`：`#estimate-items` 点击委托新增 `[data-portion-g]` 分支——点击档位改克重并走与手填克重同一条 `scaleEstimateItem` 比例缩放路径，随后 `updatePreviewTotals`/`scheduleDraftPersist`。
+  - `app/src/styles/80-diet-preview-refinements.css`：`.estimate-item-portion` / `.portion-chips` 紧凑样式（chip-toggle 复用全局样式，最小高度 36px）。
+  - `app/src/main/assets/index.html`：photo-add 下方新增克制引导 `#photo-hint`（「尽量把餐具、手掌或整盘带入画面；拍包装食品时连营养成分表一起拍清晰。」）。
+  - 测试：三套件 `PROMPT_VERSION` 断言同步为 15；`suite-records` 新增 portion 透传/解析/三档点击断言与隐藏高脂提示词断言。
+- **验证**：`tools\assemble-app.ps1` exit 0（39 片段，app.js 902,335 B；styles.css 297,012 B）；`node --check` exit 0；`node tools/test-all.mjs` exit 0（13 run / 0 failed / 17.9s，架构 62 checks / 1 存量 WARN）；`build.ps1` exit 0，`dist/qingheng-1.5.96.apk` 847,069 B（827 KB），SHA-256 `5475D3203257AE42C96E68A3EE751A66705EBABB592F00CF835CAA6D1656F792`；`node tools/check-docs.mjs` 13/13 PASS。未提交、未覆盖安装真机。
+
+### 2027-01-01 · 1.5.96 拍照估算第 4 步（P2）：锚点按相关性检索注入 + 一键沉淀 + 分场景压缩 + 数值自检升档复核
+
+- **改动**：
+  - `app/src/fragments/61-training-week-render.fragment.js`：`anchorSummary(text)` 带上下文文字时改走 `anchorsForMeal()`——按本次输入（拆分、去掉数字与单位）用 `QinghengAnchors.search()` 检索 Top 8 相关锚点 + 油档一行 + 用户确认记录，无命中回退整表摘要（≤1200 字）；聊天/建议/推送仍用整表摘要，行为不变。新增「记住这道菜」闭环：`FOOD_MARKS_KEY = qingheng.food-anchor-marks.v1`（环形 30 条，同名去重更新，localStorage 本地），`rememberFoodAnchor()` / `foodAnchorMarksText()` 把用户在预览里改准的数值注入到锚点块最前。
+  - `app/src/fragments/45-diet-ui.fragment.js`：预览编辑区每项新增「记住这道菜」文本按钮；`47-diet-controls.fragment.js` 点击委托读取当前行名称/克重/营养/做法沉淀，并反馈结果。估算 payload 与单项重算改为 `anchorSummary(text)` / `anchorSummary(name)`。
+  - `app/src/fragments/61-training-week-render.fragment.js`（压缩）：`compressImage(file, opts)` 支持 `{maxPixels, quality}` 场景参数（默认 1.6M/.85 不变，上限 3.2M）；营养成分表/菜单小字场景（第二槽位）用 2.4M/.92 保住 kJ/kcal 与数字清晰度。
+  - `app/src/fragments/80-ai-chat.fragment.js`：第二槽位点击 `declareImageTarget('meal2')`；`__qinghengPendingImage` 接受 `meal2` 目标（主图还空着仍按主图收，避免只有辅图的估算），meal/meal2 分支合并。
+  - `app/src/main/java/cn/qingheng/health/MainActivity.java`：`safeImageTarget` 放行 `meal2`；`deliverPendingImage` 按场景取编码参数（`labelScene ? 2400000/90 : 1600000/85`）；`parseEstimateDraft` 统计 label 因缺 `energy_unit`/`energy_value`/`basis` 被丢弃的次数，写入 `parsed.droppedLabels`；`estimate()` 首遍结果带 sanity 旗标即换 `EFFORT_HIGH + 8192` 复核一遍（把高成本推理只花在可疑的图上），复核失败退回首遍结果不报错。
+  - `app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java`：`buildDraft` 输出机器可读 `sanity` 旗标（`labelMacroMismatch` / `physicalSanity` / `labelUnreadable`），前端忽略未知字段。
+  - 测试：`suite-food` 两条锚点断言更新；`suite-records` 新增 4 条 P2 断言（相关性检索注入、记住这道菜闭环、分场景压缩双路径、sanity 升档复核 + 首遍兜底）；`suite-records` 原生编码断言按场景参数更新。
+  - P2 第 3 项（本地中国成品菜/连锁官方表）：`food-models.js` 行已支持 `sourceStatus`/`basis`/`portionGrams`，`localFoodEstimate`/`calibrateDraft` 命中即直算；本轮不手打任何"官方"数值（反幻觉口径），约定补数格式为 `sourceStatus:'official-label'` + 来源 URL + 日期 + 份量说明，待收集到可核验的公开官方表后经 `tools/build-food-library.mjs` 管线入表；个人维度由「记住这道菜」闭环先行沉淀。
+- **验证**：`tools\assemble-app.ps1` exit 0（39 片段，app.js 906,638 B）；`node --check` exit 0；`node tools/test-all.mjs` exit 0（13 run / 0 failed / 16.8s，架构 62 checks / 1 存量 WARN；80+84 号片段合计 1497 行 ≤1500）；`build.ps1` exit 0，`dist/qingheng-1.5.96.apk` 851,165 B（831 KB），SHA-256 见下；README APK 徽章同步为 831 KB 后 `check-docs` 13/13 PASS。未提交、未覆盖安装真机。
+  - APK SHA-256 `BAC136D76B2927DC41401760E933E53D25E7932CE70B260FFE86AF44364E901D`。

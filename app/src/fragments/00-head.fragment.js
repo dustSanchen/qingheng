@@ -27,6 +27,8 @@
   const stripQuickTag = value => String(value ?? '').replace(/(?:（快速记录）|\(快速记录\))+$/, '').trim();
   let state = {profile:{},measurements:[],meals:[],habits:[],settings:{}};
   let loaded = false, loadFailed = false, settingsKnown = false, imageData = null, imageBusy = false, imageVersion = 0, draft = null, estimateBusy = false, savingDraft = false, requestRevision = 0;
+  // 第二张可选图（营养成分表特写 / 侧面或碗深参照）：用户传了才发，原生 payload 里叫 image2。
+  let imageData2 = null;
   let lastCaptureId = '';
   let mealPhotoMeta = {photoTakenAt:null,photoTimeSource:'unknown'}, chatPhotoMeta = {photoTakenAt:null,photoTimeSource:'unknown'};
   /**

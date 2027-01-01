@@ -431,3 +431,9 @@
 @media(max-width:370px){
   #view-records #estimate-preview .preview-hero-kcal strong{font-size:32px!important}
 }
+
+/* 份量取证区间行（P1）：区间提示 + 小/中/大 三档快捷克重，紧凑排在做法行上方。 */
+.estimate-item-portion{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;margin-top:9px}
+.estimate-item-portion .fine-print{margin:0}
+.estimate-item-portion .portion-chips{display:flex;gap:6px;flex-wrap:wrap}
+.estimate-item-portion .portion-chips .chip-toggle{min-height:36px;padding:3px 10px}

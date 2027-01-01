@@ -897,7 +897,7 @@ check('取消标记后又回到正则判断', bwRun.isBodyweightMove('绳索下�
 // --- AI 排今天：器械动作要写清是哪种、自重不编重量 -------------------------------------------------------
 check('the plan prompt names the bench variants', main.includes('卧推 / 器械卧推 / 史密斯机卧推 是三个不同动作'));
 check('the plan prompt forbids inventing bodyweight loads', main.includes('自重动作（引体向上、俯卧撑、双杠臂屈伸）不要编造重量'));
-check('changing the prompt bumps its version', /PROMPT_VERSION = 11;/.test(fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8')));
+check('changing the prompt bumps its version', /PROMPT_VERSION = 15;/.test(fs.readFileSync('app/src/main/java/cn/qingheng/health/ai/Prompts.java', 'utf8')));
 check('the record form still keeps cardio separate', html.includes('data-cardio="distance"') || app.includes('data-cardio="distance"'));
 ;return typeof fail === 'number' ? fail : 0;
 });

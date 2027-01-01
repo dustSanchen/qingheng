@@ -816,8 +816,8 @@ check('already-saved null answers are repaired', main.includes('private static v
 check('the repair keeps the question for a retry', main.includes('row.put("needsRetry", true)') && !main.includes('chats.remove('));
 
 // --- domestic nutrition data first --------------------------------------------------------------------
-check('the estimator prefers Chinese food composition data', prompts.includes('数据顺序：用户锚点 > 中国大陆常见熟重'));
-check('chain-restaurant items use the brand label', prompts.includes('连锁公开成分表'));
+check('the estimator prefers Chinese food composition data', prompts.includes('数据顺序：用户锚点 > 拍摄或文字给出的营养成分表 / 包装标签') && prompts.includes('中国食物成分表'));
+check('chain-restaurant items use the brand label', prompts.includes('品牌官方公开成分表'));
 check('packaged food uses the label', prompts.includes('包装标签'));
 check('generic western data is only the fallback', prompts.includes('通用西式数据（notes 注明）'));
 check('inference is explicitly allowed', prompts.includes('查不到就按同类典型值估并注明，不要拒绝'));

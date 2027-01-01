@@ -568,14 +568,19 @@ import java.util.concurrent.Executors;
         final String target = safeImageTarget(prefs.getString("pending_image_target", "meal"));
         if (uri == null || uri.isEmpty()) return;
         imageDeliveryBusy = true;
+        // 分场景清晰度（P2）：第二槽位通常是营养成分表/菜单小字，用更高的面积与质量上限保住可读性；
+        // 菜品照维持原档，控制图片 token 与传输体积。
+        final boolean labelScene = "meal2".equals(target);
+        final int encodePixels = labelScene ? 2400000 : 1600000;
+        final int encodeQuality = labelScene ? 90 : 85;
         worker.execute(() -> {
             final Uri parsed = Uri.parse(uri);
             awaitCaptureReady(parsed); // The camera may still be flushing the JPEG to disk.
             final JSONObject photoTime = pendingPhotoMetadata(uri);
-            String data = readImageAsDataUri(parsed, 1600000, 85);
+            String data = readImageAsDataUri(parsed, encodePixels, encodeQuality);
             if (data == null) {
                 try { Thread.sleep(400); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-                data = readImageAsDataUri(parsed, 1600000, 85);
+                data = readImageAsDataUri(parsed, encodePixels, encodeQuality);
             }
             final String imageData = data;
             runOnUiThread(() -> {
@@ -872,7 +877,7 @@ import java.util.concurrent.Executors;
 
     /** Image-target whitelist: chat/advice keep their own route; unknown values fall back to meal. */
     private static String safeImageTarget(String target) {
-        return "chat".equals(target) || "advice".equals(target) ? target : "meal";
+        return "chat".equals(target) || "advice".equals(target) || "meal2".equals(target) ? target : "meal";
     }
 
     /** Voice-target whitelist: quick/chat/advice keep their own route; unknown values fall back to meal. */
@@ -3018,6 +3023,8 @@ import java.util.concurrent.Executors;
         String text = b.optString("text", b.optString("description", "")).trim();
         if (text.length() > 4000) throw fail("餐食描述最多 4000 字符");
         String image = b.optString("image", b.optString("imageData", b.optString("dataUrl", "")));
+        String image2 = b.optString("image2", "");
+        if (!image.isEmpty() && image2.equals(image)) image2 = ""; // 同一张图重复携带不算多图
         String model = c.getString("model");
         String dataNote = estimateUserData(b);
         String inputNote = dataNote.isEmpty() ? "" : dataNote + "\n\n【本次输入】\n";
@@ -3026,8 +3033,17 @@ import java.util.concurrent.Executors;
             if (!c.optBoolean("visionEnabled", false) || c.optString("visionModel").trim().isEmpty())
                 throw fail("拍照识别还没有开启，请先用文字描述或离线估算");
             validateImage(image); model = c.getString("visionModel");
-            content = new JSONArray().put(new JSONObject().put("type", "text").put("text", inputNote + (text.isEmpty() ? "估算图中餐食；份量不确定时说明。" : text)))
+            String textPart = inputNote + (text.isEmpty() ? "估算图中餐食；份量不确定时说明。" : text);
+            // 第二张图是可选补充（营养成分表特写 / 侧面或碗深参照）：用户传了才随请求发送。
+            if (!image2.isEmpty()) {
+                validateImage(image2);
+                textPart += "\n另附第 2 张照片（营养成分表特写，或餐品侧面/碗深参照）：拍到营养成分表时按 label 字段原文直传表上数值；不是标签就用它核对厚度与份量，两图冲突时以营养成分表为准。";
+            }
+            JSONArray parts = new JSONArray().put(new JSONObject().put("type", "text").put("text", textPart))
                     .put(new JSONObject().put("type", "image_url").put("image_url", new JSONObject().put("url", image)));
+            if (!image2.isEmpty())
+                parts.put(new JSONObject().put("type", "image_url").put("image_url", new JSONObject().put("url", image2)));
+            content = parts;
         } else {
             if (text.isEmpty()) throw fail("请提供餐食文字描述或图片");
             content = inputNote + text;
@@ -3055,6 +3071,7 @@ import java.util.concurrent.Executors;
         long fastDeadline = Math.min(overallDeadline, estimateStarted + (sink == null ? 28000L : 35000L));
         boolean retried = review;
         String finishReason = "";
+        JSONObject fallbackDraft = null;
         for (int attempt = 0; attempt < attempts && draft == null; attempt++) {
             long attemptStarted = System.currentTimeMillis();
             long attemptDeadline = (!review && attempt == 0) ? fastDeadline : overallDeadline;
@@ -3088,6 +3105,17 @@ import java.util.concurrent.Executors;
                     lastError = e;
                 }
             }
+            if (draft != null && !review && attempt == 0 && attempts > 1 && draft.optJSONObject("sanity") != null) {
+                // 数值自检异常（标签 4/4/9 偏差超标、物理异常、label 缺单位/数值被丢）且还有升档机会：
+                // 换高档复核一遍，把高成本推理只花在真正可疑的那张图上；复核失败时保留首遍结果。
+                android.util.Log.w("qingheng", "estimate sanity flags " + draft.optJSONObject("sanity")
+                        + " -> high-effort recheck");
+                fallbackDraft = draft;
+                draft = null;
+                effort = ChatCompletion.EFFORT_HIGH;
+                maxTokens = CAP_ESTIMATE_REVIEW;
+                retried = true;
+            }
             if (draft == null && attempt + 1 < attempts) {
                 android.util.Log.w("qingheng", "estimate fast pass unusable ("
                         + (lastError == null ? "unknown" : lastError.getClass().getSimpleName())
@@ -3097,6 +3125,7 @@ import java.util.concurrent.Executors;
                 retried = true;
             }
         }
+        if (draft == null && fallbackDraft != null) draft = fallbackDraft; // 复核也没出可用结果：退回首遍，不把可用估算变成报错
         if (draft == null) {
             if (lastError instanceof ChatCompletion.TruncatedReplyException)
                 throw fail("估算结果达到输出上限被截断，请重试或手动填写明细");
@@ -3131,12 +3160,17 @@ import java.util.concurrent.Executors;
         JSONObject totals = parsed.optJSONObject("totals");
         if (input == null || input.length() < 1 || input.length() > 100) throw fail("估算的营养数据不完整，请重试。");
         JSONArray items = new JSONArray();
+        int droppedLabels = 0;
         for (int i = 0; i < input.length(); i++) {
             JSONObject item = input.optJSONObject(i);
             if (item == null || !(item.opt("name") instanceof String) || item.getString("name").trim().isEmpty() || item.getString("name").length() > 200)
                 throw fail("估算结果里有无法识别的食物，请重试。");
             JSONObject clean = new JSONObject().put("name", item.getString("name"));
             clean.put("grams", number(item, "grams"));
+            // 份量区间（P1）：模型对克重的取证区间（如「约120-160g」）原样透传给预览页做区间微调，
+            // 只作展示参考，不参与任何数值计算；长度封顶防滥用。
+            String portionRange = item.optString("portion_g_range", "").trim();
+            if (!portionRange.isEmpty() && portionRange.length() <= 40) clean.put("portion_g_range", portionRange);
             // 烹饪方式：油量由应用按 method + 克重本地算（1.4.59），所以这个字段必须留下来。
             String method = item.optString("method", "").trim();
             if (!method.isEmpty() && method.length() <= 8) clean.put("method", method);
@@ -3153,8 +3187,29 @@ import java.util.concurrent.Executors;
             Double fiberField = finite(item, "fiber");
             if (fiberField != null && fiberField > 0)
                 clean.put("fiber", Math.min(Math.max(0, Math.round(fiberField * 10) / 10.0), clean.optDouble("carbs", 0)));
+            // 营养成分表原文直传（可选）：仅白名单字段进入 EstimateReconciler 本地确定性换算。
+            // 模型给了 label 却缺 energy_unit/energy_value/basis（典型：漏看单位列或抄错行）时记一次 droppedLabels，
+            // 供 estimate() 的数值自检触发高档复核。
+            JSONObject rawLabel = item.optJSONObject("label");
+            if (rawLabel != null) {
+                JSONObject cleanLabel = new JSONObject();
+                String basis = rawLabel.optString("basis", "").trim().toLowerCase();
+                String unit = rawLabel.optString("energy_unit", "").trim().toLowerCase();
+                if (!basis.isEmpty() && basis.length() <= 16) cleanLabel.put("basis", basis);
+                if (!unit.isEmpty() && unit.length() <= 8) cleanLabel.put("energy_unit", unit);
+                for (String lk : new String[]{"serving_g", "energy_value", "protein", "carbs", "fat", "fiber", "consumed_g", "servings"}) {
+                    Double lv = finite(rawLabel, lk);
+                    if (lv != null && lv >= 0 && lv <= 50000) cleanLabel.put(lk, lv);
+                }
+                if (cleanLabel.has("energy_value") && cleanLabel.has("energy_unit") && cleanLabel.has("basis")) {
+                    clean.put("label", cleanLabel);
+                } else {
+                    droppedLabels++;
+                }
+            }
             items.put(clean);
         }
+        if (droppedLabels > 0) parsed.put("droppedLabels", droppedLabels);
         String id = UUID.randomUUID().toString();
         JSONObject draft = cn.qingheng.health.ai.EstimateReconciler.buildDraft(parsed, items, totals, id);
         // 单项重算（noDraft）只为拿回数值，不该在草稿队列里留下一条没人确认的预览。

@@ -289,6 +289,51 @@ check('estimate uses a fast low-effort pass and a high-effort review retry',
   && main.includes('review ? ChatCompletion.EFFORT_HIGH : ChatCompletion.EFFORT_LOW')
   && main.includes('new JSONObject().put("type", "json_object")')
   && main.includes('ESTIMATE_TEMPERATURE, effort, jsonFormat'));
+// 双图输入：第二张可选图（营养成分表/侧面/碗深）随 image2 进入 estimate()，必须先过同一道 validateImage，
+// 且只在非空时追加第二个 image_url——用户没传就仍是单图请求。
+check('estimate accepts an optional second image behind the same validation',
+  main.includes('String image2 = b.optString("image2", "");')
+  && main.includes('validateImage(image2);')
+  && main.includes('image_url", new JSONObject().put("url", image2)'));
+check('the meal page routes a second photo through one shared slot',
+  rest.includes('function setMealSecondImage') && rest.includes('clearMealSecondImage')
+  && read('app/src/main/assets/app.js').includes("...(imageData2?{image2:imageData2}:{})")
+  && html.includes('id="meal-image2"') && html.includes('id="image-preview2"'));
+// portion_g_range 透传（P1）：Java 白名单截到 40 字符、纯展示不参与计算；预览里解析成区间并给 小/中/大 快捷档，
+// 点击走与手填克重同一条 scaleEstimateItem 路径，不改合计公式。
+check('portion_g_range reaches the preview as an adjustable range, not a silent guess',
+  main.includes('item.optString("portion_g_range", "").trim()') && main.includes('clean.put("portion_g_range", portionRange);')
+  && read('app/src/main/assets/app.js').includes('function parsePortionRange')
+  && read('app/src/main/assets/app.js').includes('data-portion-g="${g}"')
+  && rest.includes("chip.closest('.estimate-item'),grams=number(chip.dataset.portionG)")
+  && rest.includes('scaleEstimateItem(row,grams)'));
+check('the prompt keeps hidden high-fat add-ons explicit and asks about key variables',
+  read('app/src/main/java/cn/qingheng/health/ai/Prompts.java').includes('隐藏高脂/高糖项单列')
+  && read('app/src/main/java/cn/qingheng/health/ai/Prompts.java').includes('几分糖'));
+// P2：锚点按相关性检索注入 + 一键沉淀。估算带文字时走 anchorsForMeal（Top 8 + 油档 + 用户确认记录），
+// 用户确认值存独立 localStorage 键，同名去重更新；聊天/建议仍用整表摘要。
+check('estimate anchors are retrieved by relevance, not truncated wholesale',
+  read('app/src/main/assets/app.js').includes('function anchorsForMeal(api, text)') && read('app/src/main/assets/app.js').includes('anchors:anchorSummary(text)')
+  && read('app/src/main/assets/app.js').includes('anchors:anchorSummary(name)')
+  && read('app/src/main/assets/app.js').includes("if (text && typeof api.search === 'function') return anchorsForMeal(api, text);"));
+check('a confirmed dish can be remembered from the preview and rides into the next estimate',
+  read('app/src/main/assets/app.js').includes('remember-item') && read('app/src/main/assets/app.js').includes("const remember=event.target.closest('.remember-item');")
+  && read('app/src/main/assets/app.js').includes('function rememberFoodAnchor(item)') && read('app/src/main/assets/app.js').includes('qingheng.food-anchor-marks.v1'));
+// P2：分场景压缩。第二槽位（营养成分表/菜单小字）走更高面积与质量档，原生 meal2 目标同样升参。
+check('label photos are compressed with scene-aware clarity on both paths',
+  read('app/src/main/assets/app.js').includes('compressImage(file,{maxPixels:2400000,quality:.92})')
+  && read('app/src/main/assets/app.js').includes("declareImageTarget('meal2')")
+  && main.includes('final boolean labelScene = "meal2".equals(target);')
+  && main.includes('final int encodePixels = labelScene ? 2400000 : 1600000;')
+  && main.includes('"meal2".equals(target) ? target : "meal"'));
+// P2：数值自检异常触发高档复核。标签缺单位/数值丢弃计数进 parsed，Reconciler 输出 sanity 旗标，
+// estimate() 首遍带旗标即换 EFFORT_HIGH 复核，复核失败退回首遍而不是报错。
+check('sanity flags trigger a high-effort recheck with a first-pass fallback',
+  main.includes('parsed.put("droppedLabels", droppedLabels);')
+  && main.includes('if (draft != null && !review && attempt == 0 && attempts > 1 && draft.optJSONObject("sanity") != null) {')
+  && main.includes('if (draft == null && fallbackDraft != null) draft = fallbackDraft;')
+  && read('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java').includes('sanity.put("labelMacroMismatch", true)')
+  && read('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java').includes('sanity.put("labelUnreadable", droppedLabels)'));
 check('thinking is only controlled for DeepSeek and respects explicit reasoning effort',
   completion.includes('"thinking", new JSONObject().put("type", "disabled")')
   && completion.includes('EFFORT_NONE.equals(effort)') && completion.includes('payload.put("reasoning_effort", effort)'));
@@ -523,9 +568,12 @@ try {
     return area(fit[k]) <= 1600000 && w <= 8192 && h <= 8192;
   }));
   const encoder = read('app/src/main/java/cn/qingheng/health/media/ImageEncoder.java');
+  // 分场景（P2）：菜品照 1600000/85 仍出现两处；第二槽位（meal2）用 2400000/90 保住小字清晰度。
   check('native encoder uses the shared area/side fit and quality 85', encoder.includes('double scale = fitScale(w, h, maxPixels);')
     && encoder.includes('MAX_PIXELS = 1600000') && encoder.includes('MAX_SIDE = 8192')
-    && (mainJava.match(/readImageAsDataUri\(parsed, 1600000, 85\)/g) || []).length === 2);
+    && (mainJava.match(/readImageAsDataUri\(parsed, encodePixels, encodeQuality\)/g) || []).length === 2
+    && mainJava.includes('final int encodePixels = labelScene ? 2400000 : 1600000;')
+    && mainJava.includes('final int encodeQuality = labelScene ? 90 : 85;'));
 
   // --- 4. the real JS compression functions in a vm ------------------------------------------
   const makeCanvasEnv = () => {
@@ -614,12 +662,14 @@ vm.createContext(sandbox);
 vm.runInContext(controlsSrc.slice(start, end) + '\nthis.evalApi={visionEvalRows,visionEvalPush,visionEvalSummary,visionEvalDiff,visionEvalArm,visionEvalRecordSaved,visionEvalRecordAbandoned,visionEvalMarkUndone,visionEvalExportText,VISION_EVAL_KEY,VISION_EVAL_LIMIT,VISION_EVAL_CONFIG_TAG};', sandbox);
 const ev = sandbox.evalApi;
 check('vision-eval uses its own localStorage key, 300 ring and one config_tag constant',
-  ev.VISION_EVAL_KEY === 'qingheng.vision-eval.v1' && ev.VISION_EVAL_LIMIT === 300 && ev.VISION_EVAL_CONFIG_TAG === 'ds-flash-v11_area1.6M_low_json'
+  ev.VISION_EVAL_KEY === 'qingheng.vision-eval.v1' && ev.VISION_EVAL_LIMIT === 300 && ev.VISION_EVAL_CONFIG_TAG === 'ds-flash-v13_area1.6M_low_json'
   && !controlsSrc.slice(start, end).includes('/api/') && !controlsSrc.slice(start, end).replace(/\/\/.*$/gm, '').includes('state.'));
-const draftSnap = ev.visionEvalSummary({ items: [{ name: '米饭', method: '蒸', grams: 150 }, { name: '鸡胸肉', method: '蒸', grams: 100 }], totals: { calories: 500 } }, 'normal');
-const finalSnap = ev.visionEvalSummary({ items: [{ name: '米饭', method: '蒸', grams: 150 }, { name: '鸡胸肉', method: '煎', grams: 120 }], totals: { calories: 600 } }, 'high');
+const draftSnap = ev.visionEvalSummary({ items: [{ name: '米饭', method: '蒸', grams: 150 }, { name: '鸡胸肉', method: '蒸', grams: 100 }], totals: { calories: 500, fat: 12, protein: 40, carbs: 58 } }, 'normal');
+const finalSnap = ev.visionEvalSummary({ items: [{ name: '米饭', method: '蒸', grams: 150 }, { name: '鸡胸肉', method: '煎', grams: 120 }], totals: { calories: 600, fat: 15, protein: 40, carbs: 60 } }, 'high');
 const diff = ev.visionEvalDiff(draftSnap, finalSnap);
-check('kcal_pct follows |draft-final|/final*100', diff.kcal_pct === Math.round(Math.abs(500 - 600) / 600 * 100 * 100) / 100, JSON.stringify(diff));
+check('kcal_pct follows |draft-final|/final*100 and captures signed bias & fat/grams',
+  diff.kcal_pct === Math.round(Math.abs(500 - 600) / 600 * 100 * 100) / 100
+  && diff.kcal_signed_pct === -16.67 && diff.fat_pct === 20 && diff.fat_signed_pct === -20 && diff.grams_pct === 7.41 && diff.has_label === false, JSON.stringify(diff));
 check('diff flags method/oil changes and not renames when names line up', diff.method_changed === true && diff.oil_level_changed === true && diff.renamed_or_swapped === false && diff.added_or_removed === false, JSON.stringify(diff));
 const renamedDiff = ev.visionEvalDiff(draftSnap, ev.visionEvalSummary({ items: [{ name: '米饭', method: '蒸', grams: 150 }, { name: '鸡腿', method: '煎', grams: 120 }, { name: '西兰花', method: '蒸', grams: 100 }], totals: { calories: 0 } }, 'low'));
 check('rename/add flags are set and final.kcal<=0 yields null kcal_pct', renamedDiff.renamed_or_swapped === true && renamedDiff.added_or_removed === true && renamedDiff.kcal_pct === null, JSON.stringify(renamedDiff));
@@ -668,11 +718,11 @@ try {
   check('eval script handles an empty file without throwing', emptyOut.includes('有效记录 0 条'));
   const logFile = path.join(work, 'vision-eval.jsonl');
   const rows = [
-    { ts: '2026-12-26T10:00:00.000Z', meal_id: 'm1', config_tag: 'tagA', latency_ms: 1000, finish_reason: 'stop', retried: false, undone: true, diff: { kcal_pct: 10, method_changed: true, oil_level_changed: false, renamed_or_swapped: false, added_or_removed: false } },
-    { ts: '2026-12-26T10:01:00.000Z', meal_id: 'm2', config_tag: 'tagA', latency_ms: 2000, finish_reason: 'stop', retried: false, undone: false, diff: { kcal_pct: 0, method_changed: false, oil_level_changed: false, renamed_or_swapped: false, added_or_removed: false } },
+    { ts: '2026-12-26T10:00:00.000Z', meal_id: 'm1', config_tag: 'tagA', latency_ms: 1000, finish_reason: 'stop', retried: false, undone: true, diff: { kcal_pct: 10, kcal_signed_pct: 10, fat_pct: 20, fat_signed_pct: 20, grams_pct: 5, has_label: true, method_changed: true, oil_level_changed: false, renamed_or_swapped: false, added_or_removed: false } },
+    { ts: '2026-12-26T10:01:00.000Z', meal_id: 'm2', config_tag: 'tagA', latency_ms: 2000, finish_reason: 'stop', retried: false, undone: false, diff: { kcal_pct: 0, kcal_signed_pct: 0, fat_pct: 0, fat_signed_pct: 0, grams_pct: 0, has_label: false, method_changed: false, oil_level_changed: false, renamed_or_swapped: false, added_or_removed: false } },
     { ts: '2026-12-26T10:02:00.000Z', config_tag: 'tagA', latency_ms: 3000, finish_reason: 'length', retried: true, abandoned: true },
     { ts: '2026-12-26T10:03:00.000Z', meal_id: 'm3', config_tag: 'tagA', latency_ms: 1500, finish_reason: 'stop', retried: true, undone: false, diff: { kcal_pct: null, method_changed: false, oil_level_changed: true, renamed_or_swapped: false, added_or_removed: false } },
-    { ts: '2026-12-26T10:04:00.000Z', meal_id: 'm4', config_tag: 'tagB', latency_ms: 500, finish_reason: 'stop', retried: false, undone: false, diff: { kcal_pct: 5, method_changed: false, oil_level_changed: false, renamed_or_swapped: true, added_or_removed: false } }
+    { ts: '2026-12-26T10:04:00.000Z', meal_id: 'm4', config_tag: 'tagB', latency_ms: 500, finish_reason: 'stop', retried: false, undone: false, diff: { kcal_pct: 5, kcal_signed_pct: -5, method_changed: false, oil_level_changed: false, renamed_or_swapped: true, added_or_removed: false } }
   ];
   fs.writeFileSync(logFile, rows.map(r => JSON.stringify(r)).join('\n') + '\nbad-line\n', 'utf8');
   const jsonOut = JSON.parse(execFileSync(process.execPath, ['tools/eval-vision-log.mjs', logFile, '--json'], { encoding: 'utf8' }));
@@ -680,7 +730,7 @@ try {
   const b = jsonOut.groups.find(g => g.config_tag === 'tagB');
   check('eval script groups by config_tag and ignores bad lines', jsonOut.records === 5 && jsonOut.badLines === 1 && jsonOut.groups.length === 2 && !!a && !!b);
   check('eval script computes counts/rates per tag', a.total === 4 && a.saved === 3 && a.abandoned === 1 && a.undone === 1 && a.abandonRate === 0.25 && a.undoRate === 1 / 3 && b.saved === 1 && b.undoRate === 0, JSON.stringify(a));
-  check('eval script excludes null kcal_pct and handles final.kcal<=0', a.kcalSamples === 2 && a.kcalExcluded === 1 && Math.abs(a.kcalMape - 5) < 1e-9 && Math.abs(a.kcalMedian - 5) < 1e-9, JSON.stringify(a));
+  check('eval script excludes null kcal_pct and handles final.kcal<=0', a.kcalSamples === 2 && a.kcalExcluded === 1 && Math.abs(a.kcalMape - 5) < 1e-9 && Math.abs(a.kcalMedian - 5) < 1e-9 && Math.abs(a.kcalSignedMean - 5) < 1e-9 && Math.abs(a.fatMape - 10) < 1e-9 && a.labelSamples === 1, JSON.stringify(a));
   check('eval script computes rewrite/truncation/retry rates', a.methodChangedRate === 1 / 3 && a.oilLevelChangedRate === 1 / 3 && a.truncatedRate === 0.25 && a.retriedRate === 0.5 && b.renamedRate === 1, JSON.stringify(a));
   check('eval script computes nearest-rank latency P50/P95', a.latencyP50 === 1500 && a.latencyP95 === 3000 && b.latencyP50 === 500, JSON.stringify(a));
 } finally { fs.rmSync(work, { recursive: true, force: true }); }
@@ -690,7 +740,15 @@ const prompts = read('app/src/main/java/cn/qingheng/health/ai/Prompts.java');
 const mealPromptBlock = prompts.slice(prompts.indexOf('public static String mealEstimate()'), prompts.indexOf('public static String scaleReading()'));
 const scalePromptBlock = prompts.slice(prompts.indexOf('public static String scaleReading()'), prompts.indexOf('public static String dailyAdvice('));
 check('meal and scale static prompts contain lowercase json and full structure examples', mealPromptBlock.includes('json_object') && mealPromptBlock.includes('只返回严格 JSON（json_object）') && mealPromptBlock.includes('items') && mealPromptBlock.includes('calories') && mealPromptBlock.includes('surface_gloss') && scalePromptBlock.includes('只返回严格 JSON（json_object）') && scalePromptBlock.includes('weight') && scalePromptBlock.includes('bodyFat') && scalePromptBlock.includes('measuredAt'));
-check('prompt version was bumped for the json wording', prompts.includes('public static final int PROMPT_VERSION = 11;'));
+check('prompt version was bumped for the json wording', prompts.includes('public static final int PROMPT_VERSION = 15;'));
+const reconcilerJava = read('app/src/main/java/cn/qingheng/health/ai/EstimateReconciler.java');
+check('label raw-field contract and local conversion are wired end-to-end',
+  mealPromptBlock.includes('【营养成分表原文直传】') && mealPromptBlock.includes('\\"energy_unit\\"')
+  && read('app/src/main/java/cn/qingheng/health/MainActivity.java').includes('clean.put("label", cleanLabel)')
+  && reconcilerJava.includes('public static boolean applyLabelMath(JSONObject item)')
+  && reconcilerJava.includes('NutritionMath.KJ_PER_KCAL')
+  && reconcilerJava.includes('energyMismatchLabel')
+  && reconcilerJava.includes('physicalSanityWarning(item)'));
 const mainJava = read('app/src/main/java/cn/qingheng/health/MainActivity.java');
 const estimateBlock = mainJava.slice(mainJava.indexOf('private JSONObject estimate(JSONObject b, ChatCompletion.Delta sink, ChatCompletion.Delta think)'), mainJava.indexOf('private static String estimateUserData'));
 check('estimate total budget stays inside the adapter/page outer waits', mainJava.includes('estimateStarted + (sink == null ? 80000L : 110000L)') && mainJava.includes('estimateStarted + (sink == null ? 28000L : 35000L)') && read('app/src/main/assets/native-adapter.js').includes('},120000);') && read('app/src/main/assets/native-adapter.js').includes('},90000);'));

@@ -8,8 +8,8 @@
   // 纯文字估算、手动记录、单项重算不进入。config_tag 是单一常量，改模型/提示/图片预算时同步改。
   const VISION_EVAL_KEY = 'qingheng.vision-eval.v1';
   const VISION_EVAL_LIMIT = 300;
-  const VISION_EVAL_CONFIG_TAG = 'ds-flash-v11_area1.6M_low_json';
-  let visionEvalPending = null, mealEvalImage = null;
+  const VISION_EVAL_CONFIG_TAG = 'ds-flash-v13_area1.6M_low_json';
+  let visionEvalPending = null, mealEvalImage = null, mealEvalImage2 = null;
   function visionEvalRows() {
     try { const rows = JSON.parse(localStorage.getItem(VISION_EVAL_KEY) || '[]'); return Array.isArray(rows) ? rows : []; }
     catch { return []; }
@@ -25,14 +25,21 @@
   }
   function visionEvalSummary(snapshot, oilLevel) {
     const items = Array.isArray(snapshot && snapshot.items) ? snapshot.items : [];
-    const kcal = Number(snapshot && snapshot.totals && snapshot.totals.calories);
+    const totals = (snapshot && snapshot.totals) || {};
+    const round1 = value => Number.isFinite(Number(value)) ? Math.round(Number(value) * 10) / 10 : 0;
+    const totalGrams = items.reduce((sum, item) => sum + (Number.isFinite(Number(item && item.grams)) ? Number(item.grams) : 0), 0);
     return {
-      kcal: Number.isFinite(kcal) ? Math.round(kcal * 10) / 10 : 0,
+      kcal: round1(totals.calories),
+      protein: round1(totals.protein),
+      fat: round1(totals.fat),
+      carbs: round1(totals.carbs),
+      grams: round1(totalGrams),
+      has_label: items.some(item => item && item.fromLabel === true),
       oil_level: String(oilLevel || 'normal'),
       items: items.map(item => ({
         name: String((item && item.name) || '').slice(0, 120),
         method: String((item && (item.method || item.oilMethod)) || '').slice(0, 24),
-        g: Number.isFinite(Number(item && item.grams)) ? Math.round(Number(item.grams) * 10) / 10 : 0
+        g: round1(item && item.grams)
       }))
     };
   }
@@ -49,11 +56,21 @@
       const pool = before.map(row => row.name);
       for (const row of after) { const hit = pool.indexOf(row.name); if (hit >= 0) pool.splice(hit, 1); else renamed = true; }
     }
-    const draftKcal = Number(draftSummary && draftSummary.kcal), finalKcal = Number(finalSummary && finalSummary.kcal);
-    const pct = Number.isFinite(finalKcal) && finalKcal > 0 && Number.isFinite(draftKcal)
-      ? Math.abs(draftKcal - finalKcal) / finalKcal * 100 : null;
+    const metricPct = (key, signed = false) => {
+      const d = Number(draftSummary && draftSummary[key]), f = Number(finalSummary && finalSummary[key]);
+      if (!Number.isFinite(f) || f <= 0 || !Number.isFinite(d)) return null;
+      const val = (signed ? (d - f) : Math.abs(d - f)) / f * 100;
+      return Math.round(val * 100) / 100;
+    };
     return {
-      kcal_pct: pct === null ? null : Math.round(pct * 100) / 100,
+      kcal_pct: metricPct('kcal', false),
+      kcal_signed_pct: metricPct('kcal', true),
+      fat_pct: metricPct('fat', false),
+      fat_signed_pct: metricPct('fat', true),
+      protein_pct: metricPct('protein', false),
+      carbs_pct: metricPct('carbs', false),
+      grams_pct: metricPct('grams', false),
+      has_label: !!(draftSummary && draftSummary.has_label),
       method_changed: methodChanged,
       oil_level_changed: String((draftSummary && draftSummary.oil_level) || '') !== String((finalSummary && finalSummary.oil_level) || ''),
       renamed_or_swapped: renamed,
@@ -72,7 +89,7 @@
         w: Math.max(0, Math.round(Number(info.image_meta && info.image_meta.w) || 0)),
         h: Math.max(0, Math.round(Number(info.image_meta && info.image_meta.h) || 0)),
         kb: Math.max(0, Math.round((Number(info.image_meta && info.image_meta.kb) || 0) * 10) / 10),
-        count: 1
+        count: Math.max(1, Math.round(Number(info.image_meta && info.image_meta.count) || 1))
       },
       abandoned: false
     };
@@ -114,13 +131,13 @@
     const rows = visionEvalRows();
     return rows.map(row => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : '');
   }
-  /** 只读图片尺寸与体积；任何失败都退回 0，不把 data URL 或 base64 写进日志。 */
-  function visionEvalImageMeta(dataUrl, stored) {
+  /** 只读图片尺寸与体积；任何失败都退回 0，不把 data URL 或 base64 写进日志。count 是本次随请求发送的张数。 */
+  function visionEvalImageMeta(dataUrl, stored, count) {
     const base64 = String(dataUrl || '').split(',').pop() || '';
     const bytes = Number.isFinite(Number(stored && stored.bytes)) && Number(stored.bytes) > 0
       ? Number(stored.bytes) : Math.round(base64.length * 3 / 4);
     const meta = {w: Math.round(Number(stored && stored.w) || 0), h: Math.round(Number(stored && stored.h) || 0),
-      kb: Math.round(bytes / 102.4) / 10, count: 1};
+      kb: Math.round(bytes / 102.4) / 10, count: Math.max(1, Math.round(Number(count) || 1))};
     if (meta.w > 0 && meta.h > 0) return Promise.resolve(meta);
     return new Promise(resolve => {
       if (typeof Image !== 'function' || !/^data:image\//.test(String(dataUrl || ''))) { resolve(meta); return; }
@@ -141,7 +158,19 @@
       open.setAttribute("aria-expanded", "false");
       if (restoreFocus) open.focus();
     };
+    /** 主图已就绪时，同一个入口自动变成「加第 2 张」：是否多图完全由用户是否再传一张决定。 */
+    function syncPhotoAddLabel() {
+      const second = typeof imageData === 'string' && imageData.length > 0;
+      const take = $("#photo-take"), pick = $("#photo-pick");
+      if (take) take.setAttribute("for", second ? "meal-image2" : "meal-image");
+      if (pick) pick.setAttribute("for", second ? "meal-gallery2" : "meal-gallery");
+      const span = open.querySelector("span"), small = open.querySelector("small");
+      if (span) span.textContent = second ? "添加第 2 张照片" : "添加照片";
+      if (small) small.textContent = second ? "营养成分表 / 侧面 / 碗深" : "拍照或从相册选";
+    }
+    syncPhotoAddLabel();
     open.addEventListener("click", () => {
+      syncPhotoAddLabel();
       sheet.hidden = false;
       open.setAttribute("aria-expanded", "true");
       const first = $("#photo-take");
@@ -200,7 +229,7 @@
         if (local) {
           try {
             previewDraft(local, submittedForm);
-            feedback(message, '本地食品库已匹配；请核对克重与用油后确认。');
+            feedback(message, '本地食品库已匹配；已按菜品/官方数据直算，请核对克重后确认。');
           } catch (error) { feedback(message, error.message, true); }
           return;
         }
@@ -210,7 +239,7 @@
       // 上一次失败后的再次提交按「复核/重试」下发 review:true，原生层直接走高档思考 + 8192。
       const review=form.dataset.estimateReview==='1';
       delete form.dataset.estimateReview;
-      const payload={text,allowExternal:externalConsent() && navigator.onLine,anchors:anchorSummary(),preferences:readPreferences(),...(imageData?{image:imageData}:{}),...(review?{review:true}:{})};
+      const payload={text,allowExternal:externalConsent() && navigator.onLine,anchors:anchorSummary(text),preferences:readPreferences(),...(imageData?{image:imageData,...(imageData2?{image2:imageData2}:{})}:{}),...(review?{review:true}:{})};
       // Render the first useful frame before settings, transport, or model latency can delay it.
       const busy=$('#estimate-busy'),busyText=$('.inline-busy-text',busy);
       const retry=$('#estimate-retry');retry.hidden=true;
@@ -274,7 +303,7 @@
         if (imageData && evalInfo && data && data.source === 'api') {
           try {
             const evalSnap=previewSnapshot();
-            const imageMeta=await visionEvalImageMeta(imageData, mealEvalImage);
+            const imageMeta=await visionEvalImageMeta(imageData, mealEvalImage, imageData2 ? 2 : 1);
             visionEvalArm({draft:visionEvalSummary(evalSnap, estimateOilLevel), latency_ms:Number(evalInfo.latency_ms) || (Date.now()-requestStarted),
               finish_reason:evalInfo.finish_reason || 'unknown', retried:evalInfo.retried === true || review, image_meta:imageMeta});
           } catch {}
@@ -299,6 +328,26 @@
       if (typeof setOilLevel === 'function') setOilLevel(button.dataset.oilLevel);
     });
     $('#estimate-items').addEventListener('click',event=>{
+      const chip=event.target.closest('[data-portion-g]');
+      if(chip && !savingDraft){
+        // 份量三档快捷键：改克重并按 baseGrams 比例缩放本行营养，与手填克重同一条路径。
+        const row=chip.closest('.estimate-item'),grams=number(chip.dataset.portionG),input=$('[data-item-field="grams"]',row);
+        if(row && input && grams>0){input.value=grams;scaleEstimateItem(row,grams);updatePreviewTotals();scheduleDraftPersist();}
+        return;
+      }
+      const remember=event.target.closest('.remember-item');
+      if(remember && !savingDraft){
+        // 一键沉淀：把当前行（按营养表改准后的数值）存进本地确认锚点，下次估算同名菜优先沿用。
+        const row=remember.closest('.estimate-item');
+        const item={name:$('[data-item-field="name"]',row)?.value,grams:$('[data-item-field="grams"]',row)?.value,
+          calories:$('[data-item-field="calories"]',row)?.value,protein:$('[data-item-field="protein"]',row)?.value,
+          fat:$('[data-item-field="fat"]',row)?.value,carbs:$('[data-item-field="carbs"]',row)?.value,
+          method:String(row.dataset.method||'')};
+        feedback($('#preview-feedback'),rememberFoodAnchor(item)
+          ?`已记住「${String(item.name||'').trim().slice(0,20)}」；下次估算同名菜会优先沿用这些数值。`
+          :'这道菜还缺名称或克重，填好后再记。',!(item.name||'').trim()||!((number(item.grams)||0)>0));
+        return;
+      }
       const toggle=event.target.closest('[data-item-toggle]');
       if(toggle && !savingDraft){
         const row=toggle.closest('.estimate-item'),editor=$('.estimate-item-editor',row),open=row.dataset.expanded!=='1';
@@ -358,7 +407,7 @@
       if(button) button.disabled=true;
       feedback(message,'正在按名称与克重重算这一项…');
       try {
-        const data=await api('/api/estimate',{text:`${name} ${grams} g`,allowExternal:true,anchors:anchorSummary(),noDraft:true,preferences:readPreferences()});
+        const data=await api('/api/estimate',{text:`${name} ${grams} g`,allowExternal:true,anchors:anchorSummary(name),noDraft:true,preferences:readPreferences()});
         const item=(Array.isArray(data?.items)?data.items:[])[0];
         if(!item) throw new Error('这一项暂时没有算出结果，请稍后再试，或手动填写每 100g 数值。');
         const returned=number(item.grams);
@@ -405,26 +454,18 @@
             next.oilIncluded = true;
             delete next.oilMethod;
             delete next.oilManaged;
-          } else if (method) {
-            // 食材行：按当前整餐用油档位补回烹调用油（1 g 油 = 9 kcal，同时计入脂肪）。
-            // calibrateDraft 已把原行明确计入的旧油补回了基准营养；先减掉它，再按当前油档重算一次，
-            // 否则“旧油 + 新油”会重复计入（面条220g 热度过高）。
-            if (previousOil > 0) {
+          } else {
+            // 新算法直接采用本地库/官方营养数据，不再按做法额外叠加烹调用油。
+            // 若旧行带 oilIncluded + previousOil，calibrateDraft 会把旧油补回 calories/fat，这里减去旧油还原纯食物数据。
+            if (wasOilIncluded && previousOil > 0) {
               const base = oilAdjustedValues(next.calories, next.fat, previousOil, 0);
               next.calories = base.calories;
               next.fat = base.fat;
             }
             next.oilGrams = 0;
-            next.oilIncluded = false;
-            delete next.oilMethod;
-            if (typeof applyOilToItems === 'function') {
-              const [oiled] = applyOilToItems([next], typeof estimateOilLevel === 'string' ? estimateOilLevel : 'normal');
-              if (oiled) next = oiled;
-            }
-          } else if (previousOil > 0) {
-            // 食材行但没有烹饪方式：calibrateDraft 已把原来那份额度的油补回被替换掉的营养，这里只保留标记。
-            next.oilGrams = previousOil;
             next.oilIncluded = true;
+            delete next.oilMethod;
+            delete next.oilManaged;
           }
           for(const key of ['calories','protein','fat','carbs']) {
             const input = $('[data-item-field="'+key+'"]',row);
@@ -452,7 +493,7 @@
               if (grid) row.insertBefore(line, grid);
             }
           } else if (oilLine) {
-            if (next.oilIncluded === true) oilLine.textContent = `${method || '按克重'} · 菜品基准已含油`;
+            if (next.oilIncluded === true) oilLine.textContent = `${method || '按克重'} · 已含成品营养`;
             else oilLine.remove();
           }
           for(const key of nutritionKeys) {

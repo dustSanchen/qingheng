@@ -67,8 +67,14 @@ function summarize(tag, rows) {
   const undone = saved.filter(row => row.undone === true);
   const diffs = saved.map(row => row.diff).filter(diff => diff && typeof diff === 'object');
   const pcts = diffs.map(diff => diff.kcal_pct).filter(isNum);
+  const signedKcal = diffs.map(diff => diff.kcal_signed_pct).filter(isNum);
+  const fatPcts = diffs.map(diff => diff.fat_pct).filter(isNum);
+  const signedFat = diffs.map(diff => diff.fat_signed_pct).filter(isNum);
+  const gramsPcts = diffs.map(diff => diff.grams_pct).filter(isNum);
+  const labelCount = diffs.filter(diff => diff.has_label === true).length;
   const latencies = rows.map(row => row.latency_ms).filter(isNum);
   const rate = (list, predicate) => ratio(list.filter(predicate).length, list.length);
+  const avg = list => list.length ? list.reduce((sum, v) => sum + v, 0) / list.length : null;
   return {
     config_tag: tag,
     total,
@@ -80,8 +86,16 @@ function summarize(tag, rows) {
     undoRate: ratio(undone.length, saved.length),
     kcalSamples: pcts.length,
     kcalExcluded: saved.length - pcts.length,
-    kcalMape: pcts.length ? pcts.reduce((sum, v) => sum + v, 0) / pcts.length : null,
+    kcalMape: avg(pcts),
     kcalMedian: median(pcts),
+    kcalSignedMean: avg(signedKcal),
+    kcalSignedMedian: median(signedKcal),
+    fatSamples: fatPcts.length,
+    fatMape: avg(fatPcts),
+    fatSignedMean: avg(signedFat),
+    gramsSamples: gramsPcts.length,
+    gramsMape: avg(gramsPcts),
+    labelSamples: labelCount,
     methodChangedRate: rate(diffs, diff => diff.method_changed === true),
     oilLevelChangedRate: rate(diffs, diff => diff.oil_level_changed === true),
     renamedRate: rate(diffs, diff => diff.renamed_or_swapped === true),
@@ -111,7 +125,9 @@ if (!summaries.length) {
 for (const s of summaries) {
   console.log(`\n[${s.config_tag}]`);
   console.log(`  有效样本 ${s.validSamples}（放弃 ${s.abandoned}，撤销 ${s.undone}）｜放弃率 ${pct(s.abandonRate)}｜撤销率 ${pct(s.undoRate)}`);
-  console.log(`  热量偏差 MAPE ${s.kcalMape === null ? '—' : num(s.kcalMape, 2) + '%'}｜中位数 ${s.kcalMedian === null ? '—' : num(s.kcalMedian, 2) + '%'}（样本 ${s.kcalSamples}，final.kcal<=0 或缺失而排除 ${s.kcalExcluded}）`);
+  const signed = v => v === null ? '—' : (v > 0 ? '+' : '') + num(v, 2) + '%';
+  console.log(`  热量偏差 MAPE ${s.kcalMape === null ? '—' : num(s.kcalMape, 2) + '%'}｜中位数 ${s.kcalMedian === null ? '—' : num(s.kcalMedian, 2) + '%'}｜均值方向 ${signed(s.kcalSignedMean)}（样本 ${s.kcalSamples}，排除 ${s.kcalExcluded}）`);
+  console.log(`  脂肪偏差 MAPE ${s.fatMape === null ? '—' : num(s.fatMape, 2) + '%'}｜方向 ${signed(s.fatSignedMean)}｜克重 MAPE ${s.gramsMape === null ? '—' : num(s.gramsMape, 2) + '%'}｜标签项 ${s.labelSamples}`);
   console.log(`  改写率：做法 ${pct(s.methodChangedRate)}｜油档 ${pct(s.oilLevelChangedRate)}｜改名/替换 ${pct(s.renamedRate)}｜增删 ${pct(s.addedRemovedRate)}`);
   console.log(`  截断率 ${pct(s.truncatedRate)}｜重试率 ${pct(s.retriedRate)}｜耗时 P50 ${s.latencyP50 === null ? '—' : s.latencyP50 + ' ms'} / P95 ${s.latencyP95 === null ? '—' : s.latencyP95 + ' ms'}（样本 ${s.latencySamples}）`);
 }
