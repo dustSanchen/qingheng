@@ -812,8 +812,9 @@ check('P0-2 food lookup lives in the diet layer fragment with consent gate and d
 // --- 「我的」按钮美术与功能分组契约 -------------------------------------------------------------
 const profileHtml = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
 const profileCss = fs.readFileSync('app/src/styles/70-neural-expressive-v2.css', 'utf8');
-check('profile hub groups the four entries and drops the redundant footer explanations',
-  profileHtml.includes('class="hub-group-label"') && profileHtml.includes('>档案与 AI<') && profileHtml.includes('>外观与数据<')
+check('profile hub explains each entry in one line and drops lead/group labels and the redundant footer',
+  (profileHtml.match(/class="hub-desc"/g) || []).length === 4 && !profileHtml.includes('hub-group-label') && !profileHtml.includes('id="profile-lead"')
+  && !profileHtml.includes('class="fine-print view-lead"')
   && !profileHtml.includes('所有信息仅供日常记录参考，不能替代医疗诊断与专业指导。')
   && profileHtml.includes('禁止二次转售'));
 check('profile buttons follow a single-solid-primary hierarchy with capsule art',
@@ -822,6 +823,22 @@ check('profile buttons follow a single-solid-primary hierarchy with capsule art'
   && profileHtml.includes('class="button subtle" type="button" id="recalc-target"')
   && profileHtml.includes('class="text-button" type="button" id="push-test"')
   && profileHtml.includes('class="text-button" type="button" id="meal-window-reset"'));
+check('profile folds secondary info behind disclosure tags and gives practical buttons semantic icons',
+  profileHtml.includes('<summary>单价设置与用量清空</summary>') && profileHtml.includes('<summary>周报与自动分析（可选）</summary>')
+  && profileHtml.includes('id="usage-clear"') && profileHtml.includes('id="weekly-enabled"') && profileHtml.includes('id="analysis-enabled"') === false
+  && read('app/src/fragments/90-trends-settings.fragment.js').includes('function installActionIcons()') && read('app/src/fragments/90-trends-settings.fragment.js').includes("'calibrate-foods': 'search'") && read('app/src/fragments/90-trends-settings.fragment.js').includes("'scale-photo': 'camera'")
+  && read('app/src/fragments/15-ui-refresh.fragment.js').includes("download: '<path") && read('app/src/fragments/15-ui-refresh.fragment.js').includes("restore: '<path")
+  && profileCss.includes('.privacy-fold>summary') && profileCss.includes('.btn-icon'));
+check('preview origin tag expands into per-item basis, remembered dishes have a manager and memory priority',
+  profileHtml.includes('id="preview-origin-fold"') && profileHtml.includes('id="preview-origin-list"')
+  && profileHtml.includes('id="food-marks-card"') && profileHtml.includes('id="food-marks-list"')
+  && read('app/src/main/assets/app.js').includes('function originEvidenceHtml(view, items)')
+  && read('app/src/fragments/90-trends-settings.fragment.js').includes('function renderFoodMarks()')
+  && read('app/src/fragments/47-diet-controls.fragment.js').includes("rememberedForItem({name:String(nameInput?.value||'')")
+  && read('app/src/fragments/42-diet-domain.fragment.js').includes('function applyRememberedMarks(items, marks)'));
+check('dynamic advice action buttons and remember-dish buttons carry semantic icons',
+  read('app/src/fragments/10-rich-answer.fragment.js').includes('advice-action has-btn-icon')
+  && read('app/src/fragments/15-ui-refresh.fragment.js').includes("bookmark:"));
 console.log('FAIL total: ' + fail);
 ;return typeof fail === 'number' ? fail : 0;
 });

@@ -70,15 +70,15 @@
     box.innerHTML = `<section class="privacy-block"><div class="privacy-head"><strong>本机数据</strong><small>${total} 条 · 仅保存在此设备</small></div>`
       + '<div class="privacy-stat-row">'
       + `<span><b>${counts.meals}</b> 餐食</span><span><b>${counts.habits}</b> 训练/习惯</span><span><b>${counts.measurements}</b> 身体记录</span><span><b>${counts.chats}</b> 问答</span></div></section>`
-      + `<section class="privacy-block"><div class="privacy-head"><strong>AI 外发状态</strong><span class="privacy-pill${enabled ? ' is-on' : ''}">${configured ? (enabled ? '外发已允许' : '外发已关闭') : '未配置外部 AI'}</span></div>`
+      + `<details class="privacy-fold"${configured ? ' open' : ''}><summary class="privacy-head"><strong>AI 外发说明</strong><span class="privacy-pill${enabled ? ' is-on' : ''}">${configured ? (enabled ? '外发已允许' : '外发已关闭') : '未配置外部 AI'}</span></summary><div class="privacy-fold-body">`
       + (configured ? `<p class="privacy-model">${esc(provider)} · ${esc(model)}${settings.visionEnabled === true ? ' · 含识图' : ''} · 密钥存于系统密钥库，不回显</p>` : '')
       + '<p class="privacy-note">不配置 API Key 也能手动记录、用本地估算、看训练安排、趋势与每周小实验。只有主动使用 AI 功能且外发开关打开时，才把该功能所需的最小上下文发给所选外部模型；不会上传完整数据库。</p>'
-      + '<ul class="privacy-list"><li><b>问答 / 训练教练</b>：问题文本、所选日期的健康摘要、长期偏好；附带照片时才发送照片。</li><li><b>饮食估算 / AI 排课 / AI 建议</b>：食物文字或照片、目标与训练摘要、份量锚点、长期偏好。</li><li><b>分享到轻衡 / 通知快捷动作</b>：分享内容先落到本机草稿；通知里的「记一餐」只打开记录页，不自动写入或外发。</li><li><b>不做的事</b>：后台自动外发、出售数据、第三方广告追踪。关闭外发开关后仅使用本地功能。</li></ul></section>'
-      + '<section class="privacy-block"><div class="privacy-head"><strong>最近发起的 AI 请求</strong><small>只记类别与时间，不含健康原文</small></div>'
+      + '<ul class="privacy-list"><li><b>问答 / 训练教练</b>：问题文本、所选日期的健康摘要、长期偏好；附带照片时才发送照片。</li><li><b>饮食估算 / AI 排课 / AI 建议</b>：食物文字或照片、目标与训练摘要、份量锚点、长期偏好。</li><li><b>分享到轻衡 / 通知快捷动作</b>：分享内容先落到本机草稿；通知里的「记一餐」只打开记录页，不自动写入或外发。</li><li><b>不做的事</b>：后台自动外发、出售数据、第三方广告追踪。关闭外发开关后仅使用本地功能。</li></ul></div></details>'
+      + `<details class="privacy-fold"${log.length ? ' open' : ''}><summary class="privacy-head"><strong>最近发起的 AI 请求</strong><small>只记类别与时间，不含健康原文</small></summary><div class="privacy-fold-body">`
       + (log.length
         ? `<ul class="privacy-log">${log.slice(0, 5).map(row => `<li><span class="privacy-log-kind">${esc(row.kind)}</span><span class="privacy-log-time">${esc(String(row.at).replace('T', ' ').slice(0, 16))}</span><small>${esc(row.contents)}${row.model ? ' · ' + esc(row.model) : ''}</small></li>`).join('')}</ul>`
           + (log.length > 5 ? '<p class="privacy-foot">仅显示最近 5 条，本机最多保留 12 条。</p>' : '')
         : '<p class="privacy-empty">还没有发起过外部 AI 请求；当前所有记录都只在本机。</p>')
       + (log.length ? '<div class="button-row compact"><button type="button" class="button subtle" data-privacy-clear-log="1">清除外发记录</button></div>' : '')
-      + '</section>';
+      + '</div></details>';
   }

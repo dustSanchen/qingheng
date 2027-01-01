@@ -540,6 +540,7 @@
         const incoming = normalizeFoodAnchorMarks(prefs.foodAnchorMarks);
         const local = normalizeFoodAnchorMarks((() => { try { return JSON.parse(localStorage.getItem(FOOD_MARKS_KEY) || '[]'); } catch { return []; } })());
         if (incoming.length || local.length) localStorage.setItem(FOOD_MARKS_KEY, JSON.stringify(normalizeFoodAnchorMarks([...local, ...incoming])));
+        if (typeof renderFoodMarks === 'function') renderFoodMarks();
       }
       if (Array.isArray(prefs.preferences)) {
         const entries = normalizePreferenceEntries(prefs.preferences, prefs.preferenceMeta);
@@ -2015,7 +2016,7 @@ function applyTrainingVisibility() {
     const prefNote = prefCount ? `<p class="fine-print advice-pref-note">已带上 ${prefCount} 条偏好</p>` : '';
     const safeActions = normalizeAdviceActions(actionItems, rows, typeof trainingEnabled === 'function' ? trainingEnabled() : true);
     const actionRow = safeActions.length
-      ? `<div class="button-row advice-action-row" role="group" aria-label="建议动作">${safeActions.map(item => `<button type="button" class="button subtle advice-action" data-advice-action="${esc(item.type)}" data-advice-target="${esc(item.target)}" data-advice-meal="${esc(item.mealSlot)}" title="${esc(item.text)}">${esc(item.label)}</button>`).join('')}</div>`
+      ? `<div class="button-row advice-action-row" role="group" aria-label="建议动作">${safeActions.map(item => {const iconName = {record_meal: 'meal', record_weight: 'body', record_sleep: 'reminder', open_training: 'training'}[item.type] || 'check'; return `<button type="button" class="button subtle advice-action has-btn-icon" data-advice-action="${esc(item.type)}" data-advice-target="${esc(item.target)}" data-advice-meal="${esc(item.mealSlot)}" title="${esc(item.text)}">${typeof uiIcon === 'function' ? `<span class="btn-icon" aria-hidden="true">${uiIcon(iconName)}</span>` : ''}${esc(item.label)}</button>`;}).join('')}</div>`
       : '';
     if (!rows.length) {
       container.innerHTML = empty('目前记录不足，暂不作判断', '先记两三天，建议会自己长出来。');
@@ -2804,7 +2805,20 @@ function applyTrainingVisibility() {
     camera: '<path d="M4 8.5h3l1.4-2h7.2L17 8.5h3v10H4Z"/><circle cx="12" cy="13.5" r="3"/>',
     gallery: '<rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="8.5" cy="9.5" r="1.3"/><path d="m5 17 4.5-4 3 2.8 2.5-2.2L20 18"/>',
     mic: '<rect x="9" y="4" width="6" height="11" rx="3"/><path d="M6.5 12.5a5.5 5.5 0 0 0 11 0M12 18v3M9 21h6"/>',
-    send: '<path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/>'
+    send: '<path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/>',
+    // 「我的」功能按钮图标（2027-01-01）：同一 24 网格 / 1.5 描边，语义一一对应。
+    check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+    upload: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14"/>',
+    trash: '<path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13M10 11v5M14 11v5"/>',
+    external: '<path d="M14 5h5v5M19 5l-8 8M10 6H6.5A1.5 1.5 0 0 0 5 7.5v10A1.5 1.5 0 0 0 6.5 19h10a1.5 1.5 0 0 0 1.5-1.5V14"/>',
+    key: '<circle cx="8.5" cy="15.5" r="3.5"/><path d="m11 13 8.5-8.5M15.5 8 18 10.5"/>',
+    restore: '<path d="M4.5 12a7.5 7.5 0 1 1 2.2 5.3"/><path d="M4.5 20.5v-5h5"/>',
+    search: '<circle cx="11" cy="11" r="5.5"/><path d="m15.2 15.2 4.3 4.3"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    close: '<path d="m6 6 12 12M18 6 6 18"/>',
+    link: '<path d="m9.5 14.5 5-5M8 12l-2.2 2.2a3.4 3.4 0 0 0 4.8 4.8l2.2-2.2M16 12l2.2-2.2a3.4 3.4 0 0 0-4.8-4.8L11.2 7.2"/>',
+    bookmark: '<path d="M7 4.5h10v15l-5-3.5-5 3.5Z"/>'
   };
   function uiIcon(name, extraClass = '') {
     const body = UI_ICONS[name] || '';
@@ -4650,6 +4664,34 @@ const values = points.length<=7 ? points.map((item,i) => {
       notes: ['包装食品营养按 Open Food Facts 每 100g 数据乘以实际克重换算；不同批次配方可能有差异，请核对包装标签。']
     };
   }
+  /** 从用户确认过的菜品（「记住这道菜」）里找与该项同名的记录：规范化后相等或互相包含。 */
+  function rememberedForItem(item, marks) {
+    const name = String(item && item.name || '').trim();
+    const grams = number(item && item.grams);
+    if (!name || grams === null || !(grams > 0) || !Array.isArray(marks)) return null;
+    const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
+    const key = norm(name);
+    if (key.length < 2) return null;
+    return marks.find(row => {
+      const rowKey = norm(row && row.name);
+      return row && Number(row.grams) > 0 && (rowKey === key || (rowKey.length >= 2 && (key.includes(rowKey) || rowKey.includes(key))));
+    }) || null;
+  }
+  /** 按记住值每克营养缩放到该项克重；保留原菜名与行上其他标记，只换营养数值并标 fromMemory。 */
+  function rememberedScaleItem(item, mark) {
+    const grams = number(item && item.grams);
+    const factor = grams / Number(mark.grams);
+    const round1 = v => Math.round(v * 10) / 10;
+    return {...item, calories: Math.round((Number(mark.calories) || 0) * factor),
+      protein: round1((Number(mark.protein) || 0) * factor), fat: round1((Number(mark.fat) || 0) * factor),
+      carbs: round1((Number(mark.carbs) || 0) * factor), oilGrams: 0, oilIncluded: true, fromMemory: true};
+  }
+  function applyRememberedMarks(items, marks) {
+    return (Array.isArray(items) ? items : []).map(item => {
+      const mark = rememberedForItem(item, marks);
+      return mark ? rememberedScaleItem(item, mark) : item;
+    });
+  }
   /** 按份量比例复制一餐：从缩放后的明细重算合计，油量随之缩放，不继承原记录的 id/收藏/照片溯源。 */
   function buildPortionedMeal(source, factor, overrides = {}) {
     if (!source || !(Number(factor) >= 0.1) || !(Number(factor) <= 10)) return null;
@@ -5241,7 +5283,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       localFoodModel: true,
       confidence: 'medium',
       uncertaintyPercent: 8,
-      items,
+      items: typeof applyRememberedMarks === 'function' ? applyRememberedMarks(items, typeof foodAnchorMarks === 'function' ? foodAnchorMarks() : []) : items,
       notes: [rangeNote + '已按本地食品库/官方数据匹配，直接计算菜品营养（不另加用油）；请核对克重后保存。']
     };
   }
@@ -5325,7 +5367,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     renderPreview(view, false);
     saveToDraftBox();
   }
-  /** 预览来源摘要（P1-6）：只回答「这份结果从哪来」，不出现模型/置信度等内部术语。 */
+  /** 预览来源摘要（P1-6）：只回答「这份结果从哪来」，不出现内部术语。 */
   function previewOriginText(view, items) {
     if (!view || view.editingId) return '';
     if (view.origin === 'openfoodfacts') return '包装食品 · Open Food Facts 每 100g';
@@ -5333,23 +5375,15 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     const hasLabel = (Array.isArray(items) ? items : []).some(item => item && item.fromLabel === true);
     if (images > 0) return `${images} 张照片${hasLabel ? ' · 营养成分表换算' : ''}`;
     if (view.localFoodModel === true) return '文字 · 本机食物库';
-    if (view.source === 'local') return '文字 · 本机数据';
-    if (view.source === 'api') return '文字估算';
-    return '';
+    return view.source === 'local' ? '文字 · 本机数据' : view.source === 'api' ? '文字估算' : '';
   }
-  /** 记住菜品冲突提示（P1-5）：与确认值偏差大时只提示不改数。 */
   function memoryLine(item) {
     const hit = typeof rememberedAnchorMismatch === 'function' ? rememberedAnchorMismatch(item) : null;
-    if (!hit) return '';
-    return `<p class="fine-print estimate-item-memory">与你记住的「${esc(hit.name)}」不同（记住值约 ${hit.kcalPer100} kcal/100g），可对照修改</p>`;
+    return hit ? `<p class="fine-print estimate-item-memory">与你记住的「${esc(hit.name)}」不同（记住值约 ${hit.kcalPer100} kcal/100g），可对照修改</p>` : '';
   }
   /** 从「约120-160g」这类取证文本里解析克重区间；解析不出就返回 null，预览不显示区间行。 */
-  function parsePortionRange(text) {
-    const raw = String(text || '').match(/\d+(?:\.\d+)?/g);
-    if (!raw || !raw.length) return null;
-    let low = Number(raw[0]), high = raw.length > 1 ? Number(raw[1]) : low;
-    if (!Number.isFinite(low) || !Number.isFinite(high) || low <= 0 || high <= 0) return null;
-    if (low > high) [low, high] = [high, low];
+  function parsePortionRange(text) { const raw = String(text || '').match(/\d+(?:\.\d+)?/g); if (!raw || !raw.length) return null;
+    let low = Number(raw[0]), high = raw.length > 1 ? Number(raw[1]) : low; if (!Number.isFinite(low) || !Number.isFinite(high) || low <= 0 || high <= 0) return null; if (low > high) [low, high] = [high, low];
     return {low: Math.round(low), high: Math.round(high), mid: Math.round((low + high) / 2)};
   }
   /** 份量区间行：展示模型取证区间并提供 小/中/大 三档快捷克重，点击即按比例缩放该行营养。 */
@@ -5411,14 +5445,16 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
         + `${portionLine(item)}`
         + `<div class="estimate-item-method-row"><label class="estimate-item-method"><span>做法</span><select data-item-method aria-label="第 ${index+1} 项做法">${estimateMethodOptions(method)}</select></label><p class="fine-print estimate-item-oil"${oilLine?'':' hidden'}>${oilLine}</p></div>`
         + `<div class="form-grid">${fields.map(([key,label]) => `<label>${label}<input data-item-field="${key}" type="number" value="${Number(item[key])}" ${key === 'grams' ? '' : `data-base-value="${Number(item[key])}"`} min="0" max="20000" step="0.01" required></label>`).join('')}</div>`
-        + `<button type="button" class="text-button remember-item">记住这道菜</button>`
+        + `<button type="button" class="text-button remember-item has-btn-icon">${typeof uiIcon === 'function' ? `<span class="btn-icon" aria-hidden="true">${uiIcon('bookmark')}</span>` : ''}记住这道菜</button>`
         + `</div></div>`;
     }).join('');
     const uncertainty=number(view.uncertaintyPercent) ?? 15;
     draft.uncertaintyPercent=uncertainty; draft.oilGrams=number(view.oilGrams) ?? 0;
     $('#estimate-name').value=view.name || view.items.map(item=>item.name).join('、').slice(0,120);
-    const originNode=$('#preview-origin');
-    if(originNode){const originText=typeof view.originText === 'string' ? view.originText : '';originNode.textContent=originText;originNode.hidden=!originText;}
+    const originNode=$('#preview-origin'),originFold=$('#preview-origin-fold'),originList=$('#preview-origin-list'),originText=typeof view.originText==='string'?view.originText:'';
+    if(originNode) originNode.textContent=originText;
+    if(originFold){originFold.hidden=!originText;originFold.open=false;}
+    if(originList) originList.innerHTML=originEvidenceHtml(view,oiledItems);
     $('#estimate-preview').classList.add('draft-surface','draft-surface--meal'); $('#estimate-preview').hidden=false; setEstimateReviewing(true);
     feedback($('#preview-feedback'), '');
     renderOilLevel();
@@ -6777,15 +6813,31 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
             if (input) input.dataset.baseValue = number(input.value);
           }
         });
+        let memoryApplied=0;
+        const marks=typeof foodAnchorMarks==='function'?foodAnchorMarks():[];
+        if(marks.length&&typeof rememberedForItem==='function'){
+          $$('.estimate-item').forEach(row=>{
+            const nameInput=$('[data-item-field="name"]',row),gramsInput=$('[data-item-field="grams"]',row),mark=rememberedForItem({name:String(nameInput?.value||'').trim(),grams:number(gramsInput?.value)},marks);
+            if(!mark)return;const scaled=rememberedScaleItem({name:mark.name,grams:number(gramsInput?.value)},mark);
+            for(const key of nutritionKeys){const input=$(`[data-item-field="${key}"]`,row);if(input){input.value=scaled[key];input.dataset.baseValue=number(input.value);}}
+            row.dataset.oil='0';row.dataset.oilIncluded='1';delete row.dataset.oilManaged;memoryApplied++;
+          });
+          if(memoryApplied)refreshEstimateItemSummaries();
+        }
         updatePreviewTotals(); scheduleDraftPersist();
-        if(!matched){
+        const memoryNote=memoryApplied?`；其中 ${memoryApplied} 项用了你记住的数值`:'';
+        if(!matched && !memoryApplied){
           const names=(data.items||[]).map(item=>String(item?.name||'').trim()).filter(Boolean).slice(0,2).join('、');
           const more=(data.items||[]).length>2?'等':'';
           feedback(message,`本地食品库未匹配到${names?`「${names}」${more}`:'当前菜名'}；数值和用油未改动，可改菜名后再试或手动微调。`);
           return;
         }
+        if(!matched && memoryApplied){
+          feedback(message,`已按你记住的数值填入 ${memoryApplied} 项，请核对后确认保存。`);
+          return;
+        }
         const unknown=number(summary.unknownItems)||0,invalid=number(summary.invalidGramsItems)||0;
-        feedback(message,`已校准 ${matched} 项${unknown||invalid?`；${unknown?`${unknown} 项未匹配`:''}${unknown&&invalid?'、':''}${invalid?`${invalid} 项克重无效`:''}保留原值`:''}。`);
+        feedback(message,`已校准 ${matched} 项${unknown||invalid?`；${unknown?`${unknown} 项未匹配`:''}${unknown&&invalid?'、':''}${invalid?`${invalid} 项克重无效`:''}保留原值`:''}${memoryNote}。`);
       } catch(error){feedback($('#preview-feedback'),error.message,true);}
     });
   }
@@ -6828,6 +6880,23 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
 
   // 饮食录入「查食品营养」弹窗：本机食物库 + 手机版 Open Food Facts 包装食品（P0-2，2027-01-01 自 47-diet-controls 迁出）。
 
+  /** 依据标签展开后的明细（P）：只列每道菜的营养来源。 */
+  function originEvidenceLabel(item, view) {
+    if ((view && view.origin === 'openfoodfacts') || item.packaged) return '包装食品数据（Open Food Facts 每 100g）';
+    if (item.fromMemory === true) return '你记住的数值';
+    if (item.fromLabel === true) return '营养成分表换算';
+    const status = item.model && item.model.sourceStatus;
+    if (status === 'official-published') return '官方营养表';
+    if (status === 'cn-food-composition') return '中国食物成分表';
+    if (status === 'usda-fdc-sr-legacy') return '本机食物库';
+    if (status === 'illustrative-mixed-dish') return '本机菜品估算';
+    return view && Number(view.images) > 0 ? '照片估算' : '估算';
+  }
+  function originEvidenceHtml(view, items) {
+    if (!view || view.editingId) return '';
+    const lines = (Array.isArray(items) ? items : []).map(item => `<li>${esc(item.name)}：${esc(originEvidenceLabel(item, view))}${item.portion_g_range ? ' · 可微调份量' : ''}</li>`);
+    return lines.length ? `<ul>${lines.join('')}</ul>` : '';
+  }
   /**
    * 「查食品营养」弹窗（P0-2）：先查本机食物库（离线可用）；手机版且已授权外发时再查 Open Food Facts 包装食品。
    * 本机命中 → 追加「名称 克重g」到餐食描述走本地直算；包装食品命中 → 按每 100g × 克重直接生成预览草稿（不走模型）。
@@ -6854,7 +6923,8 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       const small = document.createElement('small'); small.textContent = meta;
       text.append(strong, small);
       const controls = document.createElement('div'); controls.className = 'lookup-controls';
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'button subtle'; button.textContent = actionLabel;
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'button subtle has-btn-icon';
+      button.innerHTML = `<span class="btn-icon" aria-hidden="true">${typeof uiIcon === 'function' ? uiIcon('plus') : ''}</span>${actionLabel}`;
       button.addEventListener('click', () => onPick(controls));
       controls.append(button); wrap.append(text, controls);
       results.append(wrap);
@@ -9861,6 +9931,33 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
       // 进 state.prefs + 备份，换机/恢复不丢；再防抖同步锚点摘要，让推送与建议读到新确认值。
       if (typeof schedulePrefsSync === 'function') schedulePrefsSync({foodAnchorMarks: next});
       syncAnchorsSoon();
+      if (typeof renderFoodMarks === 'function') renderFoodMarks();
+      return true;
+    } catch { return false; }
+  }
+  function removeFoodAnchorAt(index) {
+    const rows = foodAnchorMarks();
+    if (!Number.isInteger(index) || index < 0 || index >= rows.length) return false;
+    const next = rows.filter((_, i) => i !== index);
+    try {
+      localStorage.setItem(FOOD_MARKS_KEY, JSON.stringify(next));
+      if (typeof schedulePrefsSync === 'function') schedulePrefsSync({foodAnchorMarks: next});
+      syncAnchorsSoon();
+      if (typeof renderFoodMarks === 'function') renderFoodMarks();
+      return true;
+    } catch { return false; }
+  }
+  function renameFoodAnchorAt(index, newName) {
+    const rows = foodAnchorMarks();
+    const name = String(newName || '').trim().slice(0, 80);
+    if (!Number.isInteger(index) || index < 0 || index >= rows.length || !name) return false;
+    const target = {...rows[index], name, ts: new Date().toISOString()};
+    const next = normalizeFoodAnchorMarks(rows.filter((_, i) => i !== index).concat(target));
+    try {
+      localStorage.setItem(FOOD_MARKS_KEY, JSON.stringify(next));
+      if (typeof schedulePrefsSync === 'function') schedulePrefsSync({foodAnchorMarks: next});
+      syncAnchorsSoon();
+      if (typeof renderFoodMarks === 'function') renderFoodMarks();
       return true;
     } catch { return false; }
   }
@@ -15270,24 +15367,18 @@ feedback(message,'数据已导入。'+report);
     const profile = state.profile || {};
     const targets = $('#hub-summary-targets');
     if (targets) {
-      const height = number(profile.height), age = number(profile.age), calorie = number(profile.calorieTarget);
-      const training = plannedSessions();
+      const calorie = number(profile.calorieTarget);
       // Same source as the 今天 page: a lean plan must not be summarised with the recomp ranges.
       const range = intakeRangeForDate();
-      const bits = [
-        GOAL_LABEL[profile.goal] || '未设置目标',
-        height !== null ? `${fmt(height,0)} cm` : '身高未填',
-        age !== null ? `${fmt(age,0)} 岁` : '年龄未填',
-        training !== null ? `每周练 ${fmt(training,0)} 次` : '每周训练未设',
-        !range.unset && calorie !== null ? `训练日 ${fmt(range.trainingDay.min,0)}~${fmt(range.trainingDay.max,0)} · 休息日 ${fmt(range.restDay.min,0)}~${fmt(range.restDay.max,0)} kcal` : '目标未测算'
-      ];
-      targets.textContent = bits.join(' · ');
+      targets.textContent = !range.unset && calorie !== null
+        ? `${GOAL_LABEL[profile.goal] || '目标'} · 训练日 ${fmt(range.trainingDay.min,0)}~${fmt(range.trainingDay.max,0)} · 休息日 ${fmt(range.restDay.min,0)}~${fmt(range.restDay.max,0)} kcal`
+        : '尚未测算 · 填写身高体重与目标后自动算出';
     }
     const model = $('#hub-summary-model');
     if (model) {
       const settings = state.settings || {};
       const provider = ({deepseek: 'DeepSeek', bai: 'B.AI', siliconflow: '硅基流动'})[settings.provider] || 'DeepSeek';
-      model.textContent = settings.apiConfigured === true ? `${provider} · 已配置${settings.visionEnabled === true ? ' · 含识图' : ''}` : `${provider} · 未配置`;
+      model.textContent = settings.apiConfigured === true ? `${provider} · 已接入${settings.visionEnabled === true ? ' · 含识图' : ''}` : '尚未接入 · 记录与本地估算不受影响';
     }
     const about = $('#hub-summary-about');
     if (about) about.textContent = `v${APP_VERSION} · 作者与许可`;
@@ -15420,6 +15511,7 @@ feedback(message,'数据已导入。'+report);
       data: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.8" y="7.6" width="16.4" height="13" rx="2.6"/><path d="M3.8 11.8h16.4"/><path d="M12 14.4v3.4M9.9 16.2l2.1 2 2.1-2" stroke-width="1.5"/></svg>',
       about: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.4 9.2c0-3.6-3.8-5.9-8.3-4.9-4 1-6.3 4.2-6.1 8.2.2 3.7 3.1 6.4 6.9 6.4 3.9 0 7.5-4.6 7.5-9.7Z"/><path d="M6.4 19.4c1-4.4 4-7.6 8.4-9.6"/></svg>'
     };
+    installActionIcons();
     Object.entries(PROFILE_ICONS).forEach(([id, markup]) => {
       const node = hub.querySelector(`[data-subpage-open="${id}"] .hub-icon`);
       if (node && markup) node.innerHTML = markup;
@@ -15433,6 +15525,43 @@ feedback(message,'数据已导入。'+report);
     const restart = $('#targets-restart-slot');
     const restartButton = $('#restart-onboarding');
     if (restartButton && restart) restart.append(restartButton);
+  }
+
+  /**
+   * 全 App 的实用操作按钮各配一枚语义图标（今天 / 记录 / 问答 / 我的 / 弹窗）：
+   * 只做一次、幂等，不改按钮文字与事件绑定；文字会被 JS 整段重写的按钮不在此列。
+   */
+  function installActionIcons() {
+    const map = {
+      // 我的
+      'recalc-target': 'calc', '#profile-form button[type=submit]': 'check',
+      '#settings-form button[type=submit]': 'check', 'connection-check': 'link', 'key-info': 'key',
+      'usage-refresh': 'refresh', 'usage-topup': 'external', 'usage-clear': 'trash',
+      '#push-form button[type=submit]': 'check', 'push-test': 'reminder', 'query-push-history': 'search', 'refresh-push-history': 'search',
+      'meal-window-save': 'check', 'meal-window-reset': 'restore', 'preference-add': 'plus', 'preference-cancel': 'close',
+      'export-data': 'download', 'import-data-button': 'upload', 'export-markdown': 'evidence', 'export-vision-eval': 'evidence',
+      'storage-refresh': 'refresh', 'storage-remirror': 'refresh', 'backup-restore': 'restore', 'data-check-refresh': 'refresh',
+      'open-project-page': 'external', 'restart-onboarding': 'edit',
+      // 记录 · 饮食
+      'food-lookup-open': 'search', '#food-lookup-form button[type=submit]': 'search', 'food-lookup-cancel': 'close',
+      'remove-image': 'close', 'remove-image2': 'close', 'confirm-estimate': 'check', 'calibrate-foods': 'search', 'cancel-estimate': 'close',
+      '#item-recalc-form button[type=submit]': 'calc', 'item-recalc-cancel': 'close', 'undated-meals-apply': 'check',
+      // 记录 · 身体与习惯
+      '#measurement-form button[type=submit]': 'check', '#habit-form button[type=submit]': 'check',
+      'scale-photo': 'camera', 'habit-quick-edit': 'edit',
+      // 记录 · 训练
+      'pref-save': 'check', 'pref-regen': 'refresh', 'plan-explain-open': 'evidence',
+      'training-repeat': 'restore', 'training-clear-saved': 'trash', 'weight-calc': 'calc', 'weight-fill': 'check',
+      // 今天与问答
+      'render-error-retry': 'refresh', 'chat-clear': 'trash', 'chat-image-remove': 'close', 'advice-image-remove': 'close'
+    };
+    for (const [key, name] of Object.entries(map)) {
+      const node = document.querySelector(key.startsWith('#') ? key : `[id="${key}"]`);
+      if (!node || node.dataset.buttonIcon === name || typeof uiIcon !== 'function') continue;
+      node.insertAdjacentHTML('afterbegin', `<span class="btn-icon" aria-hidden="true">${uiIcon(name)}</span>`);
+      node.dataset.buttonIcon = name;
+      node.classList.add('has-btn-icon');
+    }
   }
 
   /**
@@ -15661,7 +15790,52 @@ feedback(message,'数据已导入。'+report);
     syncPreferenceEditor();
   }
 
+  let editingFoodMarkIndex = -1;
+  function renderFoodMarks() {
+    const rows = foodAnchorMarks(), box = $('#food-marks-list'), tag = $('#food-marks-count');
+    if (tag) tag.textContent = rows.length + ' 道';
+    if (!box) return;
+    box.innerHTML = rows.length
+      ? rows.map((row, index) => {
+        const editing = index === editingFoodMarkIndex;
+        const meta = `${fmt(row.grams, 0)} g · ${row.calories} kcal · 蛋白 ${fmt(row.protein, 1)} g / 脂肪 ${fmt(row.fat, 1)} g / 碳水 ${fmt(row.carbs, 1)} g`;
+        const title = editing
+          ? `<label class="mark-rename">菜名<input data-mark-rename="${index}" maxlength="80" value="${esc(row.name)}"></label>`
+          : `<span class="hub-title">${esc(row.name)}</span>`;
+        const actions = editing
+          ? `<span class="preference-row-actions"><button type="button" class="text-button has-btn-icon" data-mark-save="${index}">保存</button><button type="button" class="text-button" data-mark-cancel>取消</button></span>`
+          : `<span class="preference-row-actions"><button type="button" class="icon-button" data-mark-edit="${index}" aria-label="改名">改</button><button type="button" class="icon-button danger" data-mark-remove="${index}" aria-label="删除这条">×</button></span>`;
+        return `<div class="hub-row preference-row food-mark-row" role="listitem"><span class="hub-text">${title}<span class="hub-summary">${esc(meta)}</span></span>${actions}</div>`;
+      }).join('')
+      : '<p class="empty-note">还没有记住的菜。在估算预览里改好数值后点「记住这道菜」，下次同名菜会优先用。</p>';
+  }
+  function installFoodMarks() {
+    const box = $('#food-marks-list');
+    if (!box || box.dataset.bound) return;
+    box.dataset.bound = '1';
+    box.addEventListener('click', event => {
+      const save = event.target.closest('[data-mark-save]');
+      if (save) {
+        const input = box.querySelector(`[data-mark-rename="${save.dataset.markSave}"]`);
+        if (renameFoodAnchorAt(Number(save.dataset.markSave), input ? input.value : '')) {
+          editingFoodMarkIndex = -1; renderFoodMarks(); notice('已更新记住的菜品。');
+        } else notice('菜名不能为空。', true);
+        return;
+      }
+      const edit = event.target.closest('[data-mark-edit]');
+      if (edit) { editingFoodMarkIndex = Number(edit.dataset.markEdit); renderFoodMarks(); const input = box.querySelector('input[data-mark-rename]'); if (input) input.focus(); return; }
+      if (event.target.closest('[data-mark-cancel]')) { editingFoodMarkIndex = -1; renderFoodMarks(); return; }
+      const remove = event.target.closest('[data-mark-remove]');
+      if (remove) {
+        const row = foodAnchorMarks()[Number(remove.dataset.markRemove)];
+        if (row && removeFoodAnchorAt(Number(remove.dataset.markRemove))) notice(`已删除「${row.name}」。`);
+      }
+    });
+  }
+
   function installPreferences() {
+    installFoodMarks();
+    renderFoodMarks();
     const add = $('#preference-add'), input = $('#preference-input'), feedback = $('#preference-feedback');
     if (!add || !input || add.dataset.bound) return;
     add.dataset.bound = '1';
@@ -15793,17 +15967,17 @@ feedback(message,'数据已导入。'+report);
     box.innerHTML = `<section class="privacy-block"><div class="privacy-head"><strong>本机数据</strong><small>${total} 条 · 仅保存在此设备</small></div>`
       + '<div class="privacy-stat-row">'
       + `<span><b>${counts.meals}</b> 餐食</span><span><b>${counts.habits}</b> 训练/习惯</span><span><b>${counts.measurements}</b> 身体记录</span><span><b>${counts.chats}</b> 问答</span></div></section>`
-      + `<section class="privacy-block"><div class="privacy-head"><strong>AI 外发状态</strong><span class="privacy-pill${enabled ? ' is-on' : ''}">${configured ? (enabled ? '外发已允许' : '外发已关闭') : '未配置外部 AI'}</span></div>`
+      + `<details class="privacy-fold"${configured ? ' open' : ''}><summary class="privacy-head"><strong>AI 外发说明</strong><span class="privacy-pill${enabled ? ' is-on' : ''}">${configured ? (enabled ? '外发已允许' : '外发已关闭') : '未配置外部 AI'}</span></summary><div class="privacy-fold-body">`
       + (configured ? `<p class="privacy-model">${esc(provider)} · ${esc(model)}${settings.visionEnabled === true ? ' · 含识图' : ''} · 密钥存于系统密钥库，不回显</p>` : '')
       + '<p class="privacy-note">不配置 API Key 也能手动记录、用本地估算、看训练安排、趋势与每周小实验。只有主动使用 AI 功能且外发开关打开时，才把该功能所需的最小上下文发给所选外部模型；不会上传完整数据库。</p>'
-      + '<ul class="privacy-list"><li><b>问答 / 训练教练</b>：问题文本、所选日期的健康摘要、长期偏好；附带照片时才发送照片。</li><li><b>饮食估算 / AI 排课 / AI 建议</b>：食物文字或照片、目标与训练摘要、份量锚点、长期偏好。</li><li><b>分享到轻衡 / 通知快捷动作</b>：分享内容先落到本机草稿；通知里的「记一餐」只打开记录页，不自动写入或外发。</li><li><b>不做的事</b>：后台自动外发、出售数据、第三方广告追踪。关闭外发开关后仅使用本地功能。</li></ul></section>'
-      + '<section class="privacy-block"><div class="privacy-head"><strong>最近发起的 AI 请求</strong><small>只记类别与时间，不含健康原文</small></div>'
+      + '<ul class="privacy-list"><li><b>问答 / 训练教练</b>：问题文本、所选日期的健康摘要、长期偏好；附带照片时才发送照片。</li><li><b>饮食估算 / AI 排课 / AI 建议</b>：食物文字或照片、目标与训练摘要、份量锚点、长期偏好。</li><li><b>分享到轻衡 / 通知快捷动作</b>：分享内容先落到本机草稿；通知里的「记一餐」只打开记录页，不自动写入或外发。</li><li><b>不做的事</b>：后台自动外发、出售数据、第三方广告追踪。关闭外发开关后仅使用本地功能。</li></ul></div></details>'
+      + `<details class="privacy-fold"${log.length ? ' open' : ''}><summary class="privacy-head"><strong>最近发起的 AI 请求</strong><small>只记类别与时间，不含健康原文</small></summary><div class="privacy-fold-body">`
       + (log.length
         ? `<ul class="privacy-log">${log.slice(0, 5).map(row => `<li><span class="privacy-log-kind">${esc(row.kind)}</span><span class="privacy-log-time">${esc(String(row.at).replace('T', ' ').slice(0, 16))}</span><small>${esc(row.contents)}${row.model ? ' · ' + esc(row.model) : ''}</small></li>`).join('')}</ul>`
           + (log.length > 5 ? '<p class="privacy-foot">仅显示最近 5 条，本机最多保留 12 条。</p>' : '')
         : '<p class="privacy-empty">还没有发起过外部 AI 请求；当前所有记录都只在本机。</p>')
       + (log.length ? '<div class="button-row compact"><button type="button" class="button subtle" data-privacy-clear-log="1">清除外发记录</button></div>' : '')
-      + '</section>';
+      + '</div></details>';
   }
 /* Fragment of assets/app.js -- assembled by tools/assemble-app.ps1 in filename order.
  * Edit this file, never the generated assets/app.js; tests/app-fragments.test.mjs fails on drift. */

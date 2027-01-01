@@ -3,6 +3,23 @@
 
   // 饮食录入「查食品营养」弹窗：本机食物库 + 手机版 Open Food Facts 包装食品（P0-2，2027-01-01 自 47-diet-controls 迁出）。
 
+  /** 依据标签展开后的明细（P）：只列每道菜的营养来源。 */
+  function originEvidenceLabel(item, view) {
+    if ((view && view.origin === 'openfoodfacts') || item.packaged) return '包装食品数据（Open Food Facts 每 100g）';
+    if (item.fromMemory === true) return '你记住的数值';
+    if (item.fromLabel === true) return '营养成分表换算';
+    const status = item.model && item.model.sourceStatus;
+    if (status === 'official-published') return '官方营养表';
+    if (status === 'cn-food-composition') return '中国食物成分表';
+    if (status === 'usda-fdc-sr-legacy') return '本机食物库';
+    if (status === 'illustrative-mixed-dish') return '本机菜品估算';
+    return view && Number(view.images) > 0 ? '照片估算' : '估算';
+  }
+  function originEvidenceHtml(view, items) {
+    if (!view || view.editingId) return '';
+    const lines = (Array.isArray(items) ? items : []).map(item => `<li>${esc(item.name)}：${esc(originEvidenceLabel(item, view))}${item.portion_g_range ? ' · 可微调份量' : ''}</li>`);
+    return lines.length ? `<ul>${lines.join('')}</ul>` : '';
+  }
   /**
    * 「查食品营养」弹窗（P0-2）：先查本机食物库（离线可用）；手机版且已授权外发时再查 Open Food Facts 包装食品。
    * 本机命中 → 追加「名称 克重g」到餐食描述走本地直算；包装食品命中 → 按每 100g × 克重直接生成预览草稿（不走模型）。
@@ -29,7 +46,8 @@
       const small = document.createElement('small'); small.textContent = meta;
       text.append(strong, small);
       const controls = document.createElement('div'); controls.className = 'lookup-controls';
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'button subtle'; button.textContent = actionLabel;
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'button subtle has-btn-icon';
+      button.innerHTML = `<span class="btn-icon" aria-hidden="true">${typeof uiIcon === 'function' ? uiIcon('plus') : ''}</span>${actionLabel}`;
       button.addEventListener('click', () => onPick(controls));
       controls.append(button); wrap.append(text, controls);
       results.append(wrap);

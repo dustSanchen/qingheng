@@ -180,6 +180,34 @@
       notes: ['包装食品营养按 Open Food Facts 每 100g 数据乘以实际克重换算；不同批次配方可能有差异，请核对包装标签。']
     };
   }
+  /** 从用户确认过的菜品（「记住这道菜」）里找与该项同名的记录：规范化后相等或互相包含。 */
+  function rememberedForItem(item, marks) {
+    const name = String(item && item.name || '').trim();
+    const grams = number(item && item.grams);
+    if (!name || grams === null || !(grams > 0) || !Array.isArray(marks)) return null;
+    const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
+    const key = norm(name);
+    if (key.length < 2) return null;
+    return marks.find(row => {
+      const rowKey = norm(row && row.name);
+      return row && Number(row.grams) > 0 && (rowKey === key || (rowKey.length >= 2 && (key.includes(rowKey) || rowKey.includes(key))));
+    }) || null;
+  }
+  /** 按记住值每克营养缩放到该项克重；保留原菜名与行上其他标记，只换营养数值并标 fromMemory。 */
+  function rememberedScaleItem(item, mark) {
+    const grams = number(item && item.grams);
+    const factor = grams / Number(mark.grams);
+    const round1 = v => Math.round(v * 10) / 10;
+    return {...item, calories: Math.round((Number(mark.calories) || 0) * factor),
+      protein: round1((Number(mark.protein) || 0) * factor), fat: round1((Number(mark.fat) || 0) * factor),
+      carbs: round1((Number(mark.carbs) || 0) * factor), oilGrams: 0, oilIncluded: true, fromMemory: true};
+  }
+  function applyRememberedMarks(items, marks) {
+    return (Array.isArray(items) ? items : []).map(item => {
+      const mark = rememberedForItem(item, marks);
+      return mark ? rememberedScaleItem(item, mark) : item;
+    });
+  }
   /** 按份量比例复制一餐：从缩放后的明细重算合计，油量随之缩放，不继承原记录的 id/收藏/照片溯源。 */
   function buildPortionedMeal(source, factor, overrides = {}) {
     if (!source || !(Number(factor) >= 0.1) || !(Number(factor) <= 10)) return null;

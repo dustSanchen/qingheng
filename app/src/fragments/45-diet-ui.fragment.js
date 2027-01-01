@@ -59,7 +59,7 @@
       localFoodModel: true,
       confidence: 'medium',
       uncertaintyPercent: 8,
-      items,
+      items: typeof applyRememberedMarks === 'function' ? applyRememberedMarks(items, typeof foodAnchorMarks === 'function' ? foodAnchorMarks() : []) : items,
       notes: [rangeNote + '已按本地食品库/官方数据匹配，直接计算菜品营养（不另加用油）；请核对克重后保存。']
     };
   }
@@ -143,7 +143,7 @@
     renderPreview(view, false);
     saveToDraftBox();
   }
-  /** 预览来源摘要（P1-6）：只回答「这份结果从哪来」，不出现模型/置信度等内部术语。 */
+  /** 预览来源摘要（P1-6）：只回答「这份结果从哪来」，不出现内部术语。 */
   function previewOriginText(view, items) {
     if (!view || view.editingId) return '';
     if (view.origin === 'openfoodfacts') return '包装食品 · Open Food Facts 每 100g';
@@ -151,23 +151,15 @@
     const hasLabel = (Array.isArray(items) ? items : []).some(item => item && item.fromLabel === true);
     if (images > 0) return `${images} 张照片${hasLabel ? ' · 营养成分表换算' : ''}`;
     if (view.localFoodModel === true) return '文字 · 本机食物库';
-    if (view.source === 'local') return '文字 · 本机数据';
-    if (view.source === 'api') return '文字估算';
-    return '';
+    return view.source === 'local' ? '文字 · 本机数据' : view.source === 'api' ? '文字估算' : '';
   }
-  /** 记住菜品冲突提示（P1-5）：与确认值偏差大时只提示不改数。 */
   function memoryLine(item) {
     const hit = typeof rememberedAnchorMismatch === 'function' ? rememberedAnchorMismatch(item) : null;
-    if (!hit) return '';
-    return `<p class="fine-print estimate-item-memory">与你记住的「${esc(hit.name)}」不同（记住值约 ${hit.kcalPer100} kcal/100g），可对照修改</p>`;
+    return hit ? `<p class="fine-print estimate-item-memory">与你记住的「${esc(hit.name)}」不同（记住值约 ${hit.kcalPer100} kcal/100g），可对照修改</p>` : '';
   }
   /** 从「约120-160g」这类取证文本里解析克重区间；解析不出就返回 null，预览不显示区间行。 */
-  function parsePortionRange(text) {
-    const raw = String(text || '').match(/\d+(?:\.\d+)?/g);
-    if (!raw || !raw.length) return null;
-    let low = Number(raw[0]), high = raw.length > 1 ? Number(raw[1]) : low;
-    if (!Number.isFinite(low) || !Number.isFinite(high) || low <= 0 || high <= 0) return null;
-    if (low > high) [low, high] = [high, low];
+  function parsePortionRange(text) { const raw = String(text || '').match(/\d+(?:\.\d+)?/g); if (!raw || !raw.length) return null;
+    let low = Number(raw[0]), high = raw.length > 1 ? Number(raw[1]) : low; if (!Number.isFinite(low) || !Number.isFinite(high) || low <= 0 || high <= 0) return null; if (low > high) [low, high] = [high, low];
     return {low: Math.round(low), high: Math.round(high), mid: Math.round((low + high) / 2)};
   }
   /** 份量区间行：展示模型取证区间并提供 小/中/大 三档快捷克重，点击即按比例缩放该行营养。 */
@@ -229,14 +221,16 @@
         + `${portionLine(item)}`
         + `<div class="estimate-item-method-row"><label class="estimate-item-method"><span>做法</span><select data-item-method aria-label="第 ${index+1} 项做法">${estimateMethodOptions(method)}</select></label><p class="fine-print estimate-item-oil"${oilLine?'':' hidden'}>${oilLine}</p></div>`
         + `<div class="form-grid">${fields.map(([key,label]) => `<label>${label}<input data-item-field="${key}" type="number" value="${Number(item[key])}" ${key === 'grams' ? '' : `data-base-value="${Number(item[key])}"`} min="0" max="20000" step="0.01" required></label>`).join('')}</div>`
-        + `<button type="button" class="text-button remember-item">记住这道菜</button>`
+        + `<button type="button" class="text-button remember-item has-btn-icon">${typeof uiIcon === 'function' ? `<span class="btn-icon" aria-hidden="true">${uiIcon('bookmark')}</span>` : ''}记住这道菜</button>`
         + `</div></div>`;
     }).join('');
     const uncertainty=number(view.uncertaintyPercent) ?? 15;
     draft.uncertaintyPercent=uncertainty; draft.oilGrams=number(view.oilGrams) ?? 0;
     $('#estimate-name').value=view.name || view.items.map(item=>item.name).join('、').slice(0,120);
-    const originNode=$('#preview-origin');
-    if(originNode){const originText=typeof view.originText === 'string' ? view.originText : '';originNode.textContent=originText;originNode.hidden=!originText;}
+    const originNode=$('#preview-origin'),originFold=$('#preview-origin-fold'),originList=$('#preview-origin-list'),originText=typeof view.originText==='string'?view.originText:'';
+    if(originNode) originNode.textContent=originText;
+    if(originFold){originFold.hidden=!originText;originFold.open=false;}
+    if(originList) originList.innerHTML=originEvidenceHtml(view,oiledItems);
     $('#estimate-preview').classList.add('draft-surface','draft-surface--meal'); $('#estimate-preview').hidden=false; setEstimateReviewing(true);
     feedback($('#preview-feedback'), '');
     renderOilLevel();

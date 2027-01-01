@@ -8,24 +8,18 @@
     const profile = state.profile || {};
     const targets = $('#hub-summary-targets');
     if (targets) {
-      const height = number(profile.height), age = number(profile.age), calorie = number(profile.calorieTarget);
-      const training = plannedSessions();
+      const calorie = number(profile.calorieTarget);
       // Same source as the 今天 page: a lean plan must not be summarised with the recomp ranges.
       const range = intakeRangeForDate();
-      const bits = [
-        GOAL_LABEL[profile.goal] || '未设置目标',
-        height !== null ? `${fmt(height,0)} cm` : '身高未填',
-        age !== null ? `${fmt(age,0)} 岁` : '年龄未填',
-        training !== null ? `每周练 ${fmt(training,0)} 次` : '每周训练未设',
-        !range.unset && calorie !== null ? `训练日 ${fmt(range.trainingDay.min,0)}~${fmt(range.trainingDay.max,0)} · 休息日 ${fmt(range.restDay.min,0)}~${fmt(range.restDay.max,0)} kcal` : '目标未测算'
-      ];
-      targets.textContent = bits.join(' · ');
+      targets.textContent = !range.unset && calorie !== null
+        ? `${GOAL_LABEL[profile.goal] || '目标'} · 训练日 ${fmt(range.trainingDay.min,0)}~${fmt(range.trainingDay.max,0)} · 休息日 ${fmt(range.restDay.min,0)}~${fmt(range.restDay.max,0)} kcal`
+        : '尚未测算 · 填写身高体重与目标后自动算出';
     }
     const model = $('#hub-summary-model');
     if (model) {
       const settings = state.settings || {};
       const provider = ({deepseek: 'DeepSeek', bai: 'B.AI', siliconflow: '硅基流动'})[settings.provider] || 'DeepSeek';
-      model.textContent = settings.apiConfigured === true ? `${provider} · 已配置${settings.visionEnabled === true ? ' · 含识图' : ''}` : `${provider} · 未配置`;
+      model.textContent = settings.apiConfigured === true ? `${provider} · 已接入${settings.visionEnabled === true ? ' · 含识图' : ''}` : '尚未接入 · 记录与本地估算不受影响';
     }
     const about = $('#hub-summary-about');
     if (about) about.textContent = `v${APP_VERSION} · 作者与许可`;
@@ -158,6 +152,7 @@
       data: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.8" y="7.6" width="16.4" height="13" rx="2.6"/><path d="M3.8 11.8h16.4"/><path d="M12 14.4v3.4M9.9 16.2l2.1 2 2.1-2" stroke-width="1.5"/></svg>',
       about: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.4 9.2c0-3.6-3.8-5.9-8.3-4.9-4 1-6.3 4.2-6.1 8.2.2 3.7 3.1 6.4 6.9 6.4 3.9 0 7.5-4.6 7.5-9.7Z"/><path d="M6.4 19.4c1-4.4 4-7.6 8.4-9.6"/></svg>'
     };
+    installActionIcons();
     Object.entries(PROFILE_ICONS).forEach(([id, markup]) => {
       const node = hub.querySelector(`[data-subpage-open="${id}"] .hub-icon`);
       if (node && markup) node.innerHTML = markup;
@@ -171,6 +166,43 @@
     const restart = $('#targets-restart-slot');
     const restartButton = $('#restart-onboarding');
     if (restartButton && restart) restart.append(restartButton);
+  }
+
+  /**
+   * 全 App 的实用操作按钮各配一枚语义图标（今天 / 记录 / 问答 / 我的 / 弹窗）：
+   * 只做一次、幂等，不改按钮文字与事件绑定；文字会被 JS 整段重写的按钮不在此列。
+   */
+  function installActionIcons() {
+    const map = {
+      // 我的
+      'recalc-target': 'calc', '#profile-form button[type=submit]': 'check',
+      '#settings-form button[type=submit]': 'check', 'connection-check': 'link', 'key-info': 'key',
+      'usage-refresh': 'refresh', 'usage-topup': 'external', 'usage-clear': 'trash',
+      '#push-form button[type=submit]': 'check', 'push-test': 'reminder', 'query-push-history': 'search', 'refresh-push-history': 'search',
+      'meal-window-save': 'check', 'meal-window-reset': 'restore', 'preference-add': 'plus', 'preference-cancel': 'close',
+      'export-data': 'download', 'import-data-button': 'upload', 'export-markdown': 'evidence', 'export-vision-eval': 'evidence',
+      'storage-refresh': 'refresh', 'storage-remirror': 'refresh', 'backup-restore': 'restore', 'data-check-refresh': 'refresh',
+      'open-project-page': 'external', 'restart-onboarding': 'edit',
+      // 记录 · 饮食
+      'food-lookup-open': 'search', '#food-lookup-form button[type=submit]': 'search', 'food-lookup-cancel': 'close',
+      'remove-image': 'close', 'remove-image2': 'close', 'confirm-estimate': 'check', 'calibrate-foods': 'search', 'cancel-estimate': 'close',
+      '#item-recalc-form button[type=submit]': 'calc', 'item-recalc-cancel': 'close', 'undated-meals-apply': 'check',
+      // 记录 · 身体与习惯
+      '#measurement-form button[type=submit]': 'check', '#habit-form button[type=submit]': 'check',
+      'scale-photo': 'camera', 'habit-quick-edit': 'edit',
+      // 记录 · 训练
+      'pref-save': 'check', 'pref-regen': 'refresh', 'plan-explain-open': 'evidence',
+      'training-repeat': 'restore', 'training-clear-saved': 'trash', 'weight-calc': 'calc', 'weight-fill': 'check',
+      // 今天与问答
+      'render-error-retry': 'refresh', 'chat-clear': 'trash', 'chat-image-remove': 'close', 'advice-image-remove': 'close'
+    };
+    for (const [key, name] of Object.entries(map)) {
+      const node = document.querySelector(key.startsWith('#') ? key : `[id="${key}"]`);
+      if (!node || node.dataset.buttonIcon === name || typeof uiIcon !== 'function') continue;
+      node.insertAdjacentHTML('afterbegin', `<span class="btn-icon" aria-hidden="true">${uiIcon(name)}</span>`);
+      node.dataset.buttonIcon = name;
+      node.classList.add('has-btn-icon');
+    }
   }
 
   /**
@@ -399,7 +431,52 @@
     syncPreferenceEditor();
   }
 
+  let editingFoodMarkIndex = -1;
+  function renderFoodMarks() {
+    const rows = foodAnchorMarks(), box = $('#food-marks-list'), tag = $('#food-marks-count');
+    if (tag) tag.textContent = rows.length + ' 道';
+    if (!box) return;
+    box.innerHTML = rows.length
+      ? rows.map((row, index) => {
+        const editing = index === editingFoodMarkIndex;
+        const meta = `${fmt(row.grams, 0)} g · ${row.calories} kcal · 蛋白 ${fmt(row.protein, 1)} g / 脂肪 ${fmt(row.fat, 1)} g / 碳水 ${fmt(row.carbs, 1)} g`;
+        const title = editing
+          ? `<label class="mark-rename">菜名<input data-mark-rename="${index}" maxlength="80" value="${esc(row.name)}"></label>`
+          : `<span class="hub-title">${esc(row.name)}</span>`;
+        const actions = editing
+          ? `<span class="preference-row-actions"><button type="button" class="text-button has-btn-icon" data-mark-save="${index}">保存</button><button type="button" class="text-button" data-mark-cancel>取消</button></span>`
+          : `<span class="preference-row-actions"><button type="button" class="icon-button" data-mark-edit="${index}" aria-label="改名">改</button><button type="button" class="icon-button danger" data-mark-remove="${index}" aria-label="删除这条">×</button></span>`;
+        return `<div class="hub-row preference-row food-mark-row" role="listitem"><span class="hub-text">${title}<span class="hub-summary">${esc(meta)}</span></span>${actions}</div>`;
+      }).join('')
+      : '<p class="empty-note">还没有记住的菜。在估算预览里改好数值后点「记住这道菜」，下次同名菜会优先用。</p>';
+  }
+  function installFoodMarks() {
+    const box = $('#food-marks-list');
+    if (!box || box.dataset.bound) return;
+    box.dataset.bound = '1';
+    box.addEventListener('click', event => {
+      const save = event.target.closest('[data-mark-save]');
+      if (save) {
+        const input = box.querySelector(`[data-mark-rename="${save.dataset.markSave}"]`);
+        if (renameFoodAnchorAt(Number(save.dataset.markSave), input ? input.value : '')) {
+          editingFoodMarkIndex = -1; renderFoodMarks(); notice('已更新记住的菜品。');
+        } else notice('菜名不能为空。', true);
+        return;
+      }
+      const edit = event.target.closest('[data-mark-edit]');
+      if (edit) { editingFoodMarkIndex = Number(edit.dataset.markEdit); renderFoodMarks(); const input = box.querySelector('input[data-mark-rename]'); if (input) input.focus(); return; }
+      if (event.target.closest('[data-mark-cancel]')) { editingFoodMarkIndex = -1; renderFoodMarks(); return; }
+      const remove = event.target.closest('[data-mark-remove]');
+      if (remove) {
+        const row = foodAnchorMarks()[Number(remove.dataset.markRemove)];
+        if (row && removeFoodAnchorAt(Number(remove.dataset.markRemove))) notice(`已删除「${row.name}」。`);
+      }
+    });
+  }
+
   function installPreferences() {
+    installFoodMarks();
+    renderFoodMarks();
     const add = $('#preference-add'), input = $('#preference-input'), feedback = $('#preference-feedback');
     if (!add || !input || add.dataset.bound) return;
     add.dataset.bound = '1';

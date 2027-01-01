@@ -3083,3 +3083,38 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - **按钮层级（`index.html` + `70-neural-expressive-v2.css`）**：按 doc 42/16「主按钮唯一、强调色每屏最多一次、胶囊按钮组、44px 触控」，每张卡只留一个深绿实心主按钮；「按目标重新测算」「检查已保存的连接」「密钥自检」「刷新余额」「发送测试通知」「恢复餐次规则」「取消修改」「刷新状态」「重新检查」「项目主页」由次级实心降级为浅底胶囊或低对比文字按钮；`#view-profile .button` 统一胶囊圆角（`var(--radius-chip)`）、44px、按压反馈，`[data-skin="ledger"]` 作用域保留 14px 控制圆角，不污染纸感；`.button-row` 间距节奏统一。
 - **测试**：`suite-trends` 页脚断言改为「无重复免责/署名，关于页保留免责」；`suite-records` 新增分组、页脚清理与按钮层级/双皮肤断言；`suite-infra` 许可断言由关于页「禁止二次转售」满足。
 - **验证**：`assemble-app.ps1` exit 0（40 片段）；`test-all` 13 run / 0 failed / 17.7s；`desktop-smoke` 16/16（hub 与四子页截图均无溢出）；`aesthetic-audit` OK；`ai-flavor-audit` WARN 4（存量基线，无新增）；`entry-budget-audit` PASS 9/0；`build.ps1` exit 0（`dist/qingheng-1.5.97.apk`）；`check-docs` 13/13 PASS（README 徽章由构建自动同步）。未提交、未装机。
+
+### 2027-01-01 · 1.5.97 「我的」入口页再排版：删除导语与分组标签，每行改为「功能名 + 一句效果 + 当前状态」
+
+- **删除无效文字**：移除页首导语「目标、AI、外观与数据都在这一页…」、两个分组标签「档案与 AI」「外观与数据」，以及四个子页顶部与入口重复的导语（`view-lead`）。
+- **首次接触可理解**：每个入口行新增 `.hub-desc` 一句话说明「点进去能做什么/有什么效果」（档案：填身高体重与目标自动算出每日热量与蛋白；AI：接入 AI 做识图问答并设置提醒；外观：切换皮肤、设默认餐次、让估算和建议记住习惯；数据：导出或恢复备份、查看隐私外发/权限/版本），`.hub-summary` 只承载当前状态。
+- **状态文案**：档案未测算时写「尚未测算 · 填写身高体重与目标后自动算出」，已测算写「目标 · 训练日 … · 休息日 … kcal」（不再罗列身高/年龄等输入项）；AI 未配置写「尚未接入 · 记录与本地估算不受影响」，已配置写「服务商 · 已接入（· 含识图）」；数据行摘要改为「记录只存本机 · 可随时导出备份」。
+- **样式**：移除 `.view-lead` 与 `.hub-group-label` 规则，新增 `.hub-desc`（xs/muted/1.6 行高）与 `.hub-summary` 墨色状态行；图标交替与细线保持不变。
+- **验证**：`assemble-app.ps1` exit 0（40 片段）；`test-all` 13 run / 0 failed / 18.4s；`desktop-smoke` 16/16（hub 无导语/分组标签、四行均含效果句与状态、四子页无溢出）；`build.ps1` exit 0；`check-docs` 13/13 PASS。未提交、未装机。
+
+### 2027-01-01 · 1.5.97 「我的」功能页：说明排版 + 实用按钮图标 + 信息收纳标签
+
+- **说明文字排版**：卡片导语 `.card-lead` 行高 1.7、墨色；卡片内说明行高 1.65，与入口页「功能名 + 效果句 + 状态行」同一阅读节奏。
+- **按钮图标（`15-ui-refresh` UI_ICONS + `90-trends-settings` `installProfileButtonIcons()`）**：沿用 24 网格 / 1.5 描边图标语言新增 check / download / upload / trash / external / key / restore / search / plus / close / link，并复用 calc / refresh / reminder / evidence；为 21 个实用功能按钮按语义装图标（保存=勾、导出=下载、导入=上传、清空=垃圾桶、恢复=回转、检查连接=链接、密钥自检=钥匙、测试通知=铃、查询=放大镜等），一次性注入、不改文字与事件。
+- **信息收纳标签**：`用量与余额` 的单价设置与清空用量收进「单价设置与用量清空」；`每日推送` 的周报与自动分析收进「周报与自动分析（可选）」，首屏只留开关、时间、保存与测试；`隐私中心` 的「AI 外发说明」（未配置 AI 时默认收起）与「最近发起的 AI 请求」（无记录时收起）改为可展开标签；「我的」内所有 `details.card-notes` 摘要统一为带折角的胶囊标签，账本皮肤用 14px 控制圆角。
+- **验证**：`assemble-app.ps1` exit 0（40 片段）；`test-all` 13 run / 0 failed / 19.1s（新增收纳标签与图标契约断言）；`desktop-smoke` 16/16；`aesthetic-audit` OK；`ai-flavor-audit` WARN 4（存量基线）；`build.ps1` exit 0；`check-docs` 13/13 PASS。未提交、未装机。
+
+### 2027-01-01 · 1.5.97 新图标语言推广到全 App
+
+- **安装器升级**：`installProfileButtonIcons` → `installActionIcons`（`90-trends-settings`），映射表从「我的」扩到记录（饮食 / 身体 / 习惯 / 训练）、今天与问答、弹窗：新增 `food-lookup-open`/查询弹窗按钮（搜索）、`remove-image*`/`chat-image-remove`/`advice-image-remove`/`cancel-estimate`/`item-recalc-cancel`（关闭）、`confirm-estimate`/`#measurement-form`/`#habit-form`/`undated-meals-apply`/`weight-fill`（勾）、`calibrate-foods`（搜索）、`#item-recalc-form`（计算）、`scale-photo`（相机）、`habit-quick-edit`/`restart-onboarding`（编辑）、`pref-save`（勾）、`pref-regen`（刷新）、`plan-explain-open`（文档）、`training-repeat`（恢复）、`training-clear-saved`/`chat-clear`（垃圾桶）、`weight-calc`（计算）、`render-error-retry`（刷新）；文字会被 JS 整段重写的按钮（估算提交、重排今天、精确闹钟等）不装图标以免被冲掉。
+- **弹窗动态按钮**：`48-diet-lookup` 的「填入 / 按克重填入」在创建时带加号图标。
+- **样式**：图标样式由 `#view-profile` 作用域改为全局 `.has-btn-icon` / `.btn-icon` 类（16px，与文字 6px 间距），不改未装图标按钮的布局。
+- **电脑版冒烟**：新增「记录页操作按钮图标」检查（17 个带图标按钮全部含 SVG、杠铃片重计算填入按钮含图标）与截图 `desktop-smoke-icons-records.png`。
+- **验证**：`assemble-app.ps1` exit 0（40 片段）；`test-all` 13 run / 0 failed / 17.4s；`desktop-smoke` 17/17；`aesthetic-audit` OK；`ai-flavor-audit` WARN 4（存量基线）；`build.ps1` exit 0；`check-docs` 13/13 PASS。未提交、未装机。
+
+### 2027-01-01 · 1.5.97 三项落地：依据标签、记住的菜品管理（含核对优先用记住值）、动态按钮图标补齐
+
+- **依据标签**：`#preview-origin` 由静态行升级为可展开的胶囊标签（`<details id="preview-origin-fold">` + summary + `#preview-origin-list`），左对齐、带折角；点开按每项列出营养来源（包装食品数据 / 你记住的数值 / 营养成分表换算 / 官方营养表 / 中国食物成分表 / 本机食物库 / 本机菜品估算 / 照片估算）及「可微调份量」提示（`originEvidenceLabel` / `originEvidenceHtml` 在 `48-diet-lookup`，`renderPreview` 同步更新内容并在收起态复位）。
+- **记住的菜品闭环**：「外观与偏好」新增「记住的菜品」管理卡（`#food-marks-list` / `#food-marks-count`），每行显示名称与克重·热量·蛋白/脂肪/碳水摘要，支持改名（行内输入框 + 保存/取消）与删除（`removeFoodAnchorAt` / `renameFoodAnchorAt` 同步 localStorage、`state.prefs` 与原生锚点摘要）；prefs 恢复与记住新菜时自动刷新列表。`42-diet-domain` 新增纯函数 `rememberedForItem` / `rememberedScaleItem` / `applyRememberedMarks`：本地库精确估算 `localFoodEstimate` 与「查食物库核对」都优先用记住值按克重缩放（标 `fromMemory`，校核结果在反馈里注明「其中 N 项用了你记住的数值」，校核路径下即使本地库未匹配也能用上记住值）。
+- **动态按钮图标补齐**：建议卡的动态动作按钮（`data-advice-action`）按动作类型（record_meal=餐盘、record_weight=身体、record_sleep=提醒、open_training=训练、其余=勾）直接生成带图标按钮；预览内「记住这道菜」按钮带书签图标（UI_ICONS 新增 `bookmark`）。
+- **测试与验证**：`suite-records` 新增依据展开/管理卡/记住值优先/动态动作图标断言；`desktop-smoke` 扩至 **20/20**（新增依据标签点开有明细、记住管理卡列出刚记住的菜、行内改名为「我家米饭」并落盘、记录页 17 个图标按钮全部含图标）；`test-all` 13 run / 0 failed / 19.2s；`aesthetic-audit` OK；`ai-flavor-audit` WARN 4（无新增，依据标签改左对齐消除新增的居中声明 WARN）；`build.ps1` exit 0（README 徽章自动同步为 871 KB，APK 1.5.97/597）；`check-docs` 13/13 PASS。45+47 行数保持在 1500 行上限内（依据函数移至 48）。未提交、未装机。
+
+### 2027-01-01 · 规则与本轮提交：任务完成后自动构建装机；三项优化（依据标签、记住菜品管理、动态图标）提交推送
+
+- 用户明确要求「让每次执行任务后装机」：已写入 `AGENTS.md` 硬约束，并保存为项目记忆。后续每轮验证全绿后默认构建最新 APK 覆盖安装真机并跑 smoke（除非用户明确说不要装机）。
+- 本轮交付：依据标签可展开明细、记住的菜品管理卡（改名/删除，prefs/备份/原生锚点同步）+ 估算与校核优先用记住值、动态建议按钮与记住按钮图标。

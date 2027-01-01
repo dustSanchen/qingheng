@@ -16,7 +16,20 @@
     camera: '<path d="M4 8.5h3l1.4-2h7.2L17 8.5h3v10H4Z"/><circle cx="12" cy="13.5" r="3"/>',
     gallery: '<rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="8.5" cy="9.5" r="1.3"/><path d="m5 17 4.5-4 3 2.8 2.5-2.2L20 18"/>',
     mic: '<rect x="9" y="4" width="6" height="11" rx="3"/><path d="M6.5 12.5a5.5 5.5 0 0 0 11 0M12 18v3M9 21h6"/>',
-    send: '<path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/>'
+    send: '<path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/>',
+    // 「我的」功能按钮图标（2027-01-01）：同一 24 网格 / 1.5 描边，语义一一对应。
+    check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+    upload: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14"/>',
+    trash: '<path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13M10 11v5M14 11v5"/>',
+    external: '<path d="M14 5h5v5M19 5l-8 8M10 6H6.5A1.5 1.5 0 0 0 5 7.5v10A1.5 1.5 0 0 0 6.5 19h10a1.5 1.5 0 0 0 1.5-1.5V14"/>',
+    key: '<circle cx="8.5" cy="15.5" r="3.5"/><path d="m11 13 8.5-8.5M15.5 8 18 10.5"/>',
+    restore: '<path d="M4.5 12a7.5 7.5 0 1 1 2.2 5.3"/><path d="M4.5 20.5v-5h5"/>',
+    search: '<circle cx="11" cy="11" r="5.5"/><path d="m15.2 15.2 4.3 4.3"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    close: '<path d="m6 6 12 12M18 6 6 18"/>',
+    link: '<path d="m9.5 14.5 5-5M8 12l-2.2 2.2a3.4 3.4 0 0 0 4.8 4.8l2.2-2.2M16 12l2.2-2.2a3.4 3.4 0 0 0-4.8-4.8L11.2 7.2"/>',
+    bookmark: '<path d="M7 4.5h10v15l-5-3.5-5 3.5Z"/>'
   };
   function uiIcon(name, extraClass = '') {
     const body = UI_ICONS[name] || '';

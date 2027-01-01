@@ -452,3 +452,15 @@
 /* 预览来源摘要（P1-6）：hero 下方一行说明结果从哪来，保持收据式安静排版。 */
 #estimate-preview .preview-origin{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--muted);text-align:center}
 .estimate-item-memory{margin:6px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}
+
+/* 依据标签（可展开明细）：保持安静的小胶囊，点开看每道菜的来源 */
+.preview-origin-fold{margin:10px 0 0}
+#estimate-preview .preview-origin-fold>summary{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:4px 12px;border:1px solid var(--line);border-radius:var(--radius-chip);background:var(--surface-soft);color:var(--ink-soft);font-size:var(--text-xs);cursor:pointer;list-style:none}
+#estimate-preview .preview-origin-fold>summary::-webkit-details-marker{display:none}
+#estimate-preview .preview-origin-fold>summary::marker{content:''}
+#estimate-preview .preview-origin-fold>summary::after{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg) translateY(-1px)}
+#estimate-preview .preview-origin-fold[open]>summary::after{transform:rotate(225deg) translateY(-1px)}
+.preview-origin-list{margin-top:8px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft);font-size:var(--text-xs);line-height:1.6;color:var(--ink-soft)}
+.preview-origin-list ul{margin:0;padding-left:16px}
+.mark-rename{margin:0;gap:4px;font-size:var(--text-xs)}
+.mark-rename input{min-height:36px;padding:5px 8px;font-size:var(--text-sm)}

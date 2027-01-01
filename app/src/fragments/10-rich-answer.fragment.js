@@ -153,7 +153,7 @@
     const prefNote = prefCount ? `<p class="fine-print advice-pref-note">已带上 ${prefCount} 条偏好</p>` : '';
     const safeActions = normalizeAdviceActions(actionItems, rows, typeof trainingEnabled === 'function' ? trainingEnabled() : true);
     const actionRow = safeActions.length
-      ? `<div class="button-row advice-action-row" role="group" aria-label="建议动作">${safeActions.map(item => `<button type="button" class="button subtle advice-action" data-advice-action="${esc(item.type)}" data-advice-target="${esc(item.target)}" data-advice-meal="${esc(item.mealSlot)}" title="${esc(item.text)}">${esc(item.label)}</button>`).join('')}</div>`
+      ? `<div class="button-row advice-action-row" role="group" aria-label="建议动作">${safeActions.map(item => {const iconName = {record_meal: 'meal', record_weight: 'body', record_sleep: 'reminder', open_training: 'training'}[item.type] || 'check'; return `<button type="button" class="button subtle advice-action has-btn-icon" data-advice-action="${esc(item.type)}" data-advice-target="${esc(item.target)}" data-advice-meal="${esc(item.mealSlot)}" title="${esc(item.text)}">${typeof uiIcon === 'function' ? `<span class="btn-icon" aria-hidden="true">${uiIcon(iconName)}</span>` : ''}${esc(item.label)}</button>`;}).join('')}</div>`
       : '';
     if (!rows.length) {
       container.innerHTML = empty('目前记录不足，暂不作判断', '先记两三天，建议会自己长出来。');

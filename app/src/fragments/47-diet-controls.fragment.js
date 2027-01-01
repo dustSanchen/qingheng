@@ -524,15 +524,31 @@
             if (input) input.dataset.baseValue = number(input.value);
           }
         });
+        let memoryApplied=0;
+        const marks=typeof foodAnchorMarks==='function'?foodAnchorMarks():[];
+        if(marks.length&&typeof rememberedForItem==='function'){
+          $$('.estimate-item').forEach(row=>{
+            const nameInput=$('[data-item-field="name"]',row),gramsInput=$('[data-item-field="grams"]',row),mark=rememberedForItem({name:String(nameInput?.value||'').trim(),grams:number(gramsInput?.value)},marks);
+            if(!mark)return;const scaled=rememberedScaleItem({name:mark.name,grams:number(gramsInput?.value)},mark);
+            for(const key of nutritionKeys){const input=$(`[data-item-field="${key}"]`,row);if(input){input.value=scaled[key];input.dataset.baseValue=number(input.value);}}
+            row.dataset.oil='0';row.dataset.oilIncluded='1';delete row.dataset.oilManaged;memoryApplied++;
+          });
+          if(memoryApplied)refreshEstimateItemSummaries();
+        }
         updatePreviewTotals(); scheduleDraftPersist();
-        if(!matched){
+        const memoryNote=memoryApplied?`；其中 ${memoryApplied} 项用了你记住的数值`:'';
+        if(!matched && !memoryApplied){
           const names=(data.items||[]).map(item=>String(item?.name||'').trim()).filter(Boolean).slice(0,2).join('、');
           const more=(data.items||[]).length>2?'等':'';
           feedback(message,`本地食品库未匹配到${names?`「${names}」${more}`:'当前菜名'}；数值和用油未改动，可改菜名后再试或手动微调。`);
           return;
         }
+        if(!matched && memoryApplied){
+          feedback(message,`已按你记住的数值填入 ${memoryApplied} 项，请核对后确认保存。`);
+          return;
+        }
         const unknown=number(summary.unknownItems)||0,invalid=number(summary.invalidGramsItems)||0;
-        feedback(message,`已校准 ${matched} 项${unknown||invalid?`；${unknown?`${unknown} 项未匹配`:''}${unknown&&invalid?'、':''}${invalid?`${invalid} 项克重无效`:''}保留原值`:''}。`);
+        feedback(message,`已校准 ${matched} 项${unknown||invalid?`；${unknown?`${unknown} 项未匹配`:''}${unknown&&invalid?'、':''}${invalid?`${invalid} 项克重无效`:''}保留原值`:''}${memoryNote}。`);
       } catch(error){feedback($('#preview-feedback'),error.message,true);}
     });
   }

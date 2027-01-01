@@ -3145,15 +3145,14 @@ input[type=number]{font-variant-numeric:tabular-nums}
 #view-chat .training-context-fold>summary span{flex:1 1 auto}
 
 /* 我的菜单（2027-01-01）：页面/卡片导语与分组小标题，统一阅读节奏与层级。 */
-#view-profile .view-lead{margin:-2px 0 14px;font-size:var(--text-sm);line-height:1.65;color:var(--muted)}
 #view-profile .card-lead{margin:-4px 0 12px;font-size:var(--text-sm);line-height:1.65;color:var(--muted)}
 #view-profile .card-subhead{margin:14px 0 8px;font-size:var(--text-xs);font-weight:var(--fw-semibold);letter-spacing:var(--tracking-label);color:var(--muted)}
 #view-profile .hub-summary{line-height:1.55}
 #push-detail{white-space:pre-line}
 
 /* 我的菜单（2027-01-01）：纸感细线分组 + 胶囊按钮层级，每卡只留一个实心主按钮。 */
-#profile-hub .hub-group-label{margin:16px 0 4px;padding:0 2px;font-size:var(--text-xs);font-weight:var(--fw-medium);letter-spacing:var(--tracking-label);color:var(--muted)}
-#profile-hub .hub-row:first-of-type{border-top:0}
+#profile-hub .hub-desc{font-size:var(--text-xs);line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
+#profile-hub .hub-summary{margin-top:2px;color:var(--ink-soft)}
 #profile-hub .hub-icon{border-radius:14px}
 #profile-hub .hub-row:nth-of-type(2n) .hub-icon{background:var(--surface-soft);color:var(--ink-soft)}
 #view-profile .button-row{align-items:center;gap:10px;margin-top:14px}
@@ -3168,6 +3167,21 @@ input[type=number]{font-variant-numeric:tabular-nums}
 [data-skin="ledger"] #profile-hub .hub-row{border-radius:var(--shape-row-radius)}
 [data-skin="ledger"] #view-profile .button{border-radius:var(--shape-ctrl-radius)}
 [data-skin="ledger"] #view-profile .text-button{border-radius:var(--shape-ctrl-radius)}
+
+/* 「我的」说明文字排版 + 收纳标签 + 按钮图标（2027-01-01） */
+#view-profile .card-lead{margin:-2px 0 14px;line-height:1.7;color:var(--ink-soft)}
+#view-profile .card p.fine-print{line-height:1.65}
+.has-btn-icon{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn-icon{display:inline-flex;width:16px;height:16px;flex:0 0 auto}
+.btn-icon .ui-icon{display:block;width:16px;height:16px}
+#view-profile details.card-notes>summary,#view-profile .privacy-fold>summary{display:inline-flex;align-items:center;gap:8px;min-height:36px;margin:4px 0;padding:4px 12px;border:1px solid var(--line);border-radius:var(--radius-chip);background:var(--surface-soft);color:var(--ink-soft);font-size:var(--text-xs);font-weight:var(--fw-medium);line-height:1.4;cursor:pointer;list-style:none}
+#view-profile details.card-notes>summary::-webkit-details-marker,#view-profile .privacy-fold>summary::-webkit-details-marker{display:none}
+#view-profile details.card-notes>summary::marker,#view-profile .privacy-fold>summary::marker{content:''}
+#view-profile details.card-notes>summary::after,#view-profile .privacy-fold>summary::after{content:'';flex:0 0 auto;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg) translateY(-1px);transition:transform var(--dur-fast)}
+#view-profile details.card-notes[open]>summary::after,#view-profile .privacy-fold[open]>summary::after{transform:rotate(225deg) translateY(-1px)}
+#view-profile .privacy-fold>summary{flex-wrap:wrap;justify-content:space-between}
+#view-profile .privacy-fold-body{padding-top:6px}
+[data-skin="ledger"] #view-profile details.card-notes>summary,[data-skin="ledger"] #view-profile .privacy-fold>summary{border-radius:var(--shape-ctrl-radius);background:var(--surface)}
 /* 蛋白缺口已在今日焦点里出现时不再复述，但保留行高让三列目标与进度条继续对齐。 */
 .macro-remain:empty::before{content:"\00a0"}
 /* 今日记录与给今天的一点建议在纸感下也按页边距通栏对齐，不再额外内缩 16px 或带独立卡影。 */
@@ -3622,3 +3636,15 @@ input[type=number]{font-variant-numeric:tabular-nums}
 /* 预览来源摘要（P1-6）：hero 下方一行说明结果从哪来，保持收据式安静排版。 */
 #estimate-preview .preview-origin{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--muted);text-align:center}
 .estimate-item-memory{margin:6px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}
+
+/* 依据标签（可展开明细）：保持安静的小胶囊，点开看每道菜的来源 */
+.preview-origin-fold{margin:10px 0 0}
+#estimate-preview .preview-origin-fold>summary{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:4px 12px;border:1px solid var(--line);border-radius:var(--radius-chip);background:var(--surface-soft);color:var(--ink-soft);font-size:var(--text-xs);cursor:pointer;list-style:none}
+#estimate-preview .preview-origin-fold>summary::-webkit-details-marker{display:none}
+#estimate-preview .preview-origin-fold>summary::marker{content:''}
+#estimate-preview .preview-origin-fold>summary::after{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg) translateY(-1px)}
+#estimate-preview .preview-origin-fold[open]>summary::after{transform:rotate(225deg) translateY(-1px)}
+.preview-origin-list{margin-top:8px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft);font-size:var(--text-xs);line-height:1.6;color:var(--ink-soft)}
+.preview-origin-list ul{margin:0;padding-left:16px}
+.mark-rename{margin:0;gap:4px;font-size:var(--text-xs)}
+.mark-rename input{min-height:36px;padding:5px 8px;font-size:var(--text-sm)}

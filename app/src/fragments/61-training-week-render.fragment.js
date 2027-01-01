@@ -492,6 +492,33 @@
       // 进 state.prefs + 备份，换机/恢复不丢；再防抖同步锚点摘要，让推送与建议读到新确认值。
       if (typeof schedulePrefsSync === 'function') schedulePrefsSync({foodAnchorMarks: next});
       syncAnchorsSoon();
+      if (typeof renderFoodMarks === 'function') renderFoodMarks();
+      return true;
+    } catch { return false; }
+  }
+  function removeFoodAnchorAt(index) {
+    const rows = foodAnchorMarks();
+    if (!Number.isInteger(index) || index < 0 || index >= rows.length) return false;
+    const next = rows.filter((_, i) => i !== index);
+    try {
+      localStorage.setItem(FOOD_MARKS_KEY, JSON.stringify(next));
+      if (typeof schedulePrefsSync === 'function') schedulePrefsSync({foodAnchorMarks: next});
+      syncAnchorsSoon();
+      if (typeof renderFoodMarks === 'function') renderFoodMarks();
+      return true;
+    } catch { return false; }
+  }
+  function renameFoodAnchorAt(index, newName) {
+    const rows = foodAnchorMarks();
+    const name = String(newName || '').trim().slice(0, 80);
+    if (!Number.isInteger(index) || index < 0 || index >= rows.length || !name) return false;
+    const target = {...rows[index], name, ts: new Date().toISOString()};
+    const next = normalizeFoodAnchorMarks(rows.filter((_, i) => i !== index).concat(target));
+    try {
+      localStorage.setItem(FOOD_MARKS_KEY, JSON.stringify(next));
+      if (typeof schedulePrefsSync === 'function') schedulePrefsSync({foodAnchorMarks: next});
+      syncAnchorsSoon();
+      if (typeof renderFoodMarks === 'function') renderFoodMarks();
       return true;
     } catch { return false; }
   }

@@ -540,6 +540,7 @@
         const incoming = normalizeFoodAnchorMarks(prefs.foodAnchorMarks);
         const local = normalizeFoodAnchorMarks((() => { try { return JSON.parse(localStorage.getItem(FOOD_MARKS_KEY) || '[]'); } catch { return []; } })());
         if (incoming.length || local.length) localStorage.setItem(FOOD_MARKS_KEY, JSON.stringify(normalizeFoodAnchorMarks([...local, ...incoming])));
+        if (typeof renderFoodMarks === 'function') renderFoodMarks();
       }
       if (Array.isArray(prefs.preferences)) {
         const entries = normalizePreferenceEntries(prefs.preferences, prefs.preferenceMeta);

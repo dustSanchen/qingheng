@@ -121,6 +121,7 @@ adb shell dumpsys package cn.qingheng.health | Select-String 'versionName'
 - 餐食更新（编辑/收藏/补日期）按 `id` 更新，不得带回首次确认用的 `estimateId`/`draftId`；原生 `collections` 的 `estimateId` 幂等只保护创建（`creating = post && id.isEmpty()`）。
 - `exercisesFor` 必须深拷贝保留 `setDetails`/`fromPlan`/`weightApprox`/`planIndex` 等原始标记，不能只映射外层 sets×顶组重量；自调节、取消勾选对账、照上次练都依赖逐组数据。
 - 适配器的聊天/估算流必须透传 `preferences`、聊天记录日期取请求的 `date`；页面 `api()` 对 `/stream` 超时 150s（大于适配器 120s），避免慢回答被误判超时后二次计费。
+- **任务完成后必装机（2027-01-01 起用户明确要求）**：每轮功能改动在 `assemble` + `node tools/test-all.mjs` 全绿后，除用户明确说「不要装机」外，都要运行 `build.ps1` 生成最新 APK，并用 `adb install -r dist/qingheng-<版本>.apk` 覆盖安装到连接的真机，再用 `node tools/device.mjs smoke`（版本号 + JS errors + 截图）确认。`build.ps1` 会自动同步 README 的版本与 APK 体积徽章，装机前后按需跑 `node tools/check-docs.mjs`。
 
 ## 文档索引
 
