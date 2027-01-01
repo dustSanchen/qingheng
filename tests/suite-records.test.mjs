@@ -809,6 +809,19 @@ check('P0-2 food lookup lives in the diet layer fragment with consent gate and d
   lookupSrc.includes('function installFoodLookup()') && lookupSrc.includes("api('/api/food-search', {query, count: 8, allowExternal: true})")
   && lookupSrc.includes('包装食品在线查询仅在手机版可用；电脑版使用本机食物库。') && lookupSrc.includes('Open Food Facts（ODbL）')
   && htmlSrc.includes('id="food-lookup-dialog"') && htmlSrc.includes('id="food-lookup-open"'));
+// --- 「我的」按钮美术与功能分组契约 -------------------------------------------------------------
+const profileHtml = fs.readFileSync('app/src/main/assets/index.html', 'utf8');
+const profileCss = fs.readFileSync('app/src/styles/70-neural-expressive-v2.css', 'utf8');
+check('profile hub groups the four entries and drops the redundant footer explanations',
+  profileHtml.includes('class="hub-group-label"') && profileHtml.includes('>档案与 AI<') && profileHtml.includes('>外观与数据<')
+  && !profileHtml.includes('所有信息仅供日常记录参考，不能替代医疗诊断与专业指导。')
+  && profileHtml.includes('禁止二次转售'));
+check('profile buttons follow a single-solid-primary hierarchy with capsule art',
+  profileCss.includes('#view-profile .button.primary') && profileCss.includes('border-radius:var(--radius-chip)')
+  && profileCss.includes('[data-skin="ledger"] #view-profile .button{border-radius:var(--shape-ctrl-radius)')
+  && profileHtml.includes('class="button subtle" type="button" id="recalc-target"')
+  && profileHtml.includes('class="text-button" type="button" id="push-test"')
+  && profileHtml.includes('class="text-button" type="button" id="meal-window-reset"'));
 console.log('FAIL total: ' + fail);
 ;return typeof fail === 'number' ? fail : 0;
 });

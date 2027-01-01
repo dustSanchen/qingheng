@@ -851,7 +851,7 @@
     const tag = $('#meal-window-tag');
     if (tag) tag.textContent = `现在默认${MEAL_TYPE_LABEL[defaultMealTypeFor(nowClock())] || '加餐'}`;
     const hubSummary = $('#hub-summary-appearance');
-    if (hubSummary) hubSummary.textContent = `${spec.lunchFrom} 午餐 · ${spec.dinnerFrom} 晚餐 · ${spec.snackFrom} 加餐`;
+    if (hubSummary) hubSummary.textContent = `默认餐次 ${spec.lunchFrom} / ${spec.dinnerFrom} / ${spec.snackFrom}`;
   }
   function installMealWindow() {
     const card = $('#meal-window-card');

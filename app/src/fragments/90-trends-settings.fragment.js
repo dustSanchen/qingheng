@@ -16,8 +16,8 @@
         GOAL_LABEL[profile.goal] || '未设置目标',
         height !== null ? `${fmt(height,0)} cm` : '身高未填',
         age !== null ? `${fmt(age,0)} 岁` : '年龄未填',
-        training !== null ? `每周 ${fmt(training,0)} 练` : '训练次数未填',
-        !range.unset && calorie !== null ? `训练日 ${fmt(range.trainingDay.min,0)}~${fmt(range.trainingDay.max,0)} / 休息日 ${fmt(range.restDay.min,0)}~${fmt(range.restDay.max,0)} kcal` : '目标未测算'
+        training !== null ? `每周练 ${fmt(training,0)} 次` : '每周训练未设',
+        !range.unset && calorie !== null ? `训练日 ${fmt(range.trainingDay.min,0)}~${fmt(range.trainingDay.max,0)} · 休息日 ${fmt(range.restDay.min,0)}~${fmt(range.restDay.max,0)} kcal` : '目标未测算'
       ];
       targets.textContent = bits.join(' · ');
     }
@@ -25,7 +25,7 @@
     if (model) {
       const settings = state.settings || {};
       const provider = ({deepseek: 'DeepSeek', bai: 'B.AI', siliconflow: '硅基流动'})[settings.provider] || 'DeepSeek';
-      model.textContent = settings.apiConfigured === true ? `${provider} · 已配置${settings.visionEnabled === true ? '（含图片）' : ''}` : `${provider} · 未配置`;
+      model.textContent = settings.apiConfigured === true ? `${provider} · 已配置${settings.visionEnabled === true ? ' · 含识图' : ''}` : `${provider} · 未配置`;
     }
     const about = $('#hub-summary-about');
     if (about) about.textContent = `v${APP_VERSION} · 作者与许可`;

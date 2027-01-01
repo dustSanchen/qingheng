@@ -3065,3 +3065,21 @@ otice() 支持 {label, run}，到期的备份提醒显示「去导出」，点�
 - **`build.ps1`**：打包完成自动同步 `README.md` 的版本徽章、当前版本说明（`当前 X（versionCode N）`）与 APK 体积徽章（KB 取 Math.Round(bytes/1024) 与 `check-docs` 同口径），保留 UTF-8 BOM。
 - **`tools/verify-all.ps1`**：新增「== desktop smoke」步骤调用 `tools/desktop-smoke.mjs`（`-SkipDesktopSmoke` 可跳过），与测试/构建/打包检查同链；`tools/README.md` 同步说明。
 - **验证**：`node tools/test-all.mjs` 13 run / 0 failed / 19.1s；`check-docs` 13/13 PASS；`verify-all.ps1 -SkipBuild` 全链通过（11 项套件 + verify-web-apk + desktop-smoke 11/11）；`dist/qingheng-1.5.97.apk` 版本 1.5.97/597，SHA-256 `D0596F18BB1A84AFEA0C93A4641D5DB585897A5D4D08F2C99C0554AE7ECAA4BE`。提交并推送 localmirror/source/public；未覆盖安装真机。
+
+### 2027-01-01 · 1.5.97 「我的」菜单文案与排版优化：分层导语 + 卡片说明去重 + 折叠状态分行
+
+- **入口页**：新增 `#profile-lead` 页首导语（目标、AI、外观与数据都在这一页；记录只存在本机）；四行摘要统一文案：训练改为「每周练 N 次」、目标区间用「训练日 … · 休息日 … kcal」；外观摘要改为「默认餐次 11:20 / 16:30 / 22:00」；数据摘要改为「备份迁移 · 隐私与权限 · 关于轻衡」；AI 已配置带图时写「含识图」。
+- **外观皮肤与子页**：皮肤卡加一行导语；三个皮肤副标题收紧为单行（账本「近白底 · 无衬线」/ 夜间「暗底 · 账本结构」）；四个子页各加 `.view-lead` 功能导语（档案、AI、外观、数据）。
+- **身体档案与目标**：卡片标题「个人档案与目标」→「基础信息」，公式说明合并为卡片导语（只写一次 Mifflin-St Jeor 与 2~4 周校准）；「缺口上限」→「缺口上限 · %（相对维持热量）」；执行口径三个易混标签改为「脂肪硬下限 / 理想脂肪下限 / 理想脂肪上限」；执行口径说明改为「不熟悉保持默认即可，随档案一起保存」；「重新设置档案」卡改为「重新测算目标」。
+- **AI 与提醒**：模型卡导语说明 Key 存于系统密钥库、不回传、不写入备份；说明折叠去掉重复句、模型名提示改为「按服务商账户可用列表填写」；用量说明精简为「只记 token 数量、不记内容…」；每日推送新增卡片导语，自动分析勾选文案改为「后台自动生成分析并写入通知（消耗 token；需已保存 Key 与外发许可）」；`#push-detail` 动态状态从一整段改为按句分行（`white-space:pre-line`），保留「每天最多 2 条…」「两次之间至少间隔 3 小时，不会在同一时段连发两条」「通知正文会自动精简到一行」等既有口径。
+- **外观与偏好 / 数据与关于**：默认餐次下方陈旧规则句（含错误的「午餐至晚餐起记晚餐」）改为「只影响表单默认选中的餐次，不改已保存记录」，真实规则由 `#meal-window-summary` 按设置值展示；习惯说明合并示例与用途、底部改为「最多 20 条；只存本机，调用外部模型时随请求带上」；数据卡按「备份与迁移 / 外部 AI 授权」两个小标题重排，外发授权开关保留在同页；隐私中心长段拆短、外发条目精简；权限说明改写为「系统省电与后台限制可能冻结进程」；致谢的五条判断依据改为列表。
+- **样式**：`70-neural-expressive-v2.css` 新增 `#view-profile .view-lead/.card-lead/.card-subhead` 与 `#push-detail{white-space:pre-line}`，hub 摘要行高 1.55。
+- **电脑版冒烟扩展**：`tools/desktop-smoke.mjs` 增加「我的」页检查与截图（hub 导语+四行摘要非空、无横向溢出；外观子页皮肤卡在内、三张卡齐全；targets/model/data 子页导语与无溢出），共 16/16；截图 `build/desktop-smoke-profile-*.png`。
+- **验证**：`assemble-app.ps1` exit 0（40 片段）；`node --check` exit 0；`test-all` 13 run / 0 failed / 18.2s；`desktop-smoke` 16/16；`build.ps1` exit 0（`dist/qingheng-1.5.97.apk`，版本 1.5.97/597）；`check-docs` 13/13 PASS。未提交、未装机。
+
+### 2027-01-01 · 1.5.97 「我的」按钮美术与功能组合重构：胶囊层级 + 分组标签 + 重复解释清零
+
+- **功能组合（`index.html`）**：入口四行按「档案与 AI」「外观与数据」两组加 `.hub-group-label` 小标题，行数、顺序与所有 data-subpage-open / id 不变；图标按 V13 做薄荷/暖灰交替（每两行一档）与 14px 圆角；「我的」页脚删掉重复于「关于轻衡」的免责与署名两行，只保留安静的品牌落款，许可说明改为「禁止二次转售」与 LICENSE 一致。
+- **按钮层级（`index.html` + `70-neural-expressive-v2.css`）**：按 doc 42/16「主按钮唯一、强调色每屏最多一次、胶囊按钮组、44px 触控」，每张卡只留一个深绿实心主按钮；「按目标重新测算」「检查已保存的连接」「密钥自检」「刷新余额」「发送测试通知」「恢复餐次规则」「取消修改」「刷新状态」「重新检查」「项目主页」由次级实心降级为浅底胶囊或低对比文字按钮；`#view-profile .button` 统一胶囊圆角（`var(--radius-chip)`）、44px、按压反馈，`[data-skin="ledger"]` 作用域保留 14px 控制圆角，不污染纸感；`.button-row` 间距节奏统一。
+- **测试**：`suite-trends` 页脚断言改为「无重复免责/署名，关于页保留免责」；`suite-records` 新增分组、页脚清理与按钮层级/双皮肤断言；`suite-infra` 许可断言由关于页「禁止二次转售」满足。
+- **验证**：`assemble-app.ps1` exit 0（40 片段）；`test-all` 13 run / 0 failed / 17.7s；`desktop-smoke` 16/16（hub 与四子页截图均无溢出）；`aesthetic-audit` OK；`ai-flavor-audit` WARN 4（存量基线，无新增）；`entry-budget-audit` PASS 9/0；`build.ps1` exit 0（`dist/qingheng-1.5.97.apk`）；`check-docs` 13/13 PASS（README 徽章由构建自动同步）。未提交、未装机。

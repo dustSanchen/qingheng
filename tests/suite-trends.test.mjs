@@ -513,12 +513,13 @@ assert(options[0].label.includes('7'), 'the short range is labelled in days');
 // The range value drives the cutoff, so a shorter range must stay valid.
 assert(/Number\(range\)-1\)\*86400000/.test(app), 'range still maps to a day cutoff');
 
-// 断言更新登记（03-global-changes.md §5.1）：作者个人邮箱与署名已按隐私要求删除，
-// 这里改为断言「页面里不再出现联系方式」与「免责声明保留」。
+// 断言更新登记：作者个人邮箱与署名已按隐私要求删除；免责/署名/许可只在「关于轻衡」各出现一次，
+// 「我的」页脚不再重复这些解释，只保留安静的品牌落款。
 const footer = html.match(/<footer class="page-footer">([\s\S]*?)<\/footer>/);
 assert(footer, 'profile page footer exists');
 assert(!/mailto:/.test(html), 'no personal contact link remains in the page');
-assert(footer[1].includes('\u4e0d\u80fd\u66ff\u4ee3\u533b\u7597\u8bca\u65ad'), 'the disclaimer stays in the footer');
+assert(!footer[1].includes('\u4e0d\u80fd\u66ff\u4ee3\u533b\u7597\u8bca\u65ad') && !footer[1].includes('\u4f5c\u8005'), 'the footer no longer repeats disclaimer or author notes');
+assert(html.includes('\u8bb0\u5f55\u4e0e\u5efa\u8bae\u4ec5\u4f9b\u53c2\u8003\uff0c\u4e0d\u66ff\u4ee3\u8bca\u65ad\u6216\u5904\u65b9'), 'the disclaimer still lives in the about page');
 
 // Chart geometry is sized for a phone, and axis text is large enough to read.
 const geo = app.match(/const W=(\d+),H=(\d+),L=(\d+),R=(\d+),T=(\d+),B=(\d+),plotW/);

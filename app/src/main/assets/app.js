@@ -2565,7 +2565,13 @@ function applyTrainingVisibility() {
     if (weeklyEnabled) weeklyEnabled.checked = p.weeklyEnabled !== false;
     if (weeklyDay) weeklyDay.value = String(number(p.weeklyDay) ?? 7);
     if (weeklyTime && p.weeklyTime) weeklyTime.value = p.weeklyTime;
-    if (detail) detail.textContent = p.enabled !== true ? '到点会收到本地通知；需允许通知权限。' : `已设置 ${p.morningTime || '07:00'} 与 ${p.eveningTime || '20:30'}${p.nextTriggerLabel ? `，下次提醒 ${p.nextTriggerLabel}` : ''}。每天最多 2 条（白天与晚间各一条），两次之间至少间隔 3 小时，不会在同一时段连发两条。周报${p.weeklyEnabled === false ? '已关闭' : `每周${['','一','二','三','四','五','六','日'][number(p.weeklyDay) ?? 7] || '日'} ${p.weeklyTime || '20:00'}`}。精确时间${p.canScheduleExact ? '已就绪' : '可能被系统延迟，请允许「闹钟与提醒」'}；通知权限${p.notificationsGranted ? '已允许' : '未允许'}；后台省电限制${p.batteryExempt ? '已豁免' : '未豁免，提醒可能被系统推迟或吞掉（见「权限自检」）'}。通知正文会自动精简到一行，展开可看全文；记录后还会有一次即时反馈（同样计入每日上限）。`;
+    if (detail) detail.textContent = p.enabled !== true ? '到点会收到本地通知；需允许通知权限。' : [
+      `已设置 ${p.morningTime || '07:00'} 与 ${p.eveningTime || '20:30'}${p.nextTriggerLabel ? `，下次提醒 ${p.nextTriggerLabel}` : ''}。`,
+      '每天最多 2 条（白天与晚间各一条），两次之间至少间隔 3 小时，不会在同一时段连发两条。',
+      `周报${p.weeklyEnabled === false ? '已关闭' : `每周${['','一','二','三','四','五','六','日'][number(p.weeklyDay) ?? 7] || '日'} ${p.weeklyTime || '20:00'}`}。`,
+      `精确时间${p.canScheduleExact ? '已就绪' : '可能被系统延迟，请允许「闹钟与提醒」'}；通知权限${p.notificationsGranted ? '已允许' : '未允许'}；省电限制${p.batteryExempt ? '已豁免' : '未豁免，提醒可能被系统推迟（见「权限自检」）'}。`,
+      '通知正文会自动精简到一行，展开可看全文；记录后还会有一次即时反馈（同样计入每日上限）。'
+    ].join('\n');
     const summary = $('#hub-summary-push');
     if (summary) summary.textContent = p.enabled === true
       ? `${p.morningTime || '07:00'} / ${p.eveningTime || '20:30'} · ${p.analysisEnabled === true ? '后台自动分析' : '仅提醒'}`
@@ -6027,7 +6033,7 @@ function intakeRangeForDate(date = activeDate, profileOverride = null) {
     const tag = $('#meal-window-tag');
     if (tag) tag.textContent = `现在默认${MEAL_TYPE_LABEL[defaultMealTypeFor(nowClock())] || '加餐'}`;
     const hubSummary = $('#hub-summary-appearance');
-    if (hubSummary) hubSummary.textContent = `${spec.lunchFrom} 午餐 · ${spec.dinnerFrom} 晚餐 · ${spec.snackFrom} 加餐`;
+    if (hubSummary) hubSummary.textContent = `默认餐次 ${spec.lunchFrom} / ${spec.dinnerFrom} / ${spec.snackFrom}`;
   }
   function installMealWindow() {
     const card = $('#meal-window-card');
@@ -15272,8 +15278,8 @@ feedback(message,'数据已导入。'+report);
         GOAL_LABEL[profile.goal] || '未设置目标',
         height !== null ? `${fmt(height,0)} cm` : '身高未填',
         age !== null ? `${fmt(age,0)} 岁` : '年龄未填',
-        training !== null ? `每周 ${fmt(training,0)} 练` : '训练次数未填',
-        !range.unset && calorie !== null ? `训练日 ${fmt(range.trainingDay.min,0)}~${fmt(range.trainingDay.max,0)} / 休息日 ${fmt(range.restDay.min,0)}~${fmt(range.restDay.max,0)} kcal` : '目标未测算'
+        training !== null ? `每周练 ${fmt(training,0)} 次` : '每周训练未设',
+        !range.unset && calorie !== null ? `训练日 ${fmt(range.trainingDay.min,0)}~${fmt(range.trainingDay.max,0)} · 休息日 ${fmt(range.restDay.min,0)}~${fmt(range.restDay.max,0)} kcal` : '目标未测算'
       ];
       targets.textContent = bits.join(' · ');
     }
@@ -15281,7 +15287,7 @@ feedback(message,'数据已导入。'+report);
     if (model) {
       const settings = state.settings || {};
       const provider = ({deepseek: 'DeepSeek', bai: 'B.AI', siliconflow: '硅基流动'})[settings.provider] || 'DeepSeek';
-      model.textContent = settings.apiConfigured === true ? `${provider} · 已配置${settings.visionEnabled === true ? '（含图片）' : ''}` : `${provider} · 未配置`;
+      model.textContent = settings.apiConfigured === true ? `${provider} · 已配置${settings.visionEnabled === true ? ' · 含识图' : ''}` : `${provider} · 未配置`;
     }
     const about = $('#hub-summary-about');
     if (about) about.textContent = `v${APP_VERSION} · 作者与许可`;
@@ -15788,9 +15794,9 @@ feedback(message,'数据已导入。'+report);
       + '<div class="privacy-stat-row">'
       + `<span><b>${counts.meals}</b> 餐食</span><span><b>${counts.habits}</b> 训练/习惯</span><span><b>${counts.measurements}</b> 身体记录</span><span><b>${counts.chats}</b> 问答</span></div></section>`
       + `<section class="privacy-block"><div class="privacy-head"><strong>AI 外发状态</strong><span class="privacy-pill${enabled ? ' is-on' : ''}">${configured ? (enabled ? '外发已允许' : '外发已关闭') : '未配置外部 AI'}</span></div>`
-      + (configured ? `<p class="privacy-model">${esc(provider)} · ${esc(model)}${settings.visionEnabled === true ? ' · 含图片模型' : ''} · 密钥只在本机密钥库保存且不在页面回显</p>` : '')
-      + '<p class="privacy-note">不配置 API Key 也能手动记录、使用本地估算、查看训练排班、趋势与每周小实验。只有你主动使用 AI 问答、训练教练、AI 排课、饮食估算或 AI 建议，并且外发开关允许时，才会把该功能所需的最小上下文发给所选外部模型；不会上传完整数据库。</p>'
-      + '<ul class="privacy-list"><li><b>问答 / 训练教练</b>：问题文本、所选日期的健康摘要、长期偏好；附带照片时才发送照片。</li><li><b>饮食估算 / AI 排课 / AI 建议</b>：食物文字或照片、目标与训练摘要、份量锚点、长期偏好。</li><li><b>分享到轻衡 / 通知快捷动作</b>：系统分享的文字或照片先只落到本机草稿；通知里的「记一餐」只打开记录页，不自动写入或外发，仍需你确认估算/保存。</li><li><b>不做的事</b>：后台自动外发、出售数据、第三方广告追踪。关闭外发开关后仅使用本地功能。</li></ul></section>'
+      + (configured ? `<p class="privacy-model">${esc(provider)} · ${esc(model)}${settings.visionEnabled === true ? ' · 含识图' : ''} · 密钥存于系统密钥库，不回显</p>` : '')
+      + '<p class="privacy-note">不配置 API Key 也能手动记录、用本地估算、看训练安排、趋势与每周小实验。只有主动使用 AI 功能且外发开关打开时，才把该功能所需的最小上下文发给所选外部模型；不会上传完整数据库。</p>'
+      + '<ul class="privacy-list"><li><b>问答 / 训练教练</b>：问题文本、所选日期的健康摘要、长期偏好；附带照片时才发送照片。</li><li><b>饮食估算 / AI 排课 / AI 建议</b>：食物文字或照片、目标与训练摘要、份量锚点、长期偏好。</li><li><b>分享到轻衡 / 通知快捷动作</b>：分享内容先落到本机草稿；通知里的「记一餐」只打开记录页，不自动写入或外发。</li><li><b>不做的事</b>：后台自动外发、出售数据、第三方广告追踪。关闭外发开关后仅使用本地功能。</li></ul></section>'
       + '<section class="privacy-block"><div class="privacy-head"><strong>最近发起的 AI 请求</strong><small>只记类别与时间，不含健康原文</small></div>'
       + (log.length
         ? `<ul class="privacy-log">${log.slice(0, 5).map(row => `<li><span class="privacy-log-kind">${esc(row.kind)}</span><span class="privacy-log-time">${esc(String(row.at).replace('T', ' ').slice(0, 16))}</span><small>${esc(row.contents)}${row.model ? ' · ' + esc(row.model) : ''}</small></li>`).join('')}</ul>`
